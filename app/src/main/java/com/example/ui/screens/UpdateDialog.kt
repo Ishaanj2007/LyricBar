@@ -59,8 +59,8 @@ fun UpdateDialog(
             }
         },
         properties = DialogProperties(
-            dismissOnBackPress = uiState !is UpdateUiState.Downloading,
-            dismissOnClickOutside = uiState !is UpdateUiState.Downloading,
+            dismissOnBackPress = uiState !is UpdateUiState.Downloading && uiState !is UpdateUiState.Verifying,
+            dismissOnClickOutside = uiState !is UpdateUiState.Downloading && uiState !is UpdateUiState.Verifying,
             usePlatformDefaultWidth = false
         )
     ) {
