@@ -251,9 +251,7 @@ fun MyApplicationTheme(
     val context = LocalContext.current
     
     // LyricBar V2 is strictly a dark-only experience across all system states.
-    // The theme consistently resolves to dark appearance while preserving light scheme definitions for future use.
-    val isDark = true
-
+    // The themeMode parameter and light schemes are preserved for backup/API compatibility.
     val colorScheme: ColorScheme = if (useWallpaperDynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         dynamicDarkColorScheme(context)
     } else {
