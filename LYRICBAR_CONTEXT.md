@@ -74,8 +74,7 @@
 | **Untracked Secret/Local Files Present** | `keystore.properties` (present, contents excluded), `local.properties` (present, contents excluded), `debug.keystore` (absent), `debug.keystore.base64` (absent) |
 
 ### Working Tree Status at Latest Update (`v2.7.2`)
-- Task 3 (*Playback History Toggle*, `15614d5`), Dynamic Accent OKLCH & 3-second Info Dialog (`7a314c2`, `de1ca05`), Playback History 12h/24h & Timezone formatting (`78fea87`), and Dynamic Rotating Lyrics-Loading Messages (`40f5bb2`) are all committed on `main`.
-- Only `app/src/scr.zip` (1,584,778 bytes, binary archive not in `.gitignore`) remains untracked.
+- Task 3 (*Playback History Toggle*, `15614d5`), Dynamic Accent OKLCH & 3-second Info Dialog (`7a314c2`, `de1ca05`), Playback History 12h/24h & Timezone formatting (`78fea87`), Dynamic Rotating Lyrics-Loading Messages (`40f5bb2`), and Technical Debt cleanups (`TD-01`–`TD-09`) are all resolved and committed on `main`.
 
 ---
 
@@ -734,15 +733,15 @@ Triggered on `push` / `pull_request` to `main` and `master`, plus `workflow_disp
 
 | ID | Category | Location | Details |
 |---|---|---|---|
-| **TD-01** | Dead Feature / Doc Drift | `Theme.kt:255`, `UserPreferencesRepository.kt`, `README.md` | `MyApplicationTheme` hardcodes `val isDark = true`. `ThemeMode` (`FOLLOW_SYSTEM`, `LIGHT`, `DARK`) and light palettes in `Color.kt`/`Theme.kt` remain unused at runtime while `README.md` still advertises Follow System / Light / Dark modes. |
-| **TD-02** | Unused Dependencies & Implicit Transitive Gson | `gradle/libs.versions.toml`, `app/build.gradle.kts`, `MainActivity.kt` | `navigation-compose` (`2.8.3`), `retrofit2` (`2.11.0`), and `okhttp3:logging-interceptor` (`4.12.0`) have zero source imports. `com.google.gson` is used directly in production & test code solely as a transitive dependency of `converter-gson`. |
+| **TD-01** | *(Resolved)* | `Theme.kt`, `SettingsScreen.kt`, `README.md` | Dark-only Material 3 experience is intentional and aligned across `Theme.kt`, `SettingsScreen.kt`, and `README.md` (`ThemeMode` preserved for backup compatibility). |
+| **TD-02** | *(Resolved)* | `gradle/libs.versions.toml`, `app/build.gradle.kts` | Removed unused `navigation-compose`, `retrofit2`, and `okhttp3:logging-interceptor`; declared `okhttp` (`4.12.0`) and `gson` (`2.11.0`) directly. |
 | **TD-03** | *(Resolved in v2.7.2)* | `app/src/main/res/values/strings.xml:4` | `app_version` updated to `2.7.2` matching `app/build.gradle.kts`. |
-| **TD-04** | README Build Hook Drift | `README.md`, `build.gradle.kts` | `README.md` documents a debug keystore restoration hook reading `debug.keystore.base64` in root `build.gradle.kts`, which does not exist (`build.gradle.kts` is 6 lines). |
-| **TD-05** | Dead / Unregistered Blocking Provider | `domain/provider/LyricsOvhProvider.kt`, `CompositeLyricsRepository.kt` | `LyricsOvhProvider` uses synchronous OkHttp `.execute()` and is excluded from `createDefaultProviders()`. |
-| **TD-06** | History Query Cap Mismatch | `SongHistoryDao.kt`, `BackupDao.kt` | `HistoryScreen` reads `SongHistoryDao.getRecentHistory()` capped at `LIMIT 100`, whereas `BackupDao.getAllHistory()` exports/restores all rows without limit. Rows beyond 100 are invisible in UI until newer rows are deleted. |
-| **TD-07** | Dialog Dismiss Inconsistency During Verification | `UpdateDialog.kt:61` | `DialogProperties` sets `dismissOnBackPress` / `dismissOnClickOutside` to `uiState !is UpdateUiState.Downloading`, whereas `onDismissRequest` guards both `Downloading` and `Verifying`. During `Verifying`, back press/outside tap may bypass the guard depending on platform dialog dispatch. |
-| **TD-08** | Unbounded Process-Lifetime Caches | `MinimalOverlayView.kt`, `UnisonProvider.kt`, `BiniLyricsApi.kt` | Built-in typeface maps in `MinimalOverlayView`, `UnisonProvider.etagCache`, and `BiniLyricsApi.hitCache`/`negativeCache` use `ConcurrentHashMap` inside singletons with no size cap or LRU eviction (unlike `CustomFontRepository`'s targeted file cache eviction and `ArtworkMemoryCache`'s 32-entry LRU). |
-| **TD-09** | Legacy Boilerplate & Untracked Archive | `metadata.json`, `app/src/scr.zip` | Root `metadata.json` contains unrelated Google AI Studio metadata (`MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API`); untracked 1.58 MB `app/src/scr.zip` sits inside `app/src/` (not `.gitignore`d). |
+| **TD-04** | *(Resolved)* | `README.md`, `build.gradle.kts` | Removed stale `debug.keystore.base64` / restoration hook references from `README.md` (`c37fa5d`). |
+| **TD-05** | *(Resolved)* | `domain/provider/LyricsOvhProvider.kt` | Removed unused/unregistered blocking `LyricsOvhProvider.kt`. |
+| **TD-06** | *(Resolved)* | `SongHistoryDao.kt`, `BackupDao.kt` | Removed `LIMIT 100` from `SongHistoryDao.getRecentHistory()` so `HistoryScreen` displays all stored history consistently with `BackupDao.getAllHistory()`. |
+| **TD-07** | *(Resolved)* | `UpdateDialog.kt:61` | Aligned `DialogProperties.dismissOnBackPress` and `dismissOnClickOutside` with `onDismissRequest` to block dismissal during both `Downloading` and `Verifying`. |
+| **TD-08** | *(Resolved)* | `MinimalOverlayView.kt`, `UnisonProvider.kt`, `BiniLyricsApi.kt` | Replaced unbounded caches with synchronized LRU `LinkedHashMap`s (`128` ETag, `256` Bini hit/negative, `64` custom file typeface entries). |
+| **TD-09** | *(Resolved)* | `metadata.json`, `app/src/scr.zip` | Removed unused `metadata.json` boilerplate and deleted `app/src/scr.zip`. |
 | **TD-10** | *(Resolved)* | `main` | Task 3 (`15614d5`), Task 4 (`40f5bb2`), Task 6 (`78fea87`), and Dynamic Accent OKLCH/Dialog fixes (`7a314c2`, `de1ca05`) are committed on `main`. |
 
 ---
