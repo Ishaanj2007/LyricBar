@@ -46,8 +46,16 @@ class BiniLyricsApi(
         .readTimeout(6, TimeUnit.SECONDS)
         .build()
 
-    private val hitCache = ConcurrentHashMap<String, BiniHit>()
-    private val negativeCache = ConcurrentHashMap.newKeySet<String>()
+    private val hitCache = object : LinkedHashMap<String, BiniHit>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, BiniHit>?): Boolean {
+            return size > 256
+        }
+    }
+    private val negativeCache = object : LinkedHashMap<String, Boolean>(256, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Boolean>?): Boolean {
+            return size > 256
+        }
+    }
 
     fun getCachedIsrc(
         title: String,
@@ -56,12 +64,12 @@ class BiniLyricsApi(
         durationSeconds: Int? = null
     ): String? {
         val key = buildCacheKey(title, artist, album, durationSeconds)
-        return hitCache[key]?.isrc
+        return synchronized(hitCache) { hitCache[key]?.isrc }
     }
 
     fun clearCache() {
-        hitCache.clear()
-        negativeCache.clear()
+        synchronized(hitCache) { hitCache.clear() }
+        synchronized(negativeCache) { negativeCache.clear() }
     }
 
     suspend fun identify(
@@ -85,8 +93,8 @@ class BiniLyricsApi(
         if (title.isBlank() || artist.isBlank()) return@withContext null
 
         val cacheKey = buildCacheKey(title, artist, album, durationSeconds)
-        hitCache[cacheKey]?.let { return@withContext it }
-        if (negativeCache.contains(cacheKey)) return@withContext null
+        synchronized(hitCache) { hitCache[cacheKey] }?.let { return@withContext it }
+        if (synchronized(negativeCache) { negativeCache.containsKey(cacheKey) }) return@withContext null
 
         val shapedParams = buildList {
             add("track" to title.trim())
@@ -110,9 +118,9 @@ class BiniLyricsApi(
             )
 
         if (bestHit != null) {
-            hitCache[cacheKey] = bestHit
+            synchronized(hitCache) { hitCache[cacheKey] = bestHit }
         } else {
-            negativeCache.add(cacheKey)
+            synchronized(negativeCache) { negativeCache[cacheKey] = true }
         }
         bestHit
     }

@@ -2382,10 +2382,20 @@ class MinimalOverlayView(
     }
 
     companion object {
+        private const val MAX_FILE_TYPEFACE_CACHE_ENTRIES = 64
+        private val fileTypefaceLock = Any()
         private val typefaceCache = java.util.concurrent.ConcurrentHashMap<Int, android.graphics.Typeface>()
         private val boldTypefaceCache = java.util.concurrent.ConcurrentHashMap<Int, android.graphics.Typeface>()
-        private val fileTypefaceCache = java.util.concurrent.ConcurrentHashMap<String, android.graphics.Typeface>()
-        private val boldFileTypefaceCache = java.util.concurrent.ConcurrentHashMap<String, android.graphics.Typeface>()
+        private val fileTypefaceCache = object : LinkedHashMap<String, android.graphics.Typeface>(MAX_FILE_TYPEFACE_CACHE_ENTRIES, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, android.graphics.Typeface>?): Boolean {
+                return size > MAX_FILE_TYPEFACE_CACHE_ENTRIES
+            }
+        }
+        private val boldFileTypefaceCache = object : LinkedHashMap<String, android.graphics.Typeface>(MAX_FILE_TYPEFACE_CACHE_ENTRIES, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, android.graphics.Typeface>?): Boolean {
+                return size > MAX_FILE_TYPEFACE_CACHE_ENTRIES
+            }
+        }
 
         /**
          * MED-03: Caches parsed font Typeface instances at process scope to prevent repeated
@@ -2422,42 +2432,58 @@ class MinimalOverlayView(
             if (filePath.isBlank()) return null
             val file = java.io.File(filePath)
             if (!file.isFile || file.length() <= 0L) {
-                fileTypefaceCache.remove(filePath)
-                boldFileTypefaceCache.remove(filePath)
+                synchronized(fileTypefaceLock) {
+                    fileTypefaceCache.remove(filePath)
+                    boldFileTypefaceCache.remove(filePath)
+                }
                 return null
             }
-            return fileTypefaceCache.getOrPut(filePath) {
-                try {
-                    android.graphics.Typeface.createFromFile(file) ?: return null
-                } catch (_: Throwable) {
-                    return null
-                }
+            synchronized(fileTypefaceLock) {
+                fileTypefaceCache[filePath]?.let { return it }
+            }
+            val loaded = try {
+                android.graphics.Typeface.createFromFile(file) ?: return null
+            } catch (_: Throwable) {
+                return null
+            }
+            synchronized(fileTypefaceLock) {
+                fileTypefaceCache.putIfAbsent(filePath, loaded)
+                return fileTypefaceCache[filePath] ?: loaded
             }
         }
 
         fun getCachedBoldFileTypeface(filePath: String): android.graphics.Typeface? {
             val base = getCachedFileTypeface(filePath) ?: return null
-            return boldFileTypefaceCache.getOrPut(filePath) {
-                try {
-                    android.graphics.Typeface.create(base, android.graphics.Typeface.BOLD)
-                } catch (_: Throwable) {
-                    base
-                }
+            synchronized(fileTypefaceLock) {
+                boldFileTypefaceCache[filePath]?.let { return it }
+            }
+            val bold = try {
+                android.graphics.Typeface.create(base, android.graphics.Typeface.BOLD)
+            } catch (_: Throwable) {
+                base
+            }
+            synchronized(fileTypefaceLock) {
+                boldFileTypefaceCache.putIfAbsent(filePath, bold)
+                return boldFileTypefaceCache[filePath] ?: bold
             }
         }
 
         fun evictFileTypefaceCache(filePath: String?) {
             if (!filePath.isNullOrBlank()) {
-                fileTypefaceCache.remove(filePath)
-                boldFileTypefaceCache.remove(filePath)
+                synchronized(fileTypefaceLock) {
+                    fileTypefaceCache.remove(filePath)
+                    boldFileTypefaceCache.remove(filePath)
+                }
             }
         }
 
         fun clearTypefaceCache() {
             typefaceCache.clear()
             boldTypefaceCache.clear()
-            fileTypefaceCache.clear()
-            boldFileTypefaceCache.clear()
+            synchronized(fileTypefaceLock) {
+                fileTypefaceCache.clear()
+                boldFileTypefaceCache.clear()
+            }
         }
 
         fun isTypefaceCached(@androidx.annotation.FontRes fontResId: Int): Boolean {

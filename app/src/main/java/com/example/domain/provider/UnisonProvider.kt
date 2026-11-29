@@ -65,7 +65,11 @@ class UnisonProvider(
         val score: Double
     )
 
-    private val etagCache = ConcurrentHashMap<String, EtagCachedResult>()
+    private val etagCache = object : LinkedHashMap<String, EtagCachedResult>(128, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, EtagCachedResult>?): Boolean {
+            return size > 128
+        }
+    }
 
     override suspend fun fetchLyrics(
         track: TrackMetadata,
@@ -200,7 +204,7 @@ class UnisonProvider(
     ): Result<ParsedLyrics> {
         val maxAttempts = 2
         for (attempt in 1..maxAttempts) {
-            val cached = etagCache[url]
+            val cached = synchronized(etagCache) { etagCache[url] }
             val requestBuilder = Request.Builder()
                 .url(url)
                 .header("User-Agent", USER_AGENT)
@@ -242,7 +246,9 @@ class UnisonProvider(
                         durationSec = durationSec
                     )
                     if (parsed.isSuccess && !http.etag.isNullOrBlank()) {
-                        etagCache[url] = EtagCachedResult(http.etag, parsed.getOrThrow())
+                        synchronized(etagCache) {
+                            etagCache[url] = EtagCachedResult(http.etag, parsed.getOrThrow())
+                        }
                     }
                     return parsed
                 }
