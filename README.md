@@ -149,7 +149,8 @@ LyricBar uses a modular, 7-tier lyrics provider architecture to maximize regiona
 | **Frosted Glass Effects** | Haze 1.3.1 |
 | **Local Persistence** | Room 2.6.1 & Jetpack DataStore 1.1.1 |
 | **Background Scheduling** | AndroidX WorkManager 2.10.0 |
-| **Networking** | OkHttp 4.12.0 |
+| **Networking & JSON** | OkHttp 4.12.0 & Gson 2.11.0 |
+| **Color Extraction** | AndroidX Palette 1.0.0 & Pure-Kotlin OKLCH |
 | **Concurrency** | Kotlin Coroutines 1.9.0 & StateFlow |
 | **Architecture** | MVVM with Lifecycle-Aware Compose |
 
@@ -214,7 +215,7 @@ LyricBar maintains automated test coverage across its data, parsing, HUD positio
 
 | Test Scope | Status | Notes |
 | :--- | :---: | :--- |
-| **Local JVM Unit Tests** | **Passing** | Unit test suites in `app/src/test/java/` covering the 7-provider fallback chain (`LRCLIB`, `lrc.red`, `LyricsPlus`, `KuGou`, `Lyrica`, `LiriQo`, `Unison`), `TtmlParser`, LRC import bounds, portable `.zip` Backup & Restore, `MediaSession` eligibility & pipeline filtering, HUD orientation positioning & modular layout/gesture engines, 1s hold-to-reposition & drag rollback, Click-through overlay mode, Triple-tap HUD launch, Settings accordion state, HUD colour/contrast & dynamic accent system, Bold HUD typography, Apple Karaoke luminous glow, Room migrations, and 48h WorkManager updater / notification deduplication. Verified via `:app:testDebugUnitTest`. |
+| **Local JVM Unit Tests** | **Passing** | 58 unit test suites in `app/src/test/java/` covering the 7-provider fallback chain (`LRCLIB`, `lrc.red`, `LyricsPlus`, `KuGou`, `Lyrica`, `LiriQo`, `Unison`), custom provider priority reordering (`ProviderReorderLogicTest`), dynamic rotating loading messages (`LyricsLoadingMessagesTest`), `TtmlParser`, LRC import bounds, Custom Font Manager & ZIP import/backup (`CustomFont*`), portable `.zip` Backup & Restore, `MediaSession` eligibility & pipeline filtering, Playback History toggle & 12h/24h/timezone formatting (`PlaybackHistoryToggleTest`, `HistoryDateGroupingTest`), HUD orientation positioning & modular layout/gesture engines, 1s hold-to-reposition & drag rollback, Click-through overlay mode, Triple-tap HUD launch, Settings accordion state, HUD colour/contrast & OKLCH dynamic accent system (`DynamicHudAccentTest`), Bold HUD typography, Apple Karaoke luminous glow, Room migrations, and 48h WorkManager updater / notification deduplication. Verified via `:app:testDebugUnitTest`. |
 | **Instrumented Tests** | **Configured & Compiles** | Located in `app/src/androidTest/java/` using AndroidX Test Runner and JUnit4 (`:app:compileDebugAndroidTestKotlin`). |
 
 ---
