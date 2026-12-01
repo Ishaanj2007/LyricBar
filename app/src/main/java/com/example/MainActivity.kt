@@ -29,6 +29,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -126,6 +128,23 @@ class MainActivity : ComponentActivity() {
                         onOpenUpdaterConsumed = { openUpdaterSignal = 0 }
                     )
                 }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val app = application as? LyricBarApp ?: return
+        lifecycleScope.launch {
+            val prefs = app.preferencesRepository.userPreferencesFlow.first()
+            if (
+                prefs.overlayEnabled &&
+                prefs.autoShowOnPlayback &&
+                app.playbackManager.playbackState.value.isPlaying &&
+                Settings.canDrawOverlays(this@MainActivity) &&
+                !OverlayService.isActive()
+            ) {
+                OverlayService.start(this@MainActivity)
             }
         }
     }

@@ -13,7 +13,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class LyricBarApp : Application() {
@@ -36,14 +38,14 @@ class LyricBarApp : Application() {
                 playbackManager.playbackState,
                 preferencesRepository.userPreferencesFlow
             ) { state, prefs ->
-                Pair(state, prefs)
-            }.collect { (state, prefs) ->
-                if (prefs.overlayEnabled && prefs.autoShowOnPlayback && state.isPlaying) {
-                    if (Settings.canDrawOverlays(this@LyricBarApp)) {
+                prefs.overlayEnabled && prefs.autoShowOnPlayback && state.isPlaying
+            }
+                .distinctUntilChanged()
+                .collect { shouldAutoStart ->
+                    if (shouldAutoStart && Settings.canDrawOverlays(this@LyricBarApp)) {
                         OverlayService.start(this@LyricBarApp)
                     }
                 }
-            }
         }
 
         // Ensure update notification channel, synchronize 48-hour WorkManager schedule,

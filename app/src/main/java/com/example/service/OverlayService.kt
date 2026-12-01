@@ -123,6 +123,7 @@ class OverlayService : Service() {
 
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification("LyricBar Overlay Active"))
+        activeInstance = this
 
         val screenFilter = android.content.IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
@@ -848,6 +849,9 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        if (activeInstance === this) {
+            activeInstance = null
+        }
         super.onDestroy()
         cancelVisibilityAnimation()
         dynamicAccentExtractionJob?.cancel()
@@ -938,9 +942,40 @@ class OverlayService : Service() {
             }
         }
 
-        fun start(context: Context) {
-            val intent = Intent(context, OverlayService::class.java)
-            context.startForegroundService(intent)
+        @Volatile
+        private var activeInstance: OverlayService? = null
+        private val startLock = Any()
+
+        fun isActive(): Boolean = activeInstance != null
+
+        fun start(context: Context): Boolean {
+            if (!Settings.canDrawOverlays(context)) return false
+            synchronized(startLock) {
+                if (activeInstance != null) return true
+                val intent = Intent(context, OverlayService::class.java)
+                return try {
+                    context.startForegroundService(intent)
+                    true
+                } catch (e: Exception) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                        e is android.app.ForegroundServiceStartNotAllowedException
+                    ) {
+                        android.util.Log.w(
+                            "OverlayService",
+                            "Foreground service start blocked from background: ${e.message}"
+                        )
+                        false
+                    } else if (e is SecurityException || e is IllegalStateException) {
+                        android.util.Log.w(
+                            "OverlayService",
+                            "Unable to start foreground service: ${e.message}"
+                        )
+                        false
+                    } else {
+                        throw e
+                    }
+                }
+            }
         }
 
         fun stop(context: Context) {
