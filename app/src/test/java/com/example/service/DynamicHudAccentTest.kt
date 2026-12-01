@@ -394,4 +394,74 @@ class DynamicHudAccentTest {
             manualColor to null
         }
     }
+
+    @Test
+    fun `grey backdrop active text resolution achieves 4_5 contrast while black backdrop stays unchanged`() {
+        val lightCandidates = listOf(
+            0xFF00E5FF.toInt(),
+            0xFFFFE066.toInt(),
+            0xFFFF5252.toInt(),
+            0xFFB2CBB8.toInt()
+        )
+        for (source in lightCandidates) {
+            val greyResolved = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
+                sourceColor = source,
+                backdropEnabled = true,
+                backdropStyle = com.example.data.preferences.HudBackdropStyle.GREY
+            )
+            val greyContrast = HudColorSystem.contrastRatio(greyResolved, HudColorSystem.GREY_BACKDROP_COLOR)
+            assertTrue(
+                "Grey backdrop text must achieve >= 4.5:1 contrast (was $greyContrast)",
+                greyContrast >= ArtworkAccentExtractor.MIN_ACTIVE_TEXT_CONTRAST - 0.05
+            )
+
+            val blackResolved = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
+                sourceColor = source,
+                backdropEnabled = true,
+                backdropStyle = com.example.data.preferences.HudBackdropStyle.BLACK
+            )
+            assertEquals(
+                "Black backdrop resolution must match resolveActiveTextColor",
+                ArtworkAccentExtractor.resolveActiveTextColor(source),
+                blackResolved
+            )
+
+            val disabledResolved = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
+                sourceColor = source,
+                backdropEnabled = false,
+                backdropStyle = com.example.data.preferences.HudBackdropStyle.GREY
+            )
+            assertEquals(
+                "Disabled backdrop must use dark-backdrop resolution",
+                ArtworkAccentExtractor.resolveActiveTextColor(source),
+                disabledResolved
+            )
+        }
+    }
+
+    @Test
+    fun `pure yellow is accepted while near-white yellow and white remain rejected`() {
+        assertTrue(
+            "Pure saturated yellow (#FFFF00) must be accepted",
+            ArtworkAccentExtractor.isSuitableForHudAccent(0xFFFFFF00.toInt())
+        )
+        assertFalse(
+            "Near-white yellow (#FFFFEE) must be rejected",
+            ArtworkAccentExtractor.isSuitableForHudAccent(0xFFFFFFEE.toInt())
+        )
+        assertFalse(
+            "Pure white (#FFFFFF) must be rejected",
+            ArtworkAccentExtractor.isSuitableForHudAccent(0xFFFFFFFF.toInt())
+        )
+    }
+
+    @Test
+    fun `remote artwork cache key format matches rememberArtworkBitmap full_512 key`() {
+        val key = com.example.ui.components.buildArtworkCacheKey(
+            trackKey = "Artist - Song",
+            uriStr = "https://cdn.example.com/cover.jpg",
+            variant = "full_512"
+        )
+        assertEquals("artist - song::https://cdn.example.com/cover.jpg::full_512", key)
+    }
 }

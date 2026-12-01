@@ -572,8 +572,15 @@ class OverlayService : Service() {
                             val hasLocalUri = !artUri.isNullOrBlank() &&
                                 !artUri.startsWith("http://", ignoreCase = true) &&
                                 !artUri.startsWith("https://", ignoreCase = true)
+                            val cachedRemoteBitmap = if (!hasEmbedded && !hasLocalUri && !artUri.isNullOrBlank()) {
+                                com.example.ui.components.ArtworkMemoryCache.get(
+                                    com.example.ui.components.buildArtworkCacheKey(currentTrackKey, artUri, "full_512")
+                                )?.takeIf { !it.isRecycled }
+                            } else {
+                                null
+                            }
 
-                            if (!hasEmbedded && !hasLocalUri) {
+                            if (!hasEmbedded && !hasLocalUri && cachedRemoteBitmap == null) {
                                 // No extractable artwork yet: reset to default without launching a loop.
                                 // When delayed artwork arrives later, artworkSignature will change and re-trigger.
                                 dynamicAccentExtractionJob?.cancel()
@@ -587,7 +594,11 @@ class OverlayService : Service() {
                                     dynamicAccentExtractionJob?.cancel()
                                     dynamicAccentExtractionJob = null
                                     dynamicAccentResult = cached
-                                    view.activeLyricColor = cached.activeTextColor
+                                    view.activeLyricColor = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
+                                        sourceColor = cached.sourceAccentColor,
+                                        backdropEnabled = prefs.hudBackdropEnabled,
+                                        backdropStyle = prefs.hudBackdropStyle
+                                    )
                                     view.dynamicGlowColor = cached.glowColor
                                 } else {
                                     dynamicAccentExtractionJob?.cancel()
@@ -597,10 +608,10 @@ class OverlayService : Service() {
                                         view.dynamicGlowColor = null
                                     }
                                     dynamicAccentExtractionJob = serviceScope.launch(Dispatchers.Default) {
-                                        val bitmapToUse: Bitmap? = if (hasEmbedded) {
-                                            embeddedBitmap
-                                        } else {
-                                            loadArtworkBitmapSafely(applicationContext, artUri!!, reqSize = 512)
+                                        val bitmapToUse: Bitmap? = when {
+                                            hasEmbedded -> embeddedBitmap
+                                            cachedRemoteBitmap != null -> cachedRemoteBitmap
+                                            else -> loadArtworkBitmapSafely(applicationContext, artUri!!, reqSize = 512)
                                         }
 
                                         val extracted = ArtworkAccentExtractor.extractAccent(artworkSignature, bitmapToUse)
@@ -612,7 +623,15 @@ class OverlayService : Service() {
                                                 currentPrefs.hudDynamicAccentEnabled
                                             ) {
                                                 dynamicAccentResult = extracted
-                                                overlayView?.activeLyricColor = extracted?.activeTextColor ?: currentPrefs.hudActiveLyricColor
+                                                overlayView?.activeLyricColor = if (extracted != null) {
+                                                    ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
+                                                        sourceColor = extracted.sourceAccentColor,
+                                                        backdropEnabled = currentPrefs.hudBackdropEnabled,
+                                                        backdropStyle = currentPrefs.hudBackdropStyle
+                                                    )
+                                                } else {
+                                                    currentPrefs.hudActiveLyricColor
+                                                }
                                                 overlayView?.dynamicGlowColor = extracted?.glowColor
                                             }
                                         }
@@ -629,6 +648,13 @@ class OverlayService : Service() {
                 val prefsChanged = prefs != lastAppliedPrefs
                 val geometryChanged = geometry != lastAppliedGeometry
                 if (prefsChanged || customFontChanged || geometryChanged || !hasAppliedInitialPrefs) {
+                    if (prefsChanged && prefs.hudDynamicAccentEnabled && dynamicAccentResult != null) {
+                        view.activeLyricColor = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
+                            sourceColor = dynamicAccentResult!!.sourceAccentColor,
+                            backdropEnabled = prefs.hudBackdropEnabled,
+                            backdropStyle = prefs.hudBackdropStyle
+                        )
+                    }
                     if (customFontChanged) {
                         lastAppliedCustomFontPath = resolvedCustomFontPath
                         view.customFontPath = resolvedCustomFontPath

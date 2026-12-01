@@ -52,7 +52,7 @@ object ArtworkAccentExtractor {
     const val HIGH_LIGHTNESS_THRESHOLD: Float = 0.86f
     const val MIN_HSV_SATURATION: Float = 0.26f
     const val MIN_SOURCE_LIGHTNESS: Float = 0.22f
-    const val MAX_SOURCE_LIGHTNESS: Float = 0.965f
+    const val MAX_SOURCE_LIGHTNESS: Float = 0.975f
 
     // Glow normalization targets in OKLCH
     const val TARGET_GLOW_MIN_LIGHTNESS: Float = 0.72f
@@ -342,6 +342,42 @@ object ArtworkAccentExtractor {
                 high = mid
             } else {
                 low = mid
+            }
+        }
+        return ensureOpaque(best)
+    }
+
+    /**
+     * Resolves an accessible active lyric colour for the given [sourceColor] against the active
+     * HUD backdrop style. On [com.example.data.preferences.HudBackdropStyle.GREY] when enabled,
+     * darkens OKLCH lightness (preserving hue) until >= 4.5:1 contrast is achieved; otherwise
+     * preserves [resolveActiveTextColor] behaviour.
+     */
+    @ColorInt
+    fun resolveActiveTextColorForBackdrop(
+        @ColorInt sourceColor: Int,
+        backdropEnabled: Boolean,
+        backdropStyle: com.example.data.preferences.HudBackdropStyle
+    ): Int {
+        if (!backdropEnabled || backdropStyle != com.example.data.preferences.HudBackdropStyle.GREY) {
+            return resolveActiveTextColor(sourceColor)
+        }
+        val opaque = ensureOpaque(sourceColor)
+        if (HudColorSystem.contrastRatio(opaque, HudColorSystem.GREY_BACKDROP_COLOR) >= MIN_ACTIVE_TEXT_CONTRAST) {
+            return opaque
+        }
+        val (srcL, srcC, srcH) = srgbToOklch(opaque)
+        var low = 0.05f
+        var high = srcL.coerceIn(0.05f, 1.0f)
+        var best = oklchToSrgbGamutMapped(low, srcC, srcH)
+        repeat(16) {
+            val mid = (low + high) * 0.5f
+            val probe = oklchToSrgbGamutMapped(mid, srcC, srcH)
+            if (HudColorSystem.contrastRatio(probe, HudColorSystem.GREY_BACKDROP_COLOR) >= MIN_ACTIVE_TEXT_CONTRAST) {
+                best = probe
+                low = mid
+            } else {
+                high = mid
             }
         }
         return ensureOpaque(best)
