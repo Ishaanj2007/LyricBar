@@ -38,7 +38,7 @@ android {
 
     defaultConfig {
         applicationId = "com.ishaan.lyricbar"
-        minSdk = 24
+        minSdk = 26
         targetSdk = 35
         versionCode = 13
         versionName = "2.7.2"

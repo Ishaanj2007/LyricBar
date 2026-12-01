@@ -31,18 +31,16 @@ class UpdateNotifier(private val context: Context) : UpdateNotificationPoster {
     private val appContext = context.applicationContext
 
     override fun ensureNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                appContext.getString(R.string.update_channel_name),
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = appContext.getString(R.string.update_channel_description)
-                setShowBadge(true)
-            }
-            val manager = appContext.getSystemService(NotificationManager::class.java)
-            manager?.createNotificationChannel(channel)
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            appContext.getString(R.string.update_channel_name),
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = appContext.getString(R.string.update_channel_description)
+            setShowBadge(true)
         }
+        val manager = appContext.getSystemService(NotificationManager::class.java)
+        manager?.createNotificationChannel(channel)
     }
 
     override fun canPostNotifications(): Boolean {

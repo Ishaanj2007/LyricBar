@@ -870,12 +870,7 @@ class MinimalOverlayView(
                     context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
                 }
                 if (vibrator?.hasVibrator() == true) {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        vibrator.vibrate(VibrationEffect.createOneShot(22L, VibrationEffect.DEFAULT_AMPLITUDE))
-                    } else {
-                        @Suppress("DEPRECATION")
-                        vibrator.vibrate(22L)
-                    }
+                    vibrator.vibrate(VibrationEffect.createOneShot(22L, VibrationEffect.DEFAULT_AMPLITUDE))
                 }
             } catch (_: Throwable) {}
         }
