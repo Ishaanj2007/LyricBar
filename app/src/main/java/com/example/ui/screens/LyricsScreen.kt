@@ -2846,7 +2846,7 @@ fun CustomMiniPlayerSlider(
     val thumbRadiusPx = with(density) { 6.dp.toPx() }
     val trackHeightPx = with(density) { 3.5.dp.toPx() }
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .pointerInput(Unit) {

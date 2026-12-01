@@ -865,24 +865,18 @@ fun rememberArtworkGlowBitmap(
 
     val cached = if (glowCacheKey.isNotBlank()) ArtworkMemoryCache.get(glowCacheKey) else null
 
-    return produceState<Bitmap?>(
-        initialValue = cached,
-        key1 = glowCacheKey,
-        // BUG-005: Removed key2 = artworkBitmap. glowCacheKey already encodes artwork identity;
-        // using artworkBitmap as an additional key restarts the coroutine on every new Bitmap
-        // allocation with identical pixels, even when glowCacheKey (the stable cache key) is unchanged.
-        key2 = glowPalette
-    ) {
+    val glowState = remember(glowCacheKey, glowPalette) { mutableStateOf(cached) }
+    LaunchedEffect(glowCacheKey, glowPalette) {
         val expectedKey = glowCacheKey
         if (artworkBitmap == null || artworkBitmap.isRecycled || expectedKey.isBlank()) {
-            value = null
-            return@produceState
+            glowState.value = null
+            return@LaunchedEffect
         }
 
         val memCached = ArtworkMemoryCache.get(expectedKey)
         if (memCached != null && !memCached.isRecycled) {
-            value = memCached
-            return@produceState
+            glowState.value = memCached
+            return@LaunchedEffect
         }
 
         val glow = withContext(Dispatchers.Default) {
@@ -891,9 +885,10 @@ fun rememberArtworkGlowBitmap(
 
         if (isActive && glow != null && !glow.isRecycled && glowCacheKey == expectedKey) {
             ArtworkMemoryCache.put(expectedKey, glow)
-            value = glow
+            glowState.value = glow
         }
-    }.value
+    }
+    return glowState.value
 }
 
 
@@ -950,28 +945,29 @@ fun CinematicArtworkBackground(
 
     // Generate or cache the smooth pre-blurred ambient bitmap asynchronously off the main thread.
     // Pairs the generated bitmap with blurCacheKey to ensure stale blurred artwork from a previous track is never used.
-    val blurredResult = produceState<Pair<String, Bitmap?>>(
-        initialValue = Pair(blurCacheKey, cachedBlurred),
-        key1 = blurCacheKey
-    ) {
+    val blurredResultState = remember(blurCacheKey) {
+        mutableStateOf(Pair(blurCacheKey, cachedBlurred))
+    }
+    LaunchedEffect(blurCacheKey) {
         val expectedKey = blurCacheKey
-        value = Pair(expectedKey, cachedBlurred)
+        blurredResultState.value = Pair(expectedKey, cachedBlurred)
         if (artworkBitmap == null || artworkBitmap.isRecycled || expectedKey.isBlank()) {
-            value = Pair(expectedKey, null)
-            return@produceState
+            blurredResultState.value = Pair(expectedKey, null)
+            return@LaunchedEffect
         }
         if (cachedBlurred != null && !cachedBlurred.isRecycled) {
-            value = Pair(expectedKey, cachedBlurred)
-            return@produceState
+            blurredResultState.value = Pair(expectedKey, cachedBlurred)
+            return@LaunchedEffect
         }
         val blurred = withContext(Dispatchers.Default) {
             createBlurredArtworkBitmap(artworkBitmap)
         }
         if (isActive && blurred != null && !blurred.isRecycled && blurCacheKey == expectedKey) {
             ArtworkMemoryCache.put(expectedKey, blurred)
-            value = Pair(expectedKey, blurred)
+            blurredResultState.value = Pair(expectedKey, blurred)
         }
-    }.value
+    }
+    val blurredResult = blurredResultState.value
 
     val currentBlurred = if (blurredResult.first == blurCacheKey && blurCacheKey.isNotBlank() && blurredResult.second?.isRecycled == false) {
         blurredResult.second
@@ -1220,19 +1216,17 @@ fun rememberArtworkBitmap(track: TrackMetadata?): Bitmap? {
         return cached
     }
 
-    return produceState<Bitmap?>(
-        initialValue = cached,
-        key1 = cacheKey
-    ) {
+    val bitmapState = remember(cacheKey) { mutableStateOf(cached) }
+    LaunchedEffect(cacheKey) {
         if (track == null || (trackKey.isBlank() && uriStr.isBlank())) {
-            value = null
-            return@produceState
+            bitmapState.value = null
+            return@LaunchedEffect
         }
 
         val memCached = ArtworkMemoryCache.get(cacheKey)
         if (memCached != null && !memCached.isRecycled) {
-            value = memCached
-            return@produceState
+            bitmapState.value = memCached
+            return@LaunchedEffect
         }
 
         if (uriStr.isNotBlank()) {
@@ -1242,10 +1236,11 @@ fun rememberArtworkBitmap(track: TrackMetadata?): Bitmap? {
             if (loaded != null && !loaded.isRecycled) {
                 val resolved = ArtworkCanonicalizer.resolveAsync(trackKey, uriStr, loaded) ?: loaded
                 ArtworkMemoryCache.put(cacheKey, resolved)
-                value = resolved
+                bitmapState.value = resolved
             }
         }
-    }.value
+    }
+    return bitmapState.value
 }
 
 /**

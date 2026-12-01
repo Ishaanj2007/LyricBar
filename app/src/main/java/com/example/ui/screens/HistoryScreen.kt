@@ -57,20 +57,22 @@ private fun rememberHistoryArtworkBitmap(uriString: String?, key: String): Bitma
     val cached = ArtworkMemoryCache.get(cacheKey)
     if (cached != null && !cached.isRecycled) return cached
 
-    return produceState<Bitmap?>(initialValue = cached, key1 = cacheKey) {
+    val bitmapState = remember(cacheKey) { mutableStateOf(cached) }
+    LaunchedEffect(cacheKey) {
         val memCached = ArtworkMemoryCache.get(cacheKey)
         if (memCached != null && !memCached.isRecycled) {
-            value = memCached
-            return@produceState
+            bitmapState.value = memCached
+            return@LaunchedEffect
         }
         val loaded = withContext(Dispatchers.IO) {
             loadArtworkBitmapSafely(context, uriString, reqSize = 144)
         }
         if (loaded != null && !loaded.isRecycled) {
             ArtworkMemoryCache.put(cacheKey, loaded)
-            value = loaded
+            bitmapState.value = loaded
         }
-    }.value
+    }
+    return bitmapState.value
 }
 
 
