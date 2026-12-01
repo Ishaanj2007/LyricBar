@@ -52,6 +52,9 @@ class OverlayService : Service() {
     private var currentPrefs = com.example.data.preferences.UserPreferences()
     private var dynamicAccentResult: DynamicAccentResult? = null
     private var dynamicAccentExtractionJob: Job? = null
+    private var lastCheckedArtworkSignature: String? = null
+    private var lastEmbeddedBitmapRef: Bitmap? = null
+    private var lastEmbeddedArtIdentity: String? = null
 
     private val displayListener = object : DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) = Unit
@@ -509,6 +512,9 @@ class OverlayService : Service() {
                 if (!prefs.hudDynamicAccentEnabled) {
                     dynamicAccentExtractionJob?.cancel()
                     dynamicAccentExtractionJob = null
+                    lastCheckedArtworkSignature = null
+                    lastEmbeddedBitmapRef = null
+                    lastEmbeddedArtIdentity = null
                     if (dynamicAccentResult != null) {
                         dynamicAccentResult = null
                         view.activeLyricColor = prefs.hudActiveLyricColor
@@ -520,44 +526,95 @@ class OverlayService : Service() {
                     if (currentTrackKey.isNullOrBlank()) {
                         dynamicAccentExtractionJob?.cancel()
                         dynamicAccentExtractionJob = null
+                        lastCheckedArtworkSignature = null
+                        lastEmbeddedBitmapRef = null
+                        lastEmbeddedArtIdentity = null
                         if (dynamicAccentResult != null) {
                             dynamicAccentResult = null
                             view.activeLyricColor = prefs.hudActiveLyricColor
                             view.dynamicGlowColor = null
                         }
-                    } else if (trackChanged || dynamicAccentResult == null) {
-                        val cached = ArtworkAccentExtractor.getCachedAccentResult(currentTrackKey)
-                        if (cached != null) {
-                            dynamicAccentExtractionJob?.cancel()
-                            dynamicAccentExtractionJob = null
-                            dynamicAccentResult = cached
-                            view.activeLyricColor = cached.activeTextColor
-                            view.dynamicGlowColor = cached.glowColor
+                    } else {
+                        val embeddedBitmap = track.albumArtBitmap
+                        val artUri = track.albumArtUri
+                        val isEmbeddedValid = embeddedBitmap != null && try {
+                            !embeddedBitmap.isRecycled
+                        } catch (_: Throwable) {
+                            false
+                        }
+                        val embeddedIdentity = if (isEmbeddedValid) {
+                            if (embeddedBitmap === lastEmbeddedBitmapRef && lastEmbeddedArtIdentity != null && !trackChanged) {
+                                lastEmbeddedArtIdentity!!
+                            } else {
+                                com.example.ui.components.ArtworkCanonicalizer
+                                    .getArtworkIdentity(currentTrackKey, embeddedBitmap)
+                                    .also {
+                                        lastEmbeddedBitmapRef = embeddedBitmap
+                                        lastEmbeddedArtIdentity = it
+                                    }
+                            }
                         } else {
-                            dynamicAccentExtractionJob?.cancel()
-                            if (trackChanged) {
+                            lastEmbeddedBitmapRef = null
+                            lastEmbeddedArtIdentity = null
+                            null
+                        }
+                        val artworkSignature = buildHudArtworkSignature(
+                            trackKey = currentTrackKey,
+                            artUri = artUri,
+                            embeddedArtIdentity = embeddedIdentity
+                        )
+                        val artworkChanged = artworkSignature != lastCheckedArtworkSignature
+
+                        if (trackChanged || artworkChanged) {
+                            lastCheckedArtworkSignature = artworkSignature
+                            val hasEmbedded = isEmbeddedValid
+                            val hasLocalUri = !artUri.isNullOrBlank() &&
+                                !artUri.startsWith("http://", ignoreCase = true) &&
+                                !artUri.startsWith("https://", ignoreCase = true)
+
+                            if (!hasEmbedded && !hasLocalUri) {
+                                // No extractable artwork yet: reset to default without launching a loop.
+                                // When delayed artwork arrives later, artworkSignature will change and re-trigger.
+                                dynamicAccentExtractionJob?.cancel()
+                                dynamicAccentExtractionJob = null
                                 dynamicAccentResult = null
                                 view.activeLyricColor = prefs.hudActiveLyricColor
                                 view.dynamicGlowColor = null
-                            }
-                            val embeddedBitmap = track.albumArtBitmap
-                            val artUri = track.albumArtUri
-                            dynamicAccentExtractionJob = serviceScope.launch(Dispatchers.Default) {
-                                val bitmapToUse: Bitmap? = if (embeddedBitmap != null && !embeddedBitmap.isRecycled) {
-                                    embeddedBitmap
-                                } else if (!artUri.isNullOrBlank() &&
-                                    !artUri.startsWith("http://", ignoreCase = true) &&
-                                    !artUri.startsWith("https://", ignoreCase = true)
-                                ) {
-                                    loadArtworkBitmapSafely(applicationContext, artUri, reqSize = 512)
-                                } else null
+                            } else {
+                                val cached = ArtworkAccentExtractor.getCachedAccentResult(artworkSignature)
+                                if (cached != null) {
+                                    dynamicAccentExtractionJob?.cancel()
+                                    dynamicAccentExtractionJob = null
+                                    dynamicAccentResult = cached
+                                    view.activeLyricColor = cached.activeTextColor
+                                    view.dynamicGlowColor = cached.glowColor
+                                } else {
+                                    dynamicAccentExtractionJob?.cancel()
+                                    if (trackChanged) {
+                                        dynamicAccentResult = null
+                                        view.activeLyricColor = prefs.hudActiveLyricColor
+                                        view.dynamicGlowColor = null
+                                    }
+                                    dynamicAccentExtractionJob = serviceScope.launch(Dispatchers.Default) {
+                                        val bitmapToUse: Bitmap? = if (hasEmbedded) {
+                                            embeddedBitmap
+                                        } else {
+                                            loadArtworkBitmapSafely(applicationContext, artUri!!, reqSize = 512)
+                                        }
 
-                                val extracted = ArtworkAccentExtractor.extractAccent(currentTrackKey, bitmapToUse)
-                                withContext(Dispatchers.Main) {
-                                    if (isActive && lastAppliedTrackKey == currentTrackKey && currentPrefs.hudDynamicAccentEnabled) {
-                                        dynamicAccentResult = extracted
-                                        overlayView?.activeLyricColor = extracted?.activeTextColor ?: currentPrefs.hudActiveLyricColor
-                                        overlayView?.dynamicGlowColor = extracted?.glowColor
+                                        val extracted = ArtworkAccentExtractor.extractAccent(artworkSignature, bitmapToUse)
+                                        withContext(Dispatchers.Main) {
+                                            if (
+                                                isActive &&
+                                                lastAppliedTrackKey == currentTrackKey &&
+                                                lastCheckedArtworkSignature == artworkSignature &&
+                                                currentPrefs.hudDynamicAccentEnabled
+                                            ) {
+                                                dynamicAccentResult = extracted
+                                                overlayView?.activeLyricColor = extracted?.activeTextColor ?: currentPrefs.hudActiveLyricColor
+                                                overlayView?.dynamicGlowColor = extracted?.glowColor
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -796,6 +853,9 @@ class OverlayService : Service() {
         dynamicAccentExtractionJob?.cancel()
         dynamicAccentExtractionJob = null
         dynamicAccentResult = null
+        lastCheckedArtworkSignature = null
+        lastEmbeddedBitmapRef = null
+        lastEmbeddedArtIdentity = null
         serviceScope.cancel()
         try {
             displayManager?.unregisterDisplayListener(displayListener)
@@ -857,6 +917,24 @@ class OverlayService : Service() {
                 action = Intent.ACTION_MAIN
                 addCategory(Intent.CATEGORY_LAUNCHER)
                 flags = MAIN_ACTIVITY_LAUNCH_FLAGS
+            }
+        }
+
+        fun buildHudArtworkSignature(
+            trackKey: String,
+            artUri: String?,
+            embeddedArtIdentity: String?
+        ): String {
+            val cleanKey = trackKey.trim()
+            if (cleanKey.isBlank()) return ""
+            val cleanUri = artUri?.trim().orEmpty()
+            return when {
+                !embeddedArtIdentity.isNullOrBlank() && !embeddedArtIdentity.endsWith("::none") ->
+                    "$embeddedArtIdentity|uri:$cleanUri"
+                cleanUri.isNotBlank() ->
+                    "$cleanKey::uri:$cleanUri"
+                else ->
+                    "$cleanKey::none"
             }
         }
 

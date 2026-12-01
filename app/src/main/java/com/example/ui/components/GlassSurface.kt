@@ -702,10 +702,28 @@ object ArtworkCanonicalizer {
             return if (cleanKey.isBlank()) "idle_sunset" else "$cleanKey::none"
         }
         val record = trackRecords[cleanKey]
-        if (record != null && record.canonicalBitmap === bitmap) {
+        val existingCanonical = record?.canonicalBitmap
+        val isExistingRecycled = try { existingCanonical?.isRecycled ?: true } catch (_: Throwable) { false }
+        if (record != null && existingCanonical === bitmap && !isExistingRecycled) {
             return "$cleanKey::r${record.revisionId}"
         }
-        val rev = record?.revisionId ?: globalRevisionGen.incrementAndGet()
+        if (record != null && existingCanonical != null && !isExistingRecycled) {
+            if (areBitmapsIdentical(existingCanonical, bitmap)) {
+                return "$cleanKey::r${record.revisionId}"
+            }
+            val oldIdentity = "$cleanKey::r${record.revisionId}"
+            ArtworkMemoryCache.remove("blur_$oldIdentity")
+            ArtworkMemoryCache.removeMatching("glow_$oldIdentity")
+            val newRev = globalRevisionGen.incrementAndGet()
+            trackRecords[cleanKey] = TrackArtworkRecord(bitmap, record.uriStr, newRev)
+            return "$cleanKey::r$newRev"
+        }
+        if (record != null) {
+            val oldIdentity = "$cleanKey::r${record.revisionId}"
+            ArtworkMemoryCache.remove("blur_$oldIdentity")
+            ArtworkMemoryCache.removeMatching("glow_$oldIdentity")
+        }
+        val rev = globalRevisionGen.incrementAndGet()
         trackRecords[cleanKey] = TrackArtworkRecord(bitmap, record?.uriStr ?: "", rev)
         return "$cleanKey::r$rev"
     }
@@ -833,10 +851,10 @@ fun rememberArtworkGlowBitmap(
 ): Bitmap? {
     val trackKey = track?.key ?: ""
     val paletteHash = glowPalette?.let { "${it.topColor.hashCode()}_${it.bottomColor.hashCode()}" } ?: ""
-    // BUG-005: Key only on trackKey, not artworkBitmap. Each MediaSession callback may deliver
-    // a new Bitmap allocation with identical pixels; using the Bitmap reference as a remember key
-    // causes getArtworkIdentity to see a fresh reference → new revision → glow recomputed needlessly.
-    val artworkIdentity = remember(trackKey) {
+    // Key on trackKey and canonicalized artworkBitmap. Identical-pixel callbacks from
+    // MediaSession resolve to the same canonical Bitmap instance and skip recomposition,
+    // while delayed artwork arrival (null -> Bitmap) and same-track updates recompute.
+    val artworkIdentity = remember(trackKey, artworkBitmap) {
         ArtworkCanonicalizer.getArtworkIdentity(trackKey, artworkBitmap)
     }
     val glowCacheKey = remember(artworkIdentity, paletteHash) {
@@ -916,9 +934,9 @@ fun CinematicArtworkBackground(
 ) {
     val backgroundColor = MaterialTheme.colorScheme.background
 
-    // BUG-005: Key on trackKey and whether artworkBitmap is present. Identical-pixel Bitmap re-allocations
-    // from MediaSession must not restart the blur pipeline, but artwork arriving after metadata must update.
-    val artworkIdentity = remember(trackKey, artworkBitmap != null) {
+    // Key on trackKey and canonicalized artworkBitmap so both delayed artwork arrival
+    // and same-track artwork updates trigger blur regeneration without duplicate work.
+    val artworkIdentity = remember(trackKey, artworkBitmap) {
         ArtworkCanonicalizer.getArtworkIdentity(trackKey, artworkBitmap)
     }
 

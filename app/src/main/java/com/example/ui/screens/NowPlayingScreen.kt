@@ -593,12 +593,10 @@ fun NowPlayingScreen(
 
     // Shared lifecycle-safe artwork decoding
     val rawArtworkBitmap = rememberArtworkBitmap(track)
-    // BUG-005: Key only on track?.key, not rawArtworkBitmap. MediaSession may deliver a new
-    // Bitmap allocation with identical pixels on every callback; using it as a remember key
-    // causes spurious identity changes → unnecessary Crossfade + blur/glow restarts.
-    // getArtworkIdentity is called once per track switch; subsequent identical-pixel deliveries
-    // keep the same identity string, suppressing unnecessary recomposition.
-    val artworkIdentity = remember(track?.key) {
+    // Key on track?.key and canonicalized rawArtworkBitmap. Identical-pixel deliveries from
+    // MediaSession keep the same canonical Bitmap instance, while delayed or updated artwork
+    // transitions immediately recompute identity, image bitmap, and glow palette.
+    val artworkIdentity = remember(track?.key, rawArtworkBitmap) {
         ArtworkCanonicalizer.getArtworkIdentity(track?.key ?: "", rawArtworkBitmap)
     }
 

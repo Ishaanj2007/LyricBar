@@ -271,4 +271,66 @@ class ArtworkCanonicalizationAndTransitionTest {
         val identityRepeat = ArtworkCanonicalizer.getArtworkIdentity("trackDelayed", bmpDelayed)
         assertEquals("Subsequent deliveries of the identical bitmap must retain stable identity", identityWithArt, identityRepeat)
     }
+
+    @Test
+    fun `getArtworkIdentity increments revision and evicts stale cache when same track receives updated artwork`() {
+        val bmp1 = createSolidBitmap(0x112233)
+        val bmp2 = createSolidBitmap(0x445566)
+
+        val id1 = ArtworkCanonicalizer.getArtworkIdentity("trackSame", bmp1)
+        assertTrue(id1.startsWith("trackSame::r"))
+
+        val blurBmp = createSolidBitmap(0xAAAAAA)
+        val glowBmp = createSolidBitmap(0xBBBBBB)
+        ArtworkMemoryCache.put("blur_$id1", blurBmp)
+        ArtworkMemoryCache.put("glow_${id1}_pal1", glowBmp)
+        assertNotNull(ArtworkMemoryCache.get("blur_$id1"))
+        assertNotNull(ArtworkMemoryCache.get("glow_${id1}_pal1"))
+
+        val id2 = ArtworkCanonicalizer.getArtworkIdentity("trackSame", bmp2)
+        assertTrue(id2.startsWith("trackSame::r"))
+        assertNotEquals("Updated artwork for same track must allocate new revision", id1, id2)
+        assertNull("Old blur cache entry must be evicted when artwork updates", ArtworkMemoryCache.get("blur_$id1"))
+        assertNull("Old glow cache entry must be evicted when artwork updates", ArtworkMemoryCache.get("glow_${id1}_pal1"))
+    }
+
+    @Test
+    fun `getArtworkIdentity preserves revision and cache for duplicate-pixel bitmap instances`() {
+        val bmp1 = createSolidBitmap(0x778899)
+        val bmp1Duplicate = createSolidBitmap(0x778899)
+
+        val id1 = ArtworkCanonicalizer.getArtworkIdentity("trackDup", bmp1)
+        val blurBmp = createSolidBitmap(0xCCCCCC)
+        ArtworkMemoryCache.put("blur_$id1", blurBmp)
+
+        val id2 = ArtworkCanonicalizer.getArtworkIdentity("trackDup", bmp1Duplicate)
+        assertEquals("Duplicate-pixel bitmap instance must keep same revision", id1, id2)
+        assertSame("Cached blur must not be evicted for identical pixels", blurBmp, ArtworkMemoryCache.get("blur_$id1"))
+    }
+
+    @Test
+    fun `hud artwork signature distinguishes missing artwork from delayed and updated artwork`() {
+        val trackKey = "artist - song"
+        val missingSig1 = com.example.service.OverlayService.buildHudArtworkSignature(trackKey, null, null)
+        val missingSig2 = com.example.service.OverlayService.buildHudArtworkSignature(trackKey, "", "$trackKey::none")
+        assertEquals("Missing artwork signature must remain stable across repeated checks", missingSig1, missingSig2)
+        assertEquals("$trackKey::none", missingSig1)
+
+        val delayedUriSig = com.example.service.OverlayService.buildHudArtworkSignature(
+            trackKey,
+            "content://media/external/audio/albumart/42",
+            null
+        )
+        assertNotEquals("Delayed URI arrival must differ from missing artwork signature", missingSig1, delayedUriSig)
+
+        val bmp1 = createSolidBitmap(0x123456)
+        val id1 = ArtworkCanonicalizer.getArtworkIdentity(trackKey, bmp1)
+        val embeddedSig1 = com.example.service.OverlayService.buildHudArtworkSignature(trackKey, null, id1)
+        assertNotEquals("Delayed embedded artwork must differ from missing artwork signature", missingSig1, embeddedSig1)
+
+        val bmp2 = createSolidBitmap(0x654321)
+        val id2 = ArtworkCanonicalizer.getArtworkIdentity(trackKey, bmp2)
+        val embeddedSig2 = com.example.service.OverlayService.buildHudArtworkSignature(trackKey, null, id2)
+        assertNotEquals("Updated embedded artwork must produce a new HUD signature", embeddedSig1, embeddedSig2)
+    }
 }
