@@ -479,6 +479,140 @@ class LyricsProviderPreferenceAndCacheTest {
         assertTrue(callOrder.isEmpty())
     }
 
+    @Test
+    fun `word-level karaoke timings and endTimeMs survive CompositeLyricsRepository normalization`() = runBlocking {
+        val wordsLine1 = listOf(
+            com.example.data.model.WordTiming("Hello", 1000L, 1500L),
+            com.example.data.model.WordTiming("world", 1500L, 2200L)
+        )
+        val wordsLine2 = listOf(
+            com.example.data.model.WordTiming("Sing", 4000L, 4600L),
+            com.example.data.model.WordTiming("along", 4600L, 5400L)
+        )
+        val karaokeProvider = object : LyricsProvider {
+            override val name = "Unison"
+            override suspend fun fetchLyrics(title: String, artist: String, durationSec: Int?): Result<ParsedLyrics> {
+                val lines = listOf(
+                    LyricLine(timeMs = 1000L, text = "Hello world", endTimeMs = 2200L, words = wordsLine1, isWordSynced = true),
+                    LyricLine(timeMs = 4000L, text = "Sing along", endTimeMs = 5400L, words = wordsLine2, isWordSynced = true)
+                )
+                return Result.success(
+                    ParsedLyrics(
+                        title = title,
+                        artist = artist,
+                        isSynced = true,
+                        lines = lines,
+                        plainText = "Hello world\nSing along",
+                        source = name,
+                        isWordSynced = true
+                    )
+                )
+            }
+        }
+
+        val repo = CompositeLyricsRepository(
+            lyricsDao = InMemoryLyricsDao(),
+            historyDao = NoOpHistoryDao(),
+            providers = listOf(karaokeProvider)
+        )
+        val track = TrackMetadata(title = "Karaoke Song", artist = "Artist", durationSec = 180)
+        val result = repo.getOrFetchLyrics(track, providerPreference = LyricsProviderPreference.UNISON).getOrThrow()
+
+        assertTrue("ParsedLyrics.isWordSynced must remain true", result.isWordSynced)
+        assertEquals(2, result.lines.size)
+        assertEquals(2200L, result.lines[0].endTimeMs)
+        assertTrue(result.lines[0].isWordSynced)
+        assertEquals(wordsLine1, result.lines[0].words)
+        assertEquals(5400L, result.lines[1].endTimeMs)
+        assertEquals(wordsLine2, result.lines[1].words)
+    }
+
+    @Test
+    fun `ordinary LRC without word timings normalizes cleanly without fabricating word metadata`() = runBlocking {
+        val lrcProvider = object : LyricsProvider {
+            override val name = "LRCLIB"
+            override suspend fun fetchLyrics(title: String, artist: String, durationSec: Int?): Result<ParsedLyrics> {
+                val raw = "[00:01.00]<00:01.00>First line\n[00:05.00]Second line"
+                val lines = listOf(
+                    LyricLine(timeMs = 1000L, text = "<00:01.00>First line"),
+                    LyricLine(timeMs = 5000L, text = "Second line")
+                )
+                return Result.success(
+                    ParsedLyrics(
+                        title = title,
+                        artist = artist,
+                        isSynced = true,
+                        lines = lines,
+                        plainText = "First line\nSecond line",
+                        rawContent = raw,
+                        source = name
+                    )
+                )
+            }
+        }
+
+        val repo = CompositeLyricsRepository(
+            lyricsDao = InMemoryLyricsDao(),
+            historyDao = NoOpHistoryDao(),
+            providers = listOf(lrcProvider)
+        )
+        val track = TrackMetadata(title = "Standard LRC", artist = "Artist", durationSec = 180)
+        val result = repo.getOrFetchLyrics(track, providerPreference = LyricsProviderPreference.LRCLIB).getOrThrow()
+
+        assertFalse(result.isWordSynced)
+        assertEquals(2, result.lines.size)
+        assertEquals("First line", result.lines[0].text)
+        assertTrue(result.lines[0].words.isEmpty())
+        assertFalse(result.lines[0].isWordSynced)
+    }
+
+    @Test
+    fun `timestamped instrumental breaks survive normalization, interrupt previous vocal, and filter invalid blanks`() = runBlocking {
+        val instrumentalProvider = object : LyricsProvider {
+            override val name = "LRCLIB"
+            override suspend fun fetchLyrics(title: String, artist: String, durationSec: Int?): Result<ParsedLyrics> {
+                val lines = listOf(
+                    LyricLine(timeMs = 20_000L, text = "Chorus resumes"),
+                    LyricLine(timeMs = 5_000L, text = "Opening vocal"),
+                    LyricLine(timeMs = 10_000L, text = ""),          // Instrumental break 1
+                    LyricLine(timeMs = 15_000L, text = "   "),       // Consecutive instrumental break 2
+                    LyricLine(timeMs = 12_000L, text = "null"),      // Invalid literal "null"
+                    LyricLine(timeMs = 13_000L, text = "undefined"), // Invalid literal "undefined"
+                    LyricLine(timeMs = -500L, text = "")             // Invalid negative timestamp
+                )
+                return Result.success(
+                    ParsedLyrics(
+                        title = title,
+                        artist = artist,
+                        isSynced = true,
+                        lines = lines,
+                        plainText = "Opening vocal\nChorus resumes",
+                        source = name
+                    )
+                )
+            }
+        }
+
+        val repo = CompositeLyricsRepository(
+            lyricsDao = InMemoryLyricsDao(),
+            historyDao = NoOpHistoryDao(),
+            providers = listOf(instrumentalProvider)
+        )
+        val track = TrackMetadata(title = "Instrumental Song", artist = "Artist", durationSec = 180)
+        val result = repo.getOrFetchLyrics(track, providerPreference = LyricsProviderPreference.LRCLIB).getOrThrow()
+
+        // Chronological order preserved; invalid "null", "undefined", and negative timestamp removed
+        assertEquals(listOf(5_000L, 10_000L, 15_000L, 20_000L), result.lines.map { it.timeMs })
+        assertEquals("", result.lines[1].text)
+        assertEquals("", result.lines[2].text)
+
+        // Active lyric verification across vocal -> instrumental -> consecutive instrumental -> vocal
+        assertEquals("Opening vocal", result.getActiveLine(7_000L))
+        org.junit.Assert.assertNull("First instrumental break must interrupt previous vocal", result.getActiveLine(11_000L))
+        org.junit.Assert.assertNull("Consecutive instrumental break must stay instrumental", result.getActiveLine(17_000L))
+        assertEquals("Chorus resumes", result.getActiveLine(21_000L))
+    }
+
     // =========================================================================
     // Helpers
     // =========================================================================

@@ -253,20 +253,41 @@ class CompositeLyricsRepository internal constructor(
                         }
                         val normalizedLines = rawLyrics.lines
                             .mapNotNull { line ->
+                                val rawTrimmed = line.text.trim()
+                                if (rawTrimmed.equals("null", ignoreCase = true) ||
+                                    rawTrimmed.equals("undefined", ignoreCase = true)
+                                ) {
+                                    return@mapNotNull null
+                                }
                                 val cleanText = LyricsMatchingUtils.stripInlineWordTags(line.text)
-                                if (cleanText.isBlank() ||
-                                    cleanText.equals("null", ignoreCase = true) ||
+                                if (cleanText.equals("null", ignoreCase = true) ||
                                     cleanText.equals("undefined", ignoreCase = true)
                                 ) {
-                                    null
-                                } else {
-                                    line.copy(
-                                        text = cleanText,
-                                        endTimeMs = 0L,
+                                    return@mapNotNull null
+                                }
+                                if (cleanText.isBlank()) {
+                                    // Preserve valid timestamped blank lines representing instrumental breaks,
+                                    // while filtering invalid/negative timestamps.
+                                    if (line.timeMs < 0L) {
+                                        return@mapNotNull null
+                                    }
+                                    return@mapNotNull line.copy(
+                                        text = "",
+                                        endTimeMs = line.endTimeMs.coerceAtLeast(0L),
                                         words = emptyList(),
                                         isWordSynced = false
                                     )
                                 }
+                                val validWords = line.words.filter {
+                                    it.word.isNotBlank() && it.startMs >= 0L && it.endMs >= it.startMs
+                                }
+                                val hasValidWords = validWords.isNotEmpty()
+                                line.copy(
+                                    text = cleanText,
+                                    endTimeMs = line.endTimeMs.coerceAtLeast(0L),
+                                    words = validWords,
+                                    isWordSynced = hasValidWords && line.isWordSynced
+                                )
                             }
                             .sortedBy { it.timeMs }
 
@@ -278,7 +299,9 @@ class CompositeLyricsRepository internal constructor(
                             continue
                         }
 
-                        val plainText = normalizedLines.joinToString("\n") { it.text }
+                        val plainText = normalizedLines
+                            .filter { it.text.isNotBlank() }
+                            .joinToString("\n") { it.text }
                         val hasExistingValidLrc = rawLyrics.rawContent.isNotBlank() &&
                             LrcParser.hasTimestampTags(rawLyrics.rawContent) &&
                             !rawLyrics.rawContent.contains('<') &&
@@ -298,7 +321,7 @@ class CompositeLyricsRepository internal constructor(
                             plainText = plainText,
                             rawContent = formattedLrc,
                             isSynced = true,
-                            isWordSynced = false,
+                            isWordSynced = normalizedLines.any { it.isWordSynced && it.words.isNotEmpty() },
                             source = provider.name,
                             attribution = rawLyrics.attribution
                         )
