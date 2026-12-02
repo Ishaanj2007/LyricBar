@@ -568,4 +568,100 @@ class MediaSessionPipelineIntegrationTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `paused track offset changes immediately update active lyric for positive and negative offsets`() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+        val lyricsDao = InMemoryLyricsDao()
+        val historyDao = InMemorySongHistoryDao()
+        val lrc = "[00:05.00]Line One\n[00:10.00]Line Two\n[00:15.00]Line Three"
+        val provider = ControllableLyricsProvider()
+        val repo = CompositeLyricsRepository(lyricsDao, historyDao, listOf(provider))
+        val engine = MediaSessionPipelineEngine(
+            scope = scope,
+            repository = CompositeLyricsPipelineRepository(repo),
+            offsetStore = FakeTrackOffsetStore()
+        )
+        try {
+            val pausedAtTen = songSnapshot(
+                pkg = "com.spotify.music",
+                state = PlaybackState.STATE_PAUSED,
+                title = "Offset Song",
+                artist = "Offset Artist",
+                positionMs = 10_000L
+            )
+            engine.attachSession("tokOffset", pausedAtTen)
+            awaitCondition { !engine.isLoadingLyrics.value }
+            engine.setManualLyrics(
+                com.example.domain.parser.LrcParser.parse(
+                    content = lrc,
+                    title = "Offset Song",
+                    artist = "Offset Artist",
+                    source = "Manual"
+                )
+            )
+            awaitCondition { engine.activeLyricLine.value == "Line Two" }
+
+            // Positive offset (+5000ms) while paused -> advances effective position to 15_000ms ("Line Three")
+            engine.setExplicitOffset(5_000L)
+            awaitCondition { engine.trackOffsetMs.value == 5_000L && engine.activeLyricLine.value == "Line Three" }
+            assertFalse(engine.playbackState.value.isPlaying)
+
+            // Negative offset (-5000ms) while paused -> shifts effective position to 5_000ms ("Line One")
+            engine.setExplicitOffset(-5_000L)
+            awaitCondition { engine.trackOffsetMs.value == -5_000L && engine.activeLyricLine.value == "Line One" }
+            assertFalse(engine.playbackState.value.isPlaying)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `invalidating active session clears stale playback state and allows subsequent session recovery`() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+        val lyricsDao = InMemoryLyricsDao()
+        val historyDao = InMemorySongHistoryDao()
+        val provider = ControllableLyricsProvider().apply {
+            setImmediateLyrics("Active Song", "Active line")
+            setImmediateLyrics("Recovered Song", "Recovered line")
+        }
+        val repo = CompositeLyricsRepository(lyricsDao, historyDao, listOf(provider))
+        val engine = MediaSessionPipelineEngine(
+            scope = scope,
+            repository = CompositeLyricsPipelineRepository(repo),
+            offsetStore = FakeTrackOffsetStore()
+        )
+        try {
+            val playingSnap = songSnapshot(
+                pkg = "com.spotify.music",
+                state = PlaybackState.STATE_PLAYING,
+                title = "Active Song",
+                artist = "Active Artist",
+                positionMs = 12_000L
+            )
+            engine.attachSession("tok1", playingSnap)
+            awaitCondition { engine.playbackState.value.isPlaying && engine.playbackState.value.hasActiveSession }
+
+            // Simulate dead/invalid controller reconciliation
+            engine.invalidateActiveSession(clearTrack = true)
+            assertFalse(engine.playbackState.value.isPlaying)
+            assertFalse(engine.playbackState.value.hasActiveSession)
+            assertNull(engine.playbackState.value.track)
+            assertEquals(0L, engine.playbackState.value.calculatedPositionMs)
+
+            // Valid session recovery when a new controller attaches
+            val recoveredSnap = songSnapshot(
+                pkg = "com.spotify.music",
+                state = PlaybackState.STATE_PLAYING,
+                title = "Recovered Song",
+                artist = "Active Artist",
+                positionMs = 3_000L
+            )
+            engine.attachSession("tok2", recoveredSnap)
+            awaitCondition { engine.playbackState.value.isPlaying && engine.playbackState.value.track?.title == "Recovered Song" }
+            assertTrue(engine.playbackState.value.hasActiveSession)
+        } finally {
+            scope.cancel()
+        }
+    }
 }

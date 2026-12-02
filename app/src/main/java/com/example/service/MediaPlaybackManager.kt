@@ -201,23 +201,46 @@ class MediaPlaybackManager private constructor(private val context: Context) {
     private fun startLyricsTicker() {
         tickerJob?.cancel()
         tickerJob = scope.launch {
+            var consecutiveInvalidTicks = 0
             while (isActive) {
-                try {
-                    val controller = activeController
-                    val realState = controller?.playbackState
-                    if (controller != null && realState != null) {
-                        val realPlaying = realState.state == PlaybackState.STATE_PLAYING
-                        val stateValue = playbackState.value
-                        val isStoppedOrError = realState.state == PlaybackState.STATE_STOPPED ||
-                            realState.state == PlaybackState.STATE_NONE ||
-                            realState.state == PlaybackState.STATE_ERROR
-                        if (realPlaying != stateValue.isPlaying ||
-                            (isStoppedOrError && stateValue.hasActiveSession)
-                        ) {
-                            updateFromPlaybackState(realState)
+                val controller = activeController
+                if (controller != null) {
+                    try {
+                        val realState = controller.playbackState
+                        if (realState != null) {
+                            consecutiveInvalidTicks = 0
+                            val realPlaying = realState.state == PlaybackState.STATE_PLAYING
+                            val stateValue = playbackState.value
+                            val isStoppedOrError = realState.state == PlaybackState.STATE_STOPPED ||
+                                realState.state == PlaybackState.STATE_NONE ||
+                                realState.state == PlaybackState.STATE_ERROR
+                            if (realPlaying != stateValue.isPlaying ||
+                                (isStoppedOrError && stateValue.hasActiveSession)
+                            ) {
+                                updateFromPlaybackState(realState)
+                            }
+                        } else if (playbackState.value.hasActiveSession) {
+                            consecutiveInvalidTicks++
+                            if (consecutiveInvalidTicks >= MAX_CONSECUTIVE_INVALID_TICKS) {
+                                consecutiveInvalidTicks = 0
+                                handleSessionUnavailable()
+                            }
+                        }
+                    } catch (e: Exception) {
+                        if (e is android.os.DeadObjectException || e is android.os.RemoteException) {
+                            consecutiveInvalidTicks = 0
+                            handleSessionUnavailable()
+                        } else if (playbackState.value.hasActiveSession) {
+                            consecutiveInvalidTicks++
+                            if (consecutiveInvalidTicks >= MAX_CONSECUTIVE_INVALID_TICKS) {
+                                consecutiveInvalidTicks = 0
+                                handleSessionUnavailable()
+                            }
                         }
                     }
-                } catch (_: Exception) {}
+                } else {
+                    consecutiveInvalidTicks = 0
+                }
 
                 pipeline.tickActiveLyrics()
 
@@ -439,6 +462,8 @@ class MediaPlaybackManager private constructor(private val context: Context) {
     }
 
     companion object {
+        private const val MAX_CONSECUTIVE_INVALID_TICKS = 2
+
         @Volatile
         private var INSTANCE: MediaPlaybackManager? = null
 

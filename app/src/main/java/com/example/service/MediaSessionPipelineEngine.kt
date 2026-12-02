@@ -614,6 +614,11 @@ class MediaSessionPipelineEngine(
                     _playbackState.value.track?.identityKey == expectedIdentity
                 ) {
                     _trackOffsetMs.value = offset
+                    val state = _playbackState.value
+                    val lyrics = _currentLyrics.value
+                    if (state.hasActiveSession && lyrics != null && lyrics.isSynced) {
+                        updateActiveLyrics(state.calculatedPositionMs, offset)
+                    }
                 }
             }
         }
