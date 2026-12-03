@@ -202,7 +202,7 @@ class LrcRedProvider(
         }
 
         val plainText = cleanLines.joinToString("\n") { it.text }
-        val normalizedRawLrc = LrcParser.formatLrc(cleanLines, offsetMs = 0L)
+        val normalizedRawLrc = LrcParser.formatLrc(cleanLines, offsetMs = parsed.offsetMs)
 
         return Result.success(
             ParsedLyrics(
