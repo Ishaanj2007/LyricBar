@@ -55,6 +55,10 @@ class CompositeLyricsRepository internal constructor(
     // TD-05: In-memory cooldown tracking for transient network failures (SocketTimeout, ConnectException, 5xx)
     private val providerCooldowns = ConcurrentHashMap<String, Long>()
 
+    // Tracks higher-priority providers already verified to have no usable synced lyrics for a track key in AUTO mode,
+    // so unchanged provider orders reuse valid lower-priority cached results without re-querying on every playback.
+    private val triedAutoProviders = ConcurrentHashMap<String, MutableSet<String>>()
+
     internal var cooldownDurationMs: Long = DEFAULT_COOLDOWN_DURATION_MS
     internal var providerTimeoutMs: Long = DEFAULT_PROVIDER_TIMEOUT_MS
 
@@ -119,71 +123,86 @@ class CompositeLyricsRepository internal constructor(
             return@withContext Result.failure(IllegalArgumentException("Invalid track metadata"))
         }
 
+        if (forceNetwork) {
+            clearTriedAutoProviders(identityKey, baseKey)
+        }
+
+        val orderedAutoProviders = if (providerPreference == LyricsProviderPreference.AUTO) {
+            orderProvidersForAuto(providers, providerOrder)
+        } else {
+            emptyList()
+        }
+
+        var fallbackCachedAutoLyrics: ParsedLyrics? = null
+
         // Check Room local cache unless force network re-fetch is requested
         if (!forceNetwork) {
-            val cached: LyricsEntity? = if (providerPreference == LyricsProviderPreference.AUTO) {
-                var candidate = lyricsDao.getLyricsByKey(identityKey)
-                if (candidate == null && identityKey != baseKey) {
-                    candidate = lyricsDao.getLyricsByKey(baseKey)
+            val primaryEntity = resolvePrimaryCachedEntity(track, identityKey, baseKey, lookupKey)
+            if (primaryEntity != null && isLocalImportSource(primaryEntity.source)) {
+                val parsedImport = parseAndValidateCachedEntity(primaryEntity)
+                if (parsedImport != null) {
+                    return@withContext Result.success(parsedImport)
                 }
-                if (candidate == null && identityKey != lookupKey && baseKey != lookupKey) {
-                    val legacy = lyricsDao.getLyricsByKey(lookupKey)
-                    if (legacy != null && isSafeLegacyMatch(track, legacy)) {
-                        candidate = legacy
-                        // Forward migrate to identityKey so subsequent lookups hit identityKey directly
-                        try {
-                            lyricsDao.insertLyrics(legacy.copy(key = identityKey))
-                        } catch (_: Exception) {}
-                    }
-                }
-                candidate
-            } else {
-                val targetProviderName = providerPreference.providerName ?: ""
-                val scopedKey = providerScopedCacheKey(identityKey, targetProviderName)
-                var candidate = lyricsDao.getLyricsByKey(scopedKey)
-                if (candidate == null && identityKey != baseKey) {
-                    candidate = lyricsDao.getLyricsByKey(providerScopedCacheKey(baseKey, targetProviderName))
-                }
-                if (candidate == null) {
-                    val primary = lyricsDao.getLyricsByKey(identityKey)
-                        ?: if (identityKey != baseKey) lyricsDao.getLyricsByKey(baseKey) else null
-                    if (primary != null && matchesProviderPreference(primary.source, providerPreference)) {
-                        candidate = primary
-                    }
-                }
-                candidate
             }
 
-            if (cached != null) {
-                val rawContent = (cached.syncedLrc ?: cached.plainLyrics ?: "").trim()
-                if (rawContent.isNotBlank() &&
-                    !rawContent.equals("null", ignoreCase = true) &&
-                    !rawContent.equals("undefined", ignoreCase = true) &&
-                    !LrcParser.isTtml(rawContent)
-                ) {
-                    val preservedSource = normalizeCachedSource(cached.source)
-                    val parsed = LrcParser.parse(
-                        content = rawContent,
-                        title = cached.title,
-                        artist = cached.artist,
-                        source = preservedSource
-                    )
-                    if (parsed.hasValidLyrics && (parsed.isSynced || !cached.isSynced)) {
-                        if (matchesProviderPreference(preservedSource, providerPreference)) {
-                            return@withContext Result.success(parsed)
-                        }
-                        // Valid cached entry belongs to a different provider: do not return and do NOT delete it
-                    } else {
-                        // Purge corrupted or empty cached entry
-                        try {
-                            lyricsDao.deleteLyricsByKey(cached.key)
-                        } catch (_: Exception) {}
+            if (providerPreference == LyricsProviderPreference.AUTO) {
+                val primaryParsed = primaryEntity
+                    ?.takeUnless { isLocalImportSource(it.source) }
+                    ?.let { parseAndValidateCachedEntity(it) }
+                val bestCached = primaryParsed ?: findHighestPriorityScopedCache(
+                    identityKey = identityKey,
+                    baseKey = baseKey,
+                    orderedProviders = orderedAutoProviders
+                )
+
+                if (bestCached != null) {
+                    val cachedIndex = orderedAutoProviders.indexOfFirst {
+                        it.name.equals(bestCached.source, ignoreCase = true)
                     }
-                } else {
-                    // Purge corrupted or empty cached entry (e.g. from poisoned cache containing literal "null")
-                    try {
-                        lyricsDao.deleteLyricsByKey(cached.key)
-                    } catch (_: Exception) {}
+                    val higherProviders = when {
+                        cachedIndex == 0 -> emptyList()
+                        cachedIndex > 0 -> orderedAutoProviders.subList(0, cachedIndex)
+                        else -> orderedAutoProviders
+                    }
+
+                    if (higherProviders.isEmpty()) {
+                        return@withContext Result.success(bestCached)
+                    }
+
+                    val cachedHigher = findHighestPriorityScopedCache(
+                        identityKey = identityKey,
+                        baseKey = baseKey,
+                        orderedProviders = higherProviders
+                    )
+                    if (cachedHigher != null) {
+                        promoteScopedCacheToPrimary(track, identityKey, cachedHigher)
+                        return@withContext Result.success(cachedHigher)
+                    }
+
+                    val unverifiedHigher = higherProviders.filter { hp ->
+                        !hasTriedAutoProvider(identityKey, baseKey, hp.name) &&
+                            !isProviderInCooldown(hp.name)
+                    }
+                    if (unverifiedHigher.isEmpty() || !allowNetwork) {
+                        return@withContext Result.success(bestCached)
+                    }
+
+                    fallbackCachedAutoLyrics = bestCached
+                }
+            } else {
+                val targetProviderName = providerPreference.providerName ?: ""
+                val scopedEntity = lyricsDao.getLyricsByKey(providerScopedCacheKey(identityKey, targetProviderName))
+                    ?: if (identityKey != baseKey) {
+                        lyricsDao.getLyricsByKey(providerScopedCacheKey(baseKey, targetProviderName))
+                    } else {
+                        null
+                    }
+                val candidate = scopedEntity ?: primaryEntity?.takeIf {
+                    matchesProviderPreference(it.source, providerPreference)
+                }
+                val parsed = candidate?.let { parseAndValidateCachedEntity(it) }
+                if (parsed != null && matchesProviderPreference(parsed.source, providerPreference)) {
+                    return@withContext Result.success(parsed)
                 }
             }
         }
@@ -201,7 +220,23 @@ class CompositeLyricsRepository internal constructor(
         val cleanArtist = TrackMetadata.cleanForLookup(track.artist)
 
         val candidateProviders: List<LyricsProvider> = when (providerPreference) {
-            LyricsProviderPreference.AUTO -> orderProvidersForAuto(providers, providerOrder)
+            LyricsProviderPreference.AUTO -> {
+                val cachedFallback = fallbackCachedAutoLyrics
+                if (cachedFallback != null) {
+                    val cachedIndex = orderedAutoProviders.indexOfFirst {
+                        it.name.equals(cachedFallback.source, ignoreCase = true)
+                    }
+                    val higherProviders = when {
+                        cachedIndex > 0 -> orderedAutoProviders.subList(0, cachedIndex)
+                        else -> orderedAutoProviders
+                    }
+                    higherProviders.filter { hp ->
+                        !hasTriedAutoProvider(identityKey, baseKey, hp.name)
+                    }
+                } else {
+                    orderedAutoProviders
+                }
+            }
             else -> {
                 val targetName = providerPreference.providerName
                 providers.filter { it.name.equals(targetName, ignoreCase = true) }
@@ -235,6 +270,9 @@ class CompositeLyricsRepository internal constructor(
                         LrcParser.isTtml(rawLyrics.plainText) ||
                         !rawLyrics.hasValidLyrics
                     ) {
+                        if (providerPreference == LyricsProviderPreference.AUTO) {
+                            recordAutoProviderMiss(identityKey, baseKey, provider.name)
+                        }
                         continue
                     }
 
@@ -249,6 +287,9 @@ class CompositeLyricsRepository internal constructor(
                     } else {
                         if (!rawLyrics.isSynced) {
                             // Reject unsynchronized plain-text responses in favor of synchronized fallback providers
+                            if (providerPreference == LyricsProviderPreference.AUTO) {
+                                recordAutoProviderMiss(identityKey, baseKey, provider.name)
+                            }
                             continue
                         }
                         val normalizedLines = rawLyrics.lines
@@ -296,6 +337,9 @@ class CompositeLyricsRepository internal constructor(
                                 track.durationSec.takeIf { it > 0 }
                             )
                         ) {
+                            if (providerPreference == LyricsProviderPreference.AUTO) {
+                                recordAutoProviderMiss(identityKey, baseKey, provider.name)
+                            }
                             continue
                         }
 
@@ -370,6 +414,8 @@ class CompositeLyricsRepository internal constructor(
                     val error = result.exceptionOrNull()
                     if (isTransientNetworkFailure(error)) {
                         recordProviderFailure(provider.name, isTransient = true)
+                    } else if (providerPreference == LyricsProviderPreference.AUTO) {
+                        recordAutoProviderMiss(identityKey, baseKey, provider.name)
                     }
                 }
             } catch (tce: TimeoutCancellationException) {
@@ -381,9 +427,15 @@ class CompositeLyricsRepository internal constructor(
             } catch (e: Exception) {
                 if (isTransientNetworkFailure(e)) {
                     recordProviderFailure(provider.name, isTransient = true)
+                } else if (providerPreference == LyricsProviderPreference.AUTO) {
+                    recordAutoProviderMiss(identityKey, baseKey, provider.name)
                 }
                 // In AUTO mode, continue to next provider; in manual mode, candidateProviders has size 1
             }
+        }
+
+        fallbackCachedAutoLyrics?.let {
+            return@withContext Result.success(it)
         }
 
         Result.failure(Exception("Lyrics not found on remote providers"))
@@ -449,7 +501,130 @@ class CompositeLyricsRepository internal constructor(
     }
 
     suspend fun clearCache() = withContext(Dispatchers.IO) {
+        triedAutoProviders.clear()
         lyricsDao.clearAllLyrics()
+    }
+
+    private suspend fun resolvePrimaryCachedEntity(
+        track: TrackMetadata,
+        identityKey: String,
+        baseKey: String,
+        lookupKey: String
+    ): LyricsEntity? {
+        var candidate = lyricsDao.getLyricsByKey(identityKey)
+        if (candidate == null && identityKey != baseKey) {
+            candidate = lyricsDao.getLyricsByKey(baseKey)
+        }
+        if (candidate == null && identityKey != lookupKey && baseKey != lookupKey) {
+            val legacy = lyricsDao.getLyricsByKey(lookupKey)
+            if (legacy != null && isSafeLegacyMatch(track, legacy)) {
+                candidate = legacy
+                try {
+                    lyricsDao.insertLyrics(legacy.copy(key = identityKey))
+                } catch (_: Exception) {}
+            }
+        }
+        return candidate
+    }
+
+    private suspend fun parseAndValidateCachedEntity(entity: LyricsEntity): ParsedLyrics? {
+        val rawContent = (entity.syncedLrc ?: entity.plainLyrics ?: "").trim()
+        if (rawContent.isNotBlank() &&
+            !rawContent.equals("null", ignoreCase = true) &&
+            !rawContent.equals("undefined", ignoreCase = true) &&
+            !LrcParser.isTtml(rawContent)
+        ) {
+            val preservedSource = normalizeCachedSource(entity.source)
+            val parsed = LrcParser.parse(
+                content = rawContent,
+                title = entity.title,
+                artist = entity.artist,
+                source = preservedSource
+            )
+            if (parsed.hasValidLyrics && (parsed.isSynced || !entity.isSynced)) {
+                return parsed
+            }
+        }
+        try {
+            lyricsDao.deleteLyricsByKey(entity.key)
+        } catch (_: Exception) {}
+        return null
+    }
+
+    private suspend fun findHighestPriorityScopedCache(
+        identityKey: String,
+        baseKey: String,
+        orderedProviders: List<LyricsProvider>
+    ): ParsedLyrics? {
+        for (provider in orderedProviders) {
+            val scopedEntity = lyricsDao.getLyricsByKey(providerScopedCacheKey(identityKey, provider.name))
+                ?: if (identityKey != baseKey) {
+                    lyricsDao.getLyricsByKey(providerScopedCacheKey(baseKey, provider.name))
+                } else {
+                    null
+                }
+            val parsed = scopedEntity?.let { parseAndValidateCachedEntity(it) }
+            if (parsed != null) {
+                return parsed
+            }
+        }
+        return null
+    }
+
+    private suspend fun promoteScopedCacheToPrimary(
+        track: TrackMetadata,
+        identityKey: String,
+        parsed: ParsedLyrics
+    ) {
+        val existingPrimary = lyricsDao.getLyricsByKey(identityKey)
+        if (existingPrimary != null && isLocalImportSource(existingPrimary.source)) {
+            return
+        }
+        val rawToCache = if (parsed.rawContent.isNotBlank()) parsed.rawContent else parsed.plainText
+        try {
+            lyricsDao.insertLyrics(
+                LyricsEntity(
+                    key = identityKey,
+                    title = track.title,
+                    artist = track.artist,
+                    syncedLrc = if (parsed.isSynced) rawToCache else null,
+                    plainLyrics = parsed.plainText,
+                    isSynced = parsed.isSynced,
+                    durationSec = track.durationSec,
+                    source = parsed.source,
+                    cachedAt = System.currentTimeMillis()
+                )
+            )
+        } catch (_: Exception) {}
+    }
+
+    private fun hasTriedAutoProvider(
+        identityKey: String,
+        baseKey: String,
+        providerName: String
+    ): Boolean {
+        val normalized = providerName.trim().lowercase(Locale.US)
+        if (triedAutoProviders[identityKey]?.contains(normalized) == true) return true
+        return baseKey != identityKey && triedAutoProviders[baseKey]?.contains(normalized) == true
+    }
+
+    private fun recordAutoProviderMiss(
+        identityKey: String,
+        baseKey: String,
+        providerName: String
+    ) {
+        val normalized = providerName.trim().lowercase(Locale.US)
+        triedAutoProviders.computeIfAbsent(identityKey) { ConcurrentHashMap.newKeySet() }.add(normalized)
+        if (baseKey != identityKey) {
+            triedAutoProviders.computeIfAbsent(baseKey) { ConcurrentHashMap.newKeySet() }.add(normalized)
+        }
+    }
+
+    private fun clearTriedAutoProviders(identityKey: String, baseKey: String) {
+        triedAutoProviders.remove(identityKey)
+        if (baseKey != identityKey) {
+            triedAutoProviders.remove(baseKey)
+        }
     }
 
     suspend fun clearHistory() = withContext(Dispatchers.IO) {

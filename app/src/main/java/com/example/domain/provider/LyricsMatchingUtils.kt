@@ -137,6 +137,8 @@ object LyricsMatchingUtils {
     private fun normalizeForComparison(input: String): String {
         return input
             .lowercase(Locale.ROOT)
+            .replace("'", "")
+            .replace("\u2019", "")
             .replace(NON_ALPHANUMERIC_UNICODE_REGEX, " ")
             .replace(WHITESPACE_REGEX, " ")
             .trim()

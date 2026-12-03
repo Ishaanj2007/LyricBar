@@ -614,6 +614,142 @@ class LyricsProviderPreferenceAndCacheTest {
     }
 
     // =========================================================================
+    // 6. AUTO Provider Priority Cache Validation & Local Import Precedence
+    // =========================================================================
+
+    @Test
+    fun `AUTO mode respects changed providerOrder even when earlier provider is cached`() = runBlocking {
+        val callOrder = mutableListOf<String>()
+        val lrclib = fakeProvider("LRCLIB", callOrder, shouldSucceed = true, linePrefix = "LRCLIB line")
+        val unison = fakeProvider("Unison", callOrder, shouldSucceed = true, linePrefix = "Unison line")
+
+        val repo = CompositeLyricsRepository(
+            lyricsDao = InMemoryLyricsDao(),
+            historyDao = NoOpHistoryDao(),
+            providers = listOf(lrclib, unison)
+        )
+        val track = TrackMetadata(title = "Priority Shift", artist = "Artist", durationSec = 200)
+
+        // 1. Fetch under [LRCLIB, Unison] -> caches LRCLIB
+        val initialOrder = listOf(LyricsProviderPreference.LRCLIB, LyricsProviderPreference.UNISON)
+        val first = repo.getOrFetchLyrics(track, providerPreference = LyricsProviderPreference.AUTO, providerOrder = initialOrder).getOrThrow()
+        assertEquals("LRCLIB", first.source)
+        assertEquals(listOf("LRCLIB"), callOrder)
+
+        // 2. Unchanged order reuses cached LRCLIB with zero network calls
+        callOrder.clear()
+        val repeated = repo.getOrFetchLyrics(track, providerPreference = LyricsProviderPreference.AUTO, providerOrder = initialOrder).getOrThrow()
+        assertEquals("LRCLIB", repeated.source)
+        assertTrue("Unchanged order must reuse cache without network calls", callOrder.isEmpty())
+
+        // 3. Reorder to [Unison, LRCLIB] -> must NOT let cached LRCLIB shadow Unison
+        callOrder.clear()
+        val updatedOrder = listOf(LyricsProviderPreference.UNISON, LyricsProviderPreference.LRCLIB)
+        val updated = repo.getOrFetchLyrics(track, providerPreference = LyricsProviderPreference.AUTO, providerOrder = updatedOrder).getOrThrow()
+        assertEquals("Unison", updated.source)
+        assertEquals(listOf("Unison"), callOrder)
+    }
+
+    @Test
+    fun `AUTO mode reuses lower-priority cache when higher provider already failed under same order and supports forceNetwork`() = runBlocking {
+        val callOrder = mutableListOf<String>()
+        var unisonAvailable = false
+        val unison = object : LyricsProvider {
+            override val name: String = "Unison"
+            override suspend fun fetchLyrics(title: String, artist: String, durationSec: Int?): Result<ParsedLyrics> {
+                callOrder.add(name)
+                return if (unisonAvailable) {
+                    Result.success(
+                        ParsedLyrics(
+                            title = title,
+                            artist = artist,
+                            isSynced = true,
+                            lines = listOf(LyricLine(1000L, "Unison now available")),
+                            plainText = "Unison now available",
+                            source = name
+                        )
+                    )
+                } else {
+                    Result.failure(NoSuchElementException("Not found"))
+                }
+            }
+        }
+        val lrclib = fakeProvider("LRCLIB", callOrder, shouldSucceed = true, linePrefix = "LRCLIB line")
+
+        val repo = CompositeLyricsRepository(
+            lyricsDao = InMemoryLyricsDao(),
+            historyDao = NoOpHistoryDao(),
+            providers = listOf(lrclib, unison)
+        )
+        val track = TrackMetadata(title = "Verified Miss Cache", artist = "Artist", durationSec = 200)
+        val order = listOf(LyricsProviderPreference.UNISON, LyricsProviderPreference.LRCLIB)
+
+        // 1. Unison misses, LRCLIB succeeds and is cached
+        val first = repo.getOrFetchLyrics(track, providerPreference = LyricsProviderPreference.AUTO, providerOrder = order).getOrThrow()
+        assertEquals("LRCLIB", first.source)
+        assertEquals(listOf("Unison", "LRCLIB"), callOrder)
+
+        // 2. Subsequent lookup with same order must not re-query Unison or LRCLIB
+        callOrder.clear()
+        unisonAvailable = true
+        val second = repo.getOrFetchLyrics(track, providerPreference = LyricsProviderPreference.AUTO, providerOrder = order).getOrThrow()
+        assertEquals("LRCLIB", second.source)
+        assertTrue("Unchanged order with verified higher miss must make zero network calls", callOrder.isEmpty())
+
+        // 3. forceNetwork = true clears verified misses and fetches from Unison
+        callOrder.clear()
+        val forced = repo.getOrFetchLyrics(track, forceNetwork = true, providerPreference = LyricsProviderPreference.AUTO, providerOrder = order).getOrThrow()
+        assertEquals("Unison", forced.source)
+        assertEquals(listOf("Unison"), callOrder)
+    }
+
+    @Test
+    fun `pinned provider uses locally imported lyrics without calling online provider or overwriting import`() = runBlocking {
+        val callOrder = mutableListOf<String>()
+        val kugou = fakeProvider("KuGou", callOrder, shouldSucceed = true, linePrefix = "KuGou line")
+        val lrclib = fakeProvider("LRCLIB", callOrder, shouldSucceed = true, linePrefix = "LRCLIB line")
+        val dao = InMemoryLyricsDao()
+        val repo = CompositeLyricsRepository(
+            lyricsDao = dao,
+            historyDao = NoOpHistoryDao(),
+            providers = listOf(lrclib, kugou)
+        )
+
+        val importedTrack = TrackMetadata(title = "Imported Song", artist = "Artist", durationSec = 200)
+        repo.saveImportedLyrics(
+            track = importedTrack,
+            content = "[00:01.00]My local line 1\n[00:05.00]My local line 2",
+            source = "Local Import"
+        )
+
+        // Pinned to KUGOU -> must return Local Import and make 0 online calls
+        val pinnedResult = repo.getOrFetchLyrics(
+            track = importedTrack,
+            forceNetwork = false,
+            allowNetwork = true,
+            providerPreference = LyricsProviderPreference.KUGOU
+        ).getOrThrow()
+        assertEquals("Local Import", pinnedResult.source)
+        assertEquals("My local line 1", pinnedResult.lines[0].text)
+        assertTrue("Pinned provider must not call online provider when local import exists", callOrder.isEmpty())
+
+        // Online-only track without local import still uses pinned KUGOU
+        val onlineTrack = TrackMetadata(title = "Online Only Song", artist = "Artist", durationSec = 200)
+        val onlineResult = repo.getOrFetchLyrics(
+            track = onlineTrack,
+            forceNetwork = false,
+            allowNetwork = true,
+            providerPreference = LyricsProviderPreference.KUGOU
+        ).getOrThrow()
+        assertEquals("KuGou", onlineResult.source)
+        assertEquals(listOf("KuGou"), callOrder)
+
+        // Local import remains preserved and is not overwritten in DAO
+        assertEquals("Local Import", dao.getLyricsByKey(importedTrack.identityKey)?.source)
+        assertFalse(CompositeLyricsRepository.matchesProviderPreference("Local Import", LyricsProviderPreference.KUGOU))
+    }
+
+    // =========================================================================
     // Helpers
     // =========================================================================
 
