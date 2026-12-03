@@ -387,7 +387,7 @@ class MinimalOverlayView(
             val newText = sanitizedLine?.text?.trim()?.takeIf { !it.equals("null", ignoreCase = true) && !it.equals("undefined", ignoreCase = true) } ?: ""
             field = sanitizedLine
 
-            if (oldText != newText) {
+            if (!isSameLyricEntry(oldLine, sanitizedLine, oldText, newText)) {
                 val currentStyle = when (animationStyle) {
                     "KARAOKE", "APPLE_MUSIC" -> "KARAOKE"
                     "SMOOTH_SLIDE", "SMOOTH_SLIDE_UP", "SOFT_FADE", "SCALE_POP" -> "SMOOTH_SLIDE"
@@ -2377,6 +2377,21 @@ class MinimalOverlayView(
     }
 
     companion object {
+        internal fun isSameLyricEntry(
+            oldLine: LyricLine?,
+            newLine: LyricLine?,
+            oldText: String,
+            newText: String
+        ): Boolean {
+            if (oldText != newText) return false
+            if (oldLine == null && newLine == null) return true
+            if (oldLine == null || newLine == null) return false
+            return oldLine.timeMs == newLine.timeMs &&
+                oldLine.endTimeMs == newLine.endTimeMs &&
+                oldLine.isWordSynced == newLine.isWordSynced &&
+                oldLine.words == newLine.words
+        }
+
         private const val MAX_FILE_TYPEFACE_CACHE_ENTRIES = 64
         private val fileTypefaceLock = Any()
         private val typefaceCache = java.util.concurrent.ConcurrentHashMap<Int, android.graphics.Typeface>()
