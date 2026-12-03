@@ -1118,6 +1118,83 @@ class BackupRestoreSystemTest {
         assertFalse("Staging temp file must still be deleted on failure", stagingFile.exists())
     }
 
+    @Test
+    fun `lyricsScreenAlignment is backed up, restored, and defaults safely for older or invalid backups`() = runBlocking {
+        val srcPrefs = createRealPrefsRepo("align_src")
+        srcPrefs.setLyricsScreenAlignment(com.example.data.preferences.LyricsAlignment.RIGHT)
+        srcPrefs.setLyricsProvider(LyricsProviderPreference.KUGOU)
+
+        val srcDb = InMemoryTransactionalDatabaseStore()
+        val srcMgr = BackupRestoreManager(DataStoreBackupPreferencesStore(srcPrefs), srcDb, "2.7.2", 13)
+        val out = ByteArrayOutputStream()
+        val export = srcMgr.createBackupToStream(setOf(BackupCategory.APP_SETTINGS), out)
+        assertTrue(export is BackupExportResult.Success)
+
+        val dstPrefs = createRealPrefsRepo("align_dst")
+        dstPrefs.setLyricsScreenAlignment(com.example.data.preferences.LyricsAlignment.LEFT)
+        val dstMgr = BackupRestoreManager(DataStoreBackupPreferencesStore(dstPrefs), InMemoryTransactionalDatabaseStore(), "2.7.2", 13)
+        val inspection = (dstMgr.inspectBackupStream(ByteArrayInputStream(out.toByteArray()), "align.zip") as BackupInspectionResult.Valid).inspection
+        assertEquals("RIGHT", inspection.payload.appSettings?.lyricsScreenAlignment)
+
+        val restore = dstMgr.restoreBackup(
+            inspection = inspection,
+            selectedCategories = setOf(BackupCategory.APP_SETTINGS),
+            historyStrategy = HistoryConflictStrategy.MERGE_PRESERVE_EXISTING,
+            importedLyricsStrategy = ImportedLyricsConflictStrategy.SKIP_EXISTING
+        )
+        assertTrue(restore is BackupRestoreResult.Success)
+        val restoredPrefs = dstPrefs.userPreferencesFlow.first()
+        assertEquals(com.example.data.preferences.LyricsAlignment.RIGHT, restoredPrefs.lyricsScreenAlignment)
+        assertEquals(LyricsProviderPreference.KUGOU, restoredPrefs.lyricsProvider)
+
+        // Older backup JSON omitting lyricsScreenAlignment restores safely using default CENTER
+        val legacySettingsJson = """{"schemaVersion":1,"themeMode":"DARK","lyricsProvider":"LRCLIB"}""".toByteArray()
+        val legacyManifest = """
+            {
+              "formatVersion": 1,
+              "minSupportedFormatVersion": 1,
+              "appId": "lyricbar",
+              "appVersion": "2.6.1",
+              "createdAtEpochMs": 1700000000000,
+              "includedCategories": ["APP_SETTINGS"],
+              "checksums": {"settings/preferences.json": "${BackupZipCodec.sha256Hex(legacySettingsJson)}"}
+            }
+        """.trimIndent().toByteArray()
+        val legacyZip = buildRawZip(mapOf("manifest.json" to legacyManifest, "settings/preferences.json" to legacySettingsJson))
+        val legacyInspection = (dstMgr.inspectBackupStream(ByteArrayInputStream(legacyZip), "legacy.zip") as BackupInspectionResult.Valid).inspection
+        val legacyRestore = dstMgr.restoreBackup(
+            inspection = legacyInspection,
+            selectedCategories = setOf(BackupCategory.APP_SETTINGS),
+            historyStrategy = HistoryConflictStrategy.MERGE_PRESERVE_EXISTING,
+            importedLyricsStrategy = ImportedLyricsConflictStrategy.SKIP_EXISTING
+        )
+        assertTrue(legacyRestore is BackupRestoreResult.Success)
+        assertEquals(com.example.data.preferences.LyricsAlignment.CENTER, dstPrefs.userPreferencesFlow.first().lyricsScreenAlignment)
+
+        // Invalid lyricsScreenAlignment in backup JSON safely falls back to CENTER
+        val invalidSettingsJson = """{"schemaVersion":1,"lyricsScreenAlignment":"JUSTIFY_INVALID"}""".toByteArray()
+        val invalidManifest = """
+            {
+              "formatVersion": 1,
+              "minSupportedFormatVersion": 1,
+              "appId": "lyricbar",
+              "appVersion": "2.7.2",
+              "createdAtEpochMs": 1700000000000,
+              "includedCategories": ["APP_SETTINGS"],
+              "checksums": {"settings/preferences.json": "${BackupZipCodec.sha256Hex(invalidSettingsJson)}"}
+            }
+        """.trimIndent().toByteArray()
+        val invalidZip = buildRawZip(mapOf("manifest.json" to invalidManifest, "settings/preferences.json" to invalidSettingsJson))
+        val invalidInspection = (dstMgr.inspectBackupStream(ByteArrayInputStream(invalidZip), "invalid_align.zip") as BackupInspectionResult.Valid).inspection
+        dstMgr.restoreBackup(
+            inspection = invalidInspection,
+            selectedCategories = setOf(BackupCategory.APP_SETTINGS),
+            historyStrategy = HistoryConflictStrategy.MERGE_PRESERVE_EXISTING,
+            importedLyricsStrategy = ImportedLyricsConflictStrategy.SKIP_EXISTING
+        )
+        assertEquals(com.example.data.preferences.LyricsAlignment.CENTER, dstPrefs.userPreferencesFlow.first().lyricsScreenAlignment)
+    }
+
     private fun buildRawZip(files: Map<String, ByteArray>): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zos ->

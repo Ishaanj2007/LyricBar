@@ -2,6 +2,7 @@ package com.example.data.backup
 
 import com.example.data.preferences.FontOption
 import com.example.data.preferences.HudBackdropStyle
+import com.example.data.preferences.LyricsAlignment
 import com.example.data.preferences.LyricsProviderPreference
 import com.example.data.preferences.OverlayAnimationStyle
 import com.example.data.preferences.ThemeMode
@@ -123,6 +124,7 @@ data class BackupAppSettingsData(
     val selectedCustomFontId: String? = null,
     val lyricsProvider: String = LyricsProviderPreference.AUTO.name,
     val lyricsProviderOrder: List<String>? = null,
+    val lyricsScreenAlignment: String = LyricsAlignment.CENTER.code,
     val autoShowOnPlayback: Boolean = true,
     val autoFetchLyrics: Boolean = true,
     val playbackHistoryEnabled: Boolean = true,

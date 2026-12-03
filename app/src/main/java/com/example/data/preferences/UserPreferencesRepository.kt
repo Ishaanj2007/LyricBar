@@ -1247,6 +1247,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                     prefs.remove(PreferencesKeys.SELECTED_CUSTOM_FONT_ID)
                 }
                 prefs[PreferencesKeys.LYRICS_PROVIDER] = safeProvider.name
+                prefs[PreferencesKeys.LYRICS_SCREEN_ALIGNMENT] = LyricsAlignment.fromCode(appSettings.lyricsScreenAlignment).code
                 val incomingOrder = appSettings.lyricsProviderOrder
                 if (incomingOrder != null) {
                     val normalizedOrder = LyricsProviderPreference.normalizeProviderOrder(incomingOrder)
@@ -1422,6 +1423,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
             lyricsProviderOrder = LyricsProviderPreference.parseProviderOrder(
                 raw[PreferencesKeys.LYRICS_PROVIDER_ORDER]
             ).map { it.name },
+            lyricsScreenAlignment = LyricsAlignment.fromCode(raw[PreferencesKeys.LYRICS_SCREEN_ALIGNMENT]).code,
             autoShowOnPlayback = raw[PreferencesKeys.AUTO_SHOW_ON_PLAYBACK] ?: true,
             autoFetchLyrics = raw[PreferencesKeys.AUTO_FETCH_LYRICS] ?: true,
             playbackHistoryEnabled = raw[PreferencesKeys.PLAYBACK_HISTORY_ENABLED] ?: true,
