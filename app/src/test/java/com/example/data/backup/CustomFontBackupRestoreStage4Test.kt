@@ -323,4 +323,120 @@ class CustomFontBackupRestoreStage4Test {
         }
         assertFalse(entries.any { it.startsWith(BackupZipCodec.CUSTOM_FONTS_DIR_PREFIX) })
     }
+
+    @Test
+    fun `APP_SETTINGS backup and restore succeed when accumulated custom fonts exceed 65 MB within 128 MB limit`() = runBlocking {
+        val srcPrefs = createPrefsRepo("large_fonts_src")
+        val (srcFontRepo, _) = createFontRepo("large_fonts_src", srcPrefs)
+
+        // Import 9 distinct ~8 MB fonts across batches (72 MB total > old 65 MB limit, < 100 MB library & 128 MB ZIP limits)
+        val fontSize = 8 * 1024 * 1024
+        for (i in 1..9) {
+            val bytes = ByteArray(fontSize) { ((it + i * 17) and 0xFF).toByte() }
+            // Valid TTF sfnt header 0x00010000
+            bytes[0] = 0x00; bytes[1] = 0x01; bytes[2] = 0x00; bytes[3] = 0x00
+            val res = srcFontRepo.importFontFromStream(ByteArrayInputStream(bytes), "BatchFont_$i.ttf")
+            assertTrue("Font $i import should succeed", res is SingleFontImportResult.Success)
+        }
+
+        val srcManager = createBackupManager(srcPrefs, srcFontRepo)
+        val out = ByteArrayOutputStream()
+        val exportResult = srcManager.createBackupToStream(setOf(BackupCategory.APP_SETTINGS), out)
+        assertTrue("72 MB font backup must succeed (was $exportResult)", exportResult is BackupExportResult.Success)
+
+        val dstPrefs = createPrefsRepo("large_fonts_dst")
+        val (dstFontRepo, _) = createFontRepo("large_fonts_dst", dstPrefs)
+        val dstManager = createBackupManager(dstPrefs, dstFontRepo)
+        val inspection = (dstManager.inspectBackupStream(
+            ByteArrayInputStream(out.toByteArray()),
+            "large_fonts.zip"
+        ) as BackupInspectionResult.Valid).inspection
+
+        assertEquals(9, inspection.payload.customFonts?.size)
+
+        val restoreResult = dstManager.restoreBackup(
+            inspection = inspection,
+            selectedCategories = setOf(BackupCategory.APP_SETTINGS),
+            historyStrategy = HistoryConflictStrategy.MERGE_PRESERVE_EXISTING,
+            importedLyricsStrategy = ImportedLyricsConflictStrategy.SKIP_EXISTING
+        )
+        assertTrue(restoreResult is BackupRestoreResult.Success)
+        assertEquals(9, dstFontRepo.customFontsFlow.value.size)
+    }
+
+    @Test
+    fun `CustomFontRepository enforces cumulative library limit across batches`() = runBlocking {
+        val prefs = createPrefsRepo("lib_cap")
+        val dir = tempFolder.newFolder("fonts_lib_cap")
+        val repo = CustomFontRepository(
+            fontsDir = File(dir, "fonts"),
+            tempDir = File(dir, "tmp"),
+            preferencesRepository = prefs,
+            typefaceVerifier = { true },
+            maxTotalLibraryFontBytes = 2500L
+        )
+
+        val f1 = ByteArray(1500) { 0x11 }.apply { this[0] = 0; this[1] = 1; this[2] = 0; this[3] = 0 }
+        val f2 = ByteArray(1500) { 0x22 }.apply { this[0] = 0; this[1] = 1; this[2] = 0; this[3] = 0 }
+
+        assertTrue(repo.importFontFromStream(ByteArrayInputStream(f1), "First.ttf") is SingleFontImportResult.Success)
+        val second = repo.importFontFromStream(ByteArrayInputStream(f2), "Second.ttf")
+        assertTrue(second is SingleFontImportResult.Failure)
+        assertEquals(com.example.data.fonts.FontImportErrorCode.FILE_TOO_LARGE, (second as SingleFontImportResult.Failure).errorCode)
+    }
+
+    @Test
+    fun `BackupZipCodec writeBackupZip rejects archives exceeding maxTotalBytes or maxEntryBytes`() {
+        val out = ByteArrayOutputStream()
+        val fontRecord = BackupCustomFontRecord(
+            meta = BackupCustomFontMeta(
+                id = "font1",
+                displayName = "Oversized",
+                originalFileName = "Oversized.ttf",
+                extension = "ttf",
+                storedFileName = "font1.ttf",
+                sha256 = "abc",
+                fileSizeBytes = 10_000L,
+                importedAtMs = 1L
+            ),
+            fontBytes = ByteArray(10_000) { 0x44 }
+        )
+
+        val totalException = try {
+            BackupZipCodec.writeBackupZip(
+                outputStream = out,
+                selectedCategories = setOf(BackupCategory.APP_SETTINGS),
+                appVersion = "2.7.2",
+                appVersionCode = 13,
+                createdAtEpochMs = 1_000L,
+                appSettings = BackupAppSettingsData(),
+                customFonts = listOf(fontRecord),
+                maxTotalBytes = 5_000L
+            )
+            null
+        } catch (e: BackupException) {
+            e
+        }
+        assertNotNull(totalException)
+        assertEquals(BackupErrorCode.ARCHIVE_TOO_LARGE, totalException!!.errorCode)
+
+        val entryException = try {
+            BackupZipCodec.writeBackupZip(
+                outputStream = ByteArrayOutputStream(),
+                selectedCategories = setOf(BackupCategory.APP_SETTINGS),
+                appVersion = "2.7.2",
+                appVersionCode = 13,
+                createdAtEpochMs = 1_000L,
+                appSettings = BackupAppSettingsData(),
+                customFonts = listOf(fontRecord),
+                maxEntryBytes = 4_000L,
+                maxTotalBytes = 100_000L
+            )
+            null
+        } catch (e: BackupException) {
+            e
+        }
+        assertNotNull(entryException)
+        assertEquals(BackupErrorCode.ARCHIVE_TOO_LARGE, entryException!!.errorCode)
+    }
 }

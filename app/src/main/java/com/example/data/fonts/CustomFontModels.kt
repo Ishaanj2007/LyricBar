@@ -9,6 +9,7 @@ object CustomFontLimits {
     const val MAX_FONT_FILE_BYTES: Long = 10L * 1024L * 1024L // 10 MB per font
     const val MAX_ZIP_ARCHIVE_BYTES: Long = 50L * 1024L * 1024L // 50 MB compressed archive limit
     const val MAX_TOTAL_EXTRACTED_FONT_BYTES: Long = 40L * 1024L * 1024L // 40 MB extracted fonts limit
+    const val MAX_TOTAL_LIBRARY_FONT_BYTES: Long = 100L * 1024L * 1024L // 100 MB cumulative font library limit
     const val MAX_DISCOVERED_FONTS: Int = 50
     const val MAX_ZIP_SCAN_ENTRIES: Int = 1000
     const val RATIO_CHECK_THRESHOLD_BYTES: Long = 1024L * 1024L // 1 MB

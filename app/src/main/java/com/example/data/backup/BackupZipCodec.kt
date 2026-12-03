@@ -42,7 +42,7 @@ object BackupZipCodec {
 
     const val MAX_ZIP_ENTRIES = 500
     const val MAX_SINGLE_ENTRY_UNCOMPRESSED_BYTES = 10L * 1024L * 1024L // 10 MB
-    const val MAX_TOTAL_UNCOMPRESSED_BYTES = 65L * 1024L * 1024L // 65 MB
+    const val MAX_TOTAL_UNCOMPRESSED_BYTES = 128L * 1024L * 1024L // 128 MB (100 MB font library + settings/history/lyrics)
 
     private val gson: Gson = GsonBuilder()
         .setPrettyPrinting()
@@ -118,7 +118,9 @@ object BackupZipCodec {
         hudConfig: BackupHudConfigData? = null,
         lyricsHistory: BackupHistoryPayload? = null,
         importedLyrics: List<BackupImportedLyricRecord>? = null,
-        customFonts: List<BackupCustomFontRecord>? = null
+        customFonts: List<BackupCustomFontRecord>? = null,
+        maxEntryBytes: Long = MAX_SINGLE_ENTRY_UNCOMPRESSED_BYTES,
+        maxTotalBytes: Long = MAX_TOTAL_UNCOMPRESSED_BYTES
     ): BackupManifest {
         if (selectedCategories.isEmpty()) {
             throw BackupException(
@@ -270,6 +272,37 @@ object BackupZipCodec {
             checksums = checksums
         )
         val manifestBytes = gson.toJson(manifest).toByteArray(StandardCharsets.UTF_8)
+
+        val totalEntries = 1 + entriesToWrite.size
+        if (totalEntries > MAX_ZIP_ENTRIES) {
+            throw BackupException(
+                BackupErrorCode.ARCHIVE_TOO_LARGE,
+                "Backup archive contains too many entries (limit: $MAX_ZIP_ENTRIES)."
+            )
+        }
+        var totalUncompressedBytes = manifestBytes.size.toLong()
+        if (manifestBytes.size.toLong() > maxEntryBytes) {
+            throw BackupException(
+                BackupErrorCode.ARCHIVE_TOO_LARGE,
+                "Backup entry '$MANIFEST_PATH' exceeds the maximum allowed size."
+            )
+        }
+        for ((path, data) in entriesToWrite) {
+            val entrySize = data.size.toLong()
+            if (entrySize > maxEntryBytes) {
+                throw BackupException(
+                    BackupErrorCode.ARCHIVE_TOO_LARGE,
+                    "Backup entry '$path' exceeds the maximum allowed size."
+                )
+            }
+            totalUncompressedBytes += entrySize
+            if (totalUncompressedBytes > maxTotalBytes) {
+                throw BackupException(
+                    BackupErrorCode.ARCHIVE_TOO_LARGE,
+                    "Backup archive exceeds the maximum allowed uncompressed size (${maxTotalBytes / (1024L * 1024L)} MB)."
+                )
+            }
+        }
 
         ZipOutputStream(outputStream).use { zos ->
             zos.setLevel(java.util.zip.Deflater.DEFAULT_COMPRESSION)

@@ -36,7 +36,8 @@ class CustomFontRepository(
     private val tempDir: File,
     private val preferencesRepository: UserPreferencesRepository,
     private val typefaceVerifier: (File) -> Boolean = CustomFontValidator::verifyAndroidTypeface,
-    private val nowProvider: () -> Long = { System.currentTimeMillis() }
+    private val nowProvider: () -> Long = { System.currentTimeMillis() },
+    private val maxTotalLibraryFontBytes: Long = CustomFontLimits.MAX_TOTAL_LIBRARY_FONT_BYTES
 ) {
     private val gson: Gson = GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create()
     private val registryMutex = Mutex()
@@ -282,6 +283,17 @@ class CustomFontRepository(
             return@withLock SingleFontImportResult.Duplicate(
                 existingRecord = duplicate,
                 message = "Font already imported as '${duplicate.displayName}'."
+            )
+        }
+
+        val currentLibraryBytes = current.sumOf { existing ->
+            val f = File(fontsDir, existing.storedFileName)
+            if (f.isFile) f.length() else existing.fileSizeBytes.coerceAtLeast(0L)
+        }
+        if (currentLibraryBytes + byteCount > maxTotalLibraryFontBytes) {
+            return@withLock SingleFontImportResult.Failure(
+                reason = "Custom font library storage limit reached (${maxTotalLibraryFontBytes / (1024L * 1024L)} MB). Delete unused fonts before importing more.",
+                errorCode = FontImportErrorCode.FILE_TOO_LARGE
             )
         }
 
