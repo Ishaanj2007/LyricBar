@@ -1918,9 +1918,10 @@ class MinimalOverlayView(
 
         // 3. EDIT MODE BOUNDING BOX & HANDLES (Only visible during edit mode when click-through is disabled)
         if (isDragMode && !isClickThroughEnabled) {
-            val handleSize = 24f
+            val handleSize = dpToPx(10f)
+            val borderInset = dpToPx(1f).coerceAtLeast(1f)
             // Thin mint outline
-            canvas.drawRect(2f, 2f, width - 2f, height - 2f, editBorderPaint)
+            canvas.drawRect(borderInset, borderInset, width - borderInset, height - borderInset, editBorderPaint)
 
             // 4 Corner handles
             canvas.drawRect(0f, 0f, handleSize, handleSize, editHandlePaint) // Top-Left
@@ -1929,8 +1930,8 @@ class MinimalOverlayView(
             canvas.drawRect(width - handleSize, height - handleSize, width.toFloat(), height.toFloat(), editHandlePaint) // Bottom-Right
 
             // Edge handles (pills on borders)
-            val edgePillW = 36f
-            val edgePillH = 6f
+            val edgePillW = dpToPx(18f)
+            val edgePillH = dpToPx(3f).coerceAtLeast(2f)
             canvas.drawRect(width / 2f - edgePillW / 2f, 0f, width / 2f + edgePillW / 2f, edgePillH, editHandlePaint) // Top
             canvas.drawRect(width / 2f - edgePillW / 2f, height - edgePillH, width / 2f + edgePillW / 2f, height.toFloat(), editHandlePaint) // Bottom
             canvas.drawRect(0f, height / 2f - edgePillW / 2f, edgePillH, height / 2f + edgePillW / 2f, editHandlePaint) // Left
@@ -2094,7 +2095,6 @@ class MinimalOverlayView(
 
         val x = event.x
         val y = event.y
-        val touchMargin = 40f
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -2107,17 +2107,13 @@ class MinimalOverlayView(
                     rawY = event.rawY
                 )
 
-                activeTouchTarget = when {
-                    x <= touchMargin && y <= touchMargin -> TouchTarget.RESIZE_TL
-                    x >= width - touchMargin && y <= touchMargin -> TouchTarget.RESIZE_TR
-                    x <= touchMargin && y >= height - touchMargin -> TouchTarget.RESIZE_BL
-                    x >= width - touchMargin && y >= height - touchMargin -> TouchTarget.RESIZE_BR
-                    y <= touchMargin -> TouchTarget.RESIZE_TOP
-                    y >= height - touchMargin -> TouchTarget.RESIZE_BOTTOM
-                    x <= touchMargin -> TouchTarget.RESIZE_LEFT
-                    x >= width - touchMargin -> TouchTarget.RESIZE_RIGHT
-                    else -> TouchTarget.MOVE
-                }
+                activeTouchTarget = resolveEditTouchTarget(
+                    x = x,
+                    y = y,
+                    width = width,
+                    height = height,
+                    density = resources.displayMetrics.density
+                )
                 return true
             }
 
@@ -2377,6 +2373,36 @@ class MinimalOverlayView(
     }
 
     companion object {
+        internal const val EDIT_CORNER_HIT_DP = 24f
+        internal const val EDIT_EDGE_HIT_DP = 18f
+
+        internal fun resolveEditTouchTarget(
+            x: Float,
+            y: Float,
+            width: Int,
+            height: Int,
+            density: Float
+        ): TouchTarget {
+            if (width <= 0 || height <= 0) return TouchTarget.NONE
+            val safeDensity = density.coerceAtLeast(1f)
+            val cornerX = minOf(EDIT_CORNER_HIT_DP * safeDensity, width * 0.28f)
+            val cornerY = minOf(EDIT_CORNER_HIT_DP * safeDensity, height * 0.28f)
+            val edgeX = minOf(EDIT_EDGE_HIT_DP * safeDensity, width * 0.20f)
+            val edgeY = minOf(EDIT_EDGE_HIT_DP * safeDensity, height * 0.22f)
+
+            return when {
+                x <= cornerX && y <= cornerY -> TouchTarget.RESIZE_TL
+                x >= width - cornerX && y <= cornerY -> TouchTarget.RESIZE_TR
+                x <= cornerX && y >= height - cornerY -> TouchTarget.RESIZE_BL
+                x >= width - cornerX && y >= height - cornerY -> TouchTarget.RESIZE_BR
+                y <= edgeY -> TouchTarget.RESIZE_TOP
+                y >= height - edgeY -> TouchTarget.RESIZE_BOTTOM
+                x <= edgeX -> TouchTarget.RESIZE_LEFT
+                x >= width - edgeX -> TouchTarget.RESIZE_RIGHT
+                else -> TouchTarget.MOVE
+            }
+        }
+
         internal fun isSameLyricEntry(
             oldLine: LyricLine?,
             newLine: LyricLine?,
