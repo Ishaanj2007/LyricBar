@@ -22,7 +22,9 @@ import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlin.math.abs
 
 /**
@@ -161,7 +163,6 @@ class UnisonProvider(
                 .build()
 
             val searchHttp = client.newCall(searchReq).awaitUnisonResponse()
-                ?: return@withContext directResult
 
             if (searchHttp.code == 429) {
                 return@withContext Result.failure(UnisonRateLimitedException())
@@ -216,7 +217,6 @@ class UnisonProvider(
             }
 
             val http = client.newCall(requestBuilder.build()).awaitUnisonResponse()
-                ?: return Result.failure(IOException("Unison network request failed"))
 
             when (http.code) {
                 304 -> {
@@ -529,28 +529,41 @@ private data class UnisonHttpResult(
     val retryAfterSec: Long?
 )
 
-private suspend fun Call.awaitUnisonResponse(): UnisonHttpResult? = suspendCancellableCoroutine { cont ->
+private suspend fun Call.awaitUnisonResponse(): UnisonHttpResult = suspendCancellableCoroutine { cont ->
+    val isResumed = AtomicBoolean(false)
     cont.invokeOnCancellation {
         try {
             cancel()
-        } catch (_: Exception) {}
+        } catch (_: Throwable) {}
     }
     enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) {
-            if (cont.isActive) cont.resume(null)
+            if (isResumed.compareAndSet(false, true) && cont.isActive) {
+                cont.resumeWithException(e)
+            }
         }
 
         override fun onResponse(call: Call, response: Response) {
+            var result: UnisonHttpResult? = null
+            var error: Throwable? = null
+            var etag: String? = null
+            var retryAfter: Long? = null
             response.use { resp ->
-                val body = try {
-                    resp.body?.string().orEmpty()
-                } catch (_: Exception) {
-                    ""
+                try {
+                    val body = resp.body?.string().orEmpty()
+                    etag = resp.header("ETag")
+                    retryAfter = resp.header("Retry-After")?.trim()?.toLongOrNull()
+                    result = UnisonHttpResult(resp.code, body, etag, retryAfter)
+                } catch (e: Throwable) {
+                    error = e
                 }
-                val etag = resp.header("ETag")
-                val retryAfter = resp.header("Retry-After")?.trim()?.toLongOrNull()
-                if (cont.isActive) {
-                    cont.resume(UnisonHttpResult(resp.code, body, etag, retryAfter))
+            }
+            if (isResumed.compareAndSet(false, true) && cont.isActive) {
+                val err = error
+                if (err != null) {
+                    cont.resumeWithException(err)
+                } else {
+                    cont.resume(result!!)
                 }
             }
         }

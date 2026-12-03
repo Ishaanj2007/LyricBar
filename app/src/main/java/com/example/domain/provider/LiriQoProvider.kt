@@ -18,7 +18,9 @@ import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlin.math.abs
 
 /**
@@ -112,7 +114,6 @@ class LiriQoProvider(
                 .build()
 
             val httpResult = client.newCall(request).awaitLiriQoResponse()
-                ?: return@withContext Result.failure(IOException("LiriQo network request failed"))
 
             if (httpResult.code == 429) {
                 return@withContext Result.failure(IOException("LiriQo rate limit exceeded (HTTP 429)"))
@@ -175,7 +176,6 @@ class LiriQoProvider(
             .build()
 
         val httpResult = client.newCall(request).awaitLiriQoResponse()
-            ?: return Result.failure(IOException("LiriQo /lrc request failed"))
 
         if (httpResult.code !in 200..299) {
             return Result.failure(IOException("LiriQo /lrc returned HTTP ${httpResult.code}"))
@@ -471,25 +471,38 @@ private data class LiriQoHttpResult(
     val body: String
 )
 
-private suspend fun Call.awaitLiriQoResponse(): LiriQoHttpResult? = suspendCancellableCoroutine { cont ->
+private suspend fun Call.awaitLiriQoResponse(): LiriQoHttpResult = suspendCancellableCoroutine { cont ->
+    val isResumed = AtomicBoolean(false)
     cont.invokeOnCancellation {
         try {
             cancel()
-        } catch (_: Exception) {}
+        } catch (_: Throwable) {}
     }
     enqueue(object : Callback {
         override fun onFailure(call: Call, e: IOException) {
-            if (cont.isActive) cont.resume(null)
+            if (isResumed.compareAndSet(false, true) && cont.isActive) {
+                cont.resumeWithException(e)
+            }
         }
 
         override fun onResponse(call: Call, response: Response) {
+            var result: LiriQoHttpResult? = null
+            var error: Throwable? = null
             response.use { resp ->
-                val body = try {
-                    resp.body?.string().orEmpty()
-                } catch (_: Exception) {
-                    ""
+                try {
+                    val body = resp.body?.string().orEmpty()
+                    result = LiriQoHttpResult(resp.code, body)
+                } catch (e: Throwable) {
+                    error = e
                 }
-                if (cont.isActive) cont.resume(LiriQoHttpResult(resp.code, body))
+            }
+            if (isResumed.compareAndSet(false, true) && cont.isActive) {
+                val err = error
+                if (err != null) {
+                    cont.resumeWithException(err)
+                } else {
+                    cont.resume(result!!)
+                }
             }
         }
     })
