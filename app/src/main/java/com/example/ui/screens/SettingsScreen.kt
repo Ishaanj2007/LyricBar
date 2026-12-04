@@ -166,6 +166,7 @@ fun SettingsScreen(
         .collectAsStateWithLifecycle(initialValue = userPreferences)
     val selectedProvider = livePreferences.lyricsProvider
     var showCacheClearedToast by remember { mutableStateOf(false) }
+    var clearHistoryState by remember { mutableStateOf(ClearHistoryUiState()) }
     var showDynamicAccentInfoDialog by remember { mutableStateOf(false) }
     var dynamicAccentInfoJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val updateManager = remember { com.example.data.updater.UpdateManager.getInstance(context) }
@@ -3784,10 +3785,9 @@ fun SettingsScreen(
 
                     OutlinedButton(
                         onClick = {
-                            coroutineScope.launch {
-                                CompositeLyricsRepository.getInstance(context).clearHistory()
-                            }
+                            clearHistoryState = ClearHistoryStateController.requestClear(clearHistoryState)
                         },
+                        enabled = !clearHistoryState.isClearing,
                         modifier = Modifier.weight(1f).testTag("clear_history_button"),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                         shape = RoundedCornerShape(10.dp)
@@ -3810,6 +3810,16 @@ fun SettingsScreen(
                         text = "Local lyrics cache cleared successfully.",
                         color = MaterialTheme.colorScheme.primary,
                         fontSize = 12.sp
+                    )
+                }
+
+                clearHistoryState.statusMessage?.let { statusMsg ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = statusMsg,
+                        color = if (clearHistoryState.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        fontSize = 12.sp,
+                        modifier = Modifier.testTag("clear_history_status")
                     )
                 }
             }
@@ -4087,6 +4097,45 @@ fun SettingsScreen(
             HudOrientationInfoDialog(
                 snapshot = orientationInfo,
                 onDismiss = { showOrientationInfoDialog = false }
+            )
+        }
+
+        if (clearHistoryState.showConfirmationDialog) {
+            AlertDialog(
+                onDismissRequest = {
+                    clearHistoryState = ClearHistoryStateController.dismissDialog(clearHistoryState)
+                },
+                title = { Text("Clear Playback History?") },
+                text = {
+                    Text("This will permanently delete all your saved playback history. This action cannot be undone.")
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = !clearHistoryState.isClearing,
+                        onClick = {
+                            coroutineScope.launch {
+                                ClearHistoryStateController.confirmClear(
+                                    state = clearHistoryState,
+                                    onStateChange = { clearHistoryState = it },
+                                    performClear = {
+                                        CompositeLyricsRepository.getInstance(context).clearHistory()
+                                    }
+                                )
+                            }
+                        }
+                    ) {
+                        Text("Clear History", color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = {
+                            clearHistoryState = ClearHistoryStateController.dismissDialog(clearHistoryState)
+                        }
+                    ) {
+                        Text("Cancel")
+                    }
+                }
             )
         }
 
@@ -5457,6 +5506,62 @@ private fun ProviderRadioRowCard(
                     color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+    }
+}
+
+internal data class ClearHistoryUiState(
+    val showConfirmationDialog: Boolean = false,
+    val isClearing: Boolean = false,
+    val statusMessage: String? = null,
+    val isError: Boolean = false
+)
+
+internal object ClearHistoryStateController {
+    const val SUCCESS_MESSAGE = "Playback history cleared successfully."
+    const val FAILURE_MESSAGE = "Couldn't clear playback history. Please try again."
+
+    fun requestClear(state: ClearHistoryUiState): ClearHistoryUiState {
+        if (state.isClearing) return state
+        return state.copy(showConfirmationDialog = true)
+    }
+
+    fun dismissDialog(state: ClearHistoryUiState): ClearHistoryUiState {
+        return state.copy(showConfirmationDialog = false)
+    }
+
+    suspend fun confirmClear(
+        state: ClearHistoryUiState,
+        onStateChange: (ClearHistoryUiState) -> Unit,
+        performClear: suspend () -> Unit
+    ) {
+        if (state.isClearing) return
+        val inFlight = state.copy(
+            showConfirmationDialog = false,
+            isClearing = true,
+            statusMessage = null,
+            isError = false
+        )
+        onStateChange(inFlight)
+        try {
+            performClear()
+            onStateChange(
+                inFlight.copy(
+                    isClearing = false,
+                    statusMessage = SUCCESS_MESSAGE,
+                    isError = false
+                )
+            )
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+        } catch (_: Exception) {
+            onStateChange(
+                inFlight.copy(
+                    isClearing = false,
+                    statusMessage = FAILURE_MESSAGE,
+                    isError = true
+                )
+            )
         }
     }
 }

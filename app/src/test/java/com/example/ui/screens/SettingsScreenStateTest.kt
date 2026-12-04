@@ -124,4 +124,57 @@ class SettingsScreenStateTest {
         assertEquals(20, raw[intPreferencesKey("hud_backdrop_horizontal_padding_dp")])
         assertEquals(14, raw[intPreferencesKey("hud_backdrop_vertical_padding_dp")])
     }
+
+    @Test
+    fun `clear history requires confirmation, supports cancel, shows success or failure, and guards duplicate runs`() = runBlocking {
+        var state = ClearHistoryUiState()
+        var clearCalls = 0
+
+        // 1. Tapping Clear History opens confirmation dialog without deleting
+        state = ClearHistoryStateController.requestClear(state)
+        assertTrue(state.showConfirmationDialog)
+        assertEquals(0, clearCalls)
+
+        // 2. Canceling dismisses dialog without deleting or showing success feedback
+        state = ClearHistoryStateController.dismissDialog(state)
+        assertFalse(state.showConfirmationDialog)
+        assertEquals(0, clearCalls)
+        assertEquals(null, state.statusMessage)
+
+        // 3. Confirming executes deletion once and shows success feedback only after completion
+        state = ClearHistoryStateController.requestClear(state)
+        ClearHistoryStateController.confirmClear(
+            state = state,
+            onStateChange = { state = it },
+            performClear = {
+                // While in-flight, duplicate requestClear/confirmClear calls are ignored
+                assertTrue(state.isClearing)
+                assertEquals(null, state.statusMessage)
+                val duplicateRequest = ClearHistoryStateController.requestClear(state)
+                assertFalse(duplicateRequest.showConfirmationDialog)
+                ClearHistoryStateController.confirmClear(
+                    state = state,
+                    onStateChange = { state = it },
+                    performClear = { clearCalls++ }
+                )
+                clearCalls++
+            }
+        )
+        assertEquals(1, clearCalls)
+        assertFalse(state.isClearing)
+        assertFalse(state.showConfirmationDialog)
+        assertFalse(state.isError)
+        assertEquals(ClearHistoryStateController.SUCCESS_MESSAGE, state.statusMessage)
+
+        // 4. Failure shows error feedback and resets isClearing
+        state = ClearHistoryStateController.requestClear(state)
+        ClearHistoryStateController.confirmClear(
+            state = state,
+            onStateChange = { state = it },
+            performClear = { throw RuntimeException("DB error") }
+        )
+        assertFalse(state.isClearing)
+        assertTrue(state.isError)
+        assertEquals(ClearHistoryStateController.FAILURE_MESSAGE, state.statusMessage)
+    }
 }
