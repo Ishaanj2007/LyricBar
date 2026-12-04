@@ -382,4 +382,40 @@ class HudOrientationPositioningTest {
             OverlayService.resolveOverlayCutoutMode(35)
         )
     }
+
+    @Test
+    fun `status bar, cutout, and nav insets constrain HUD bounds without double-applying insets`() {
+        val portraitGeom = HudDisplayGeometry(
+            windowWidthPx = 1080,
+            windowHeightPx = 2400,
+            density = 3f,
+            cutoutTopPx = 110,
+            statusTopPx = 96,
+            navBottomPx = 72
+        )
+        val constraints = HudPositioningEngine.computeConstraints(
+            geometry = portraitGeom,
+            currentWidthPx = 800,
+            currentEffectiveHeightPx = 200
+        )
+        // Top safe inset should be max(cutoutTop, statusTop) = 110 + edgePad, not 110 + 96
+        assertTrue(constraints.minY >= 110)
+        assertTrue(constraints.minY < 110 + 96)
+
+        val landscapeGeom = HudDisplayGeometry(
+            windowWidthPx = 2400,
+            windowHeightPx = 1080,
+            density = 3f,
+            cutoutLeftPx = 110,
+            statusTopPx = 72,
+            navRightPx = 120
+        )
+        val landscapeConstraints = HudPositioningEngine.computeConstraints(
+            geometry = landscapeGeom,
+            currentWidthPx = 800,
+            currentEffectiveHeightPx = 180
+        )
+        assertTrue(landscapeConstraints.minX >= 110)
+        assertTrue(landscapeConstraints.maxX <= 2400 - 120)
+    }
 }

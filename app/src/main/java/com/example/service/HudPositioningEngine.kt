@@ -6,6 +6,7 @@ import android.os.Build
 import android.util.TypedValue
 import android.view.WindowInsets
 import android.view.WindowManager
+import androidx.core.view.WindowInsetsCompat
 import com.example.data.preferences.UserPreferences
 import kotlin.math.roundToInt
 
@@ -394,58 +395,39 @@ object HudDisplayMetricsProvider {
 
                 statusTop = status.top
             } catch (_: Throwable) {
-                readLegacyDisplayDimensions(wm, context, dm).let { (w, h, navL, navR, navB, statT) ->
+                readLegacyDisplayDimensions(wm, dm).let { (w, h, navL, navR, navB) ->
                     windowWidthPx = w
                     windowHeightPx = h
                     navLeft = maxOf(navLeft, navL)
                     navRight = maxOf(navRight, navR)
                     navBottom = maxOf(navBottom, navB)
-                    statusTop = maxOf(statusTop, statT)
                 }
             }
         } else {
-            readLegacyDisplayDimensions(wm, context, dm).let { (w, h, navL, navR, navB, statT) ->
+            readLegacyDisplayDimensions(wm, dm).let { (w, h, navL, navR, navB) ->
                 windowWidthPx = w
                 windowHeightPx = h
                 navLeft = navL
                 navRight = navR
                 navBottom = navB
-                statusTop = statT
             }
         }
 
-        // Merge any attached WindowInsets (covers API 24-29 display cutouts and dynamic taskbar/nav updates)
+        // Merge any attached WindowInsets via WindowInsetsCompat (covers API 26-29 status/nav/cutouts and dynamic updates)
         if (rootWindowInsets != null) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val cutout = rootWindowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.displayCutout())
-                val nav = rootWindowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars())
-                val status = rootWindowInsets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars())
-                cutoutLeft = maxOf(cutoutLeft, cutout.left)
-                cutoutTop = maxOf(cutoutTop, cutout.top)
-                cutoutRight = maxOf(cutoutRight, cutout.right)
-                cutoutBottom = maxOf(cutoutBottom, cutout.bottom)
-                navLeft = maxOf(navLeft, nav.left)
-                navTop = maxOf(navTop, nav.top)
-                navRight = maxOf(navRight, nav.right)
-                navBottom = maxOf(navBottom, nav.bottom)
-                statusTop = maxOf(statusTop, status.top)
-            } else {
-                @Suppress("DEPRECATION")
-                run {
-                    statusTop = maxOf(statusTop, rootWindowInsets.systemWindowInsetTop)
-                    navLeft = maxOf(navLeft, rootWindowInsets.systemWindowInsetLeft)
-                    navRight = maxOf(navRight, rootWindowInsets.systemWindowInsetRight)
-                    navBottom = maxOf(navBottom, rootWindowInsets.systemWindowInsetBottom)
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    rootWindowInsets.displayCutout?.let { dc ->
-                        cutoutLeft = maxOf(cutoutLeft, dc.safeInsetLeft)
-                        cutoutTop = maxOf(cutoutTop, dc.safeInsetTop)
-                        cutoutRight = maxOf(cutoutRight, dc.safeInsetRight)
-                        cutoutBottom = maxOf(cutoutBottom, dc.safeInsetBottom)
-                    }
-                }
-            }
+            val compat = WindowInsetsCompat.toWindowInsetsCompat(rootWindowInsets)
+            val cutout = compat.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.displayCutout())
+            val nav = compat.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.navigationBars())
+            val status = compat.getInsetsIgnoringVisibility(WindowInsetsCompat.Type.statusBars())
+            cutoutLeft = maxOf(cutoutLeft, cutout.left)
+            cutoutTop = maxOf(cutoutTop, cutout.top)
+            cutoutRight = maxOf(cutoutRight, cutout.right)
+            cutoutBottom = maxOf(cutoutBottom, cutout.bottom)
+            navLeft = maxOf(navLeft, nav.left)
+            navTop = maxOf(navTop, nav.top)
+            navRight = maxOf(navRight, nav.right)
+            navBottom = maxOf(navBottom, nav.bottom)
+            statusTop = maxOf(statusTop, status.top)
         }
 
         return HudDisplayGeometry(
@@ -467,7 +449,6 @@ object HudDisplayMetricsProvider {
     @Suppress("DEPRECATION")
     private fun readLegacyDisplayDimensions(
         wm: WindowManager,
-        context: Context,
         dm: android.util.DisplayMetrics
     ): LegacyDisplayMetrics {
         val realSize = Point()
@@ -496,24 +477,12 @@ object HudDisplayMetricsProvider {
             }
         } catch (_: Throwable) {}
 
-        val statusBarResId = context.resources.getIdentifier("status_bar_height", "dimen", "android")
-        val statusTop = if (statusBarResId > 0) {
-            try {
-                context.resources.getDimensionPixelSize(statusBarResId)
-            } catch (_: Throwable) {
-                0
-            }
-        } else {
-            0
-        }
-
         return LegacyDisplayMetrics(
             width = width,
             height = height,
             navLeft = navLeft,
             navRight = navRight,
-            navBottom = navBottom,
-            statusTop = statusTop
+            navBottom = navBottom
         )
     }
 
@@ -522,7 +491,6 @@ object HudDisplayMetricsProvider {
         val height: Int,
         val navLeft: Int,
         val navRight: Int,
-        val navBottom: Int,
-        val statusTop: Int
+        val navBottom: Int
     )
 }
