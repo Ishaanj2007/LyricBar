@@ -1770,9 +1770,10 @@ fun SettingsScreen(
                                     ) {
                                         Text(
                                             text = label,
-                                            fontSize = 9.sp,
+                                            style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             textAlign = TextAlign.Center
                                         )
                                     }
@@ -2016,9 +2017,10 @@ fun SettingsScreen(
                                     ) {
                                         Text(
                                             text = label,
-                                            fontSize = 9.sp,
+                                            style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             textAlign = TextAlign.Center
                                         )
                                     }
@@ -2128,9 +2130,10 @@ fun SettingsScreen(
                                     ) {
                                         Text(
                                             text = label,
-                                            fontSize = 9.sp,
+                                            style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             textAlign = TextAlign.Center
                                         )
                                     }
@@ -2240,9 +2243,10 @@ fun SettingsScreen(
                                     ) {
                                         Text(
                                             text = label,
-                                            fontSize = 9.sp,
+                                            style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             textAlign = TextAlign.Center
                                         )
                                     }
