@@ -1315,7 +1315,7 @@ private fun NowPlayingTopHeader(
                 checked = overlayEnabled,
                 onCheckedChange = onToggleOverlay,
                 colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color(0xFF381824),
+                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
                     checkedTrackColor = primaryColor,
                     uncheckedThumbColor = Color.White.copy(alpha = 0.75f),
                     uncheckedTrackColor = Color.White.copy(alpha = 0.14f),
@@ -2080,7 +2080,7 @@ private fun NowPlayingControlsRow(
                         imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = if (isPlaying) "Pause" else "Play",
                         tint = if (canPlayPause) {
-                            Color(0xFF2B101C)
+                            MaterialTheme.colorScheme.onPrimary
                         } else {
                             Color.White.copy(alpha = 0.45f)
                         },

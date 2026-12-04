@@ -2344,7 +2344,7 @@ private fun LyricsMiniPlayerCard(
                     Icon(
                         imageVector = if (playbackState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                         contentDescription = if (playbackState.isPlaying) "Pause" else "Play",
-                        tint = Color(0xFF380720),
+                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(if (compact) 22.dp else 24.dp)
                     )
                 }
