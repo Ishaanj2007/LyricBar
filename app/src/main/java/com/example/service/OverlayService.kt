@@ -52,6 +52,15 @@ class OverlayService : Service() {
     private var currentPrefs = com.example.data.preferences.UserPreferences()
     private var dynamicAccentResult: DynamicAccentResult? = null
     private var dynamicAccentExtractionJob: Job? = null
+    private sealed interface AccentExtractionState {
+        data object NotAttempted : AccentExtractionState
+        data class InProgress(val signature: String) : AccentExtractionState
+        data class Succeeded(val signature: String, val result: DynamicAccentResult) : AccentExtractionState
+        data class NoUsableAccent(val signature: String) : AccentExtractionState
+        data class TransientFailure(val signature: String) : AccentExtractionState
+    }
+
+    private var accentExtractionState: AccentExtractionState = AccentExtractionState.NotAttempted
     private var lastCheckedArtworkSignature: String? = null
     private var lastEmbeddedBitmapRef: Bitmap? = null
     private var lastEmbeddedArtIdentity: String? = null
@@ -513,6 +522,7 @@ class OverlayService : Service() {
                 if (!prefs.hudDynamicAccentEnabled) {
                     dynamicAccentExtractionJob?.cancel()
                     dynamicAccentExtractionJob = null
+                    accentExtractionState = AccentExtractionState.NotAttempted
                     lastCheckedArtworkSignature = null
                     lastEmbeddedBitmapRef = null
                     lastEmbeddedArtIdentity = null
@@ -527,6 +537,7 @@ class OverlayService : Service() {
                     if (currentTrackKey.isNullOrBlank()) {
                         dynamicAccentExtractionJob?.cancel()
                         dynamicAccentExtractionJob = null
+                        accentExtractionState = AccentExtractionState.NotAttempted
                         lastCheckedArtworkSignature = null
                         lastEmbeddedBitmapRef = null
                         lastEmbeddedArtIdentity = null
@@ -585,54 +596,81 @@ class OverlayService : Service() {
                                 // When delayed artwork arrives later, artworkSignature will change and re-trigger.
                                 dynamicAccentExtractionJob?.cancel()
                                 dynamicAccentExtractionJob = null
+                                accentExtractionState = AccentExtractionState.NotAttempted
                                 dynamicAccentResult = null
                                 view.activeLyricColor = prefs.hudActiveLyricColor
                                 view.dynamicGlowColor = null
                             } else {
                                 val cached = ArtworkAccentExtractor.getCachedAccentResult(artworkSignature)
-                                if (cached != null) {
-                                    dynamicAccentExtractionJob?.cancel()
-                                    dynamicAccentExtractionJob = null
-                                    dynamicAccentResult = cached
-                                    view.activeLyricColor = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
-                                        sourceColor = cached.sourceAccentColor,
-                                        backdropEnabled = prefs.hudBackdropEnabled,
-                                        backdropStyle = prefs.hudBackdropStyle
-                                    )
-                                    view.dynamicGlowColor = cached.glowColor
-                                } else {
-                                    dynamicAccentExtractionJob?.cancel()
-                                    if (trackChanged) {
+                                when {
+                                    cached != null -> {
+                                        dynamicAccentExtractionJob?.cancel()
+                                        dynamicAccentExtractionJob = null
+                                        accentExtractionState = AccentExtractionState.Succeeded(artworkSignature, cached)
+                                        dynamicAccentResult = cached
+                                        view.activeLyricColor = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
+                                            sourceColor = cached.sourceAccentColor,
+                                            backdropEnabled = prefs.hudBackdropEnabled,
+                                            backdropStyle = prefs.hudBackdropStyle
+                                        )
+                                        view.dynamicGlowColor = cached.glowColor
+                                    }
+                                    ArtworkAccentExtractor.hasKnownNoUsableAccent(artworkSignature) -> {
+                                        dynamicAccentExtractionJob?.cancel()
+                                        dynamicAccentExtractionJob = null
+                                        accentExtractionState = AccentExtractionState.NoUsableAccent(artworkSignature)
                                         dynamicAccentResult = null
                                         view.activeLyricColor = prefs.hudActiveLyricColor
                                         view.dynamicGlowColor = null
                                     }
-                                    dynamicAccentExtractionJob = serviceScope.launch(Dispatchers.Default) {
-                                        val bitmapToUse: Bitmap? = when {
-                                            hasEmbedded -> embeddedBitmap
-                                            cachedRemoteBitmap != null -> cachedRemoteBitmap
-                                            else -> loadArtworkBitmapSafely(applicationContext, artUri!!, reqSize = 512)
+                                    accentExtractionState is AccentExtractionState.InProgress &&
+                                        (accentExtractionState as AccentExtractionState.InProgress).signature == artworkSignature -> {
+                                        // Extraction already in flight for this exact artwork signature
+                                    }
+                                    else -> {
+                                        dynamicAccentExtractionJob?.cancel()
+                                        accentExtractionState = AccentExtractionState.InProgress(artworkSignature)
+                                        if (trackChanged) {
+                                            dynamicAccentResult = null
+                                            view.activeLyricColor = prefs.hudActiveLyricColor
+                                            view.dynamicGlowColor = null
                                         }
+                                        dynamicAccentExtractionJob = serviceScope.launch(Dispatchers.Default) {
+                                            val bitmapToUse: Bitmap? = when {
+                                                hasEmbedded -> embeddedBitmap
+                                                cachedRemoteBitmap != null -> cachedRemoteBitmap
+                                                else -> loadArtworkBitmapSafely(applicationContext, artUri!!, reqSize = 512)
+                                            }
 
-                                        val extracted = ArtworkAccentExtractor.extractAccent(artworkSignature, bitmapToUse)
-                                        withContext(Dispatchers.Main) {
-                                            if (
-                                                isActive &&
-                                                lastAppliedTrackKey == currentTrackKey &&
-                                                lastCheckedArtworkSignature == artworkSignature &&
-                                                currentPrefs.hudDynamicAccentEnabled
-                                            ) {
-                                                dynamicAccentResult = extracted
-                                                overlayView?.activeLyricColor = if (extracted != null) {
-                                                    ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
-                                                        sourceColor = extracted.sourceAccentColor,
-                                                        backdropEnabled = currentPrefs.hudBackdropEnabled,
-                                                        backdropStyle = currentPrefs.hudBackdropStyle
-                                                    )
-                                                } else {
-                                                    currentPrefs.hudActiveLyricColor
+                                            val extracted = if (bitmapToUse != null) {
+                                                ArtworkAccentExtractor.extractAccent(artworkSignature, bitmapToUse)
+                                            } else {
+                                                null
+                                            }
+                                            withContext(Dispatchers.Main) {
+                                                if (
+                                                    isActive &&
+                                                    lastAppliedTrackKey == currentTrackKey &&
+                                                    lastCheckedArtworkSignature == artworkSignature &&
+                                                    currentPrefs.hudDynamicAccentEnabled
+                                                ) {
+                                                    accentExtractionState = when {
+                                                        bitmapToUse == null -> AccentExtractionState.TransientFailure(artworkSignature)
+                                                        extracted != null -> AccentExtractionState.Succeeded(artworkSignature, extracted)
+                                                        else -> AccentExtractionState.NoUsableAccent(artworkSignature)
+                                                    }
+                                                    dynamicAccentResult = extracted
+                                                    overlayView?.activeLyricColor = if (extracted != null) {
+                                                        ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
+                                                            sourceColor = extracted.sourceAccentColor,
+                                                            backdropEnabled = currentPrefs.hudBackdropEnabled,
+                                                            backdropStyle = currentPrefs.hudBackdropStyle
+                                                        )
+                                                    } else {
+                                                        currentPrefs.hudActiveLyricColor
+                                                    }
+                                                    overlayView?.dynamicGlowColor = extracted?.glowColor
                                                 }
-                                                overlayView?.dynamicGlowColor = extracted?.glowColor
                                             }
                                         }
                                     }

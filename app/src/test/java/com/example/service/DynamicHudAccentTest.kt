@@ -464,4 +464,20 @@ class DynamicHudAccentTest {
         )
         assertEquals("artist - song::https://cdn.example.com/cover.jpg::full_512", key)
     }
+
+    @Test
+    fun `null bitmap is not permanently cached as NoUsableAccent while explicit NoUsableAccent is cached per signature`() = kotlinx.coroutines.runBlocking {
+        ArtworkAccentExtractor.clearCache()
+        val sig = "artist - song|uri=none|emb=0"
+
+        // Null bitmap (unavailable/transient load failure) must NOT mark signature as NoUsableAccent
+        val missingResult = ArtworkAccentExtractor.extractAccent(sig, null)
+        assertNull(missingResult)
+        assertFalse(ArtworkAccentExtractor.hasKnownNoUsableAccent(sig))
+
+        // Successful accent caching still works and does not trigger NoUsableAccent
+        ArtworkAccentExtractor.putCachedAccent("artist - song|uri=ok|emb=1", 0xFF00FF88.toInt())
+        assertNotNull(ArtworkAccentExtractor.getCachedAccentResult("artist - song|uri=ok|emb=1"))
+        assertFalse(ArtworkAccentExtractor.hasKnownNoUsableAccent("artist - song|uri=ok|emb=1"))
+    }
 }

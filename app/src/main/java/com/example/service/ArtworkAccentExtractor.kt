@@ -63,17 +63,33 @@ object ArtworkAccentExtractor {
     // Active lyric text contrast floor against dark HUD backdrop (#0A0A0A)
     const val MIN_ACTIVE_TEXT_CONTRAST: Double = 4.5
 
-    private val colorCache = object : LinkedHashMap<String, DynamicAccentResult>(MAX_CACHE_ENTRIES, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, DynamicAccentResult>?): Boolean {
+    private sealed interface CacheEntry {
+        data class Accent(val result: DynamicAccentResult) : CacheEntry
+        data object NoUsableAccent : CacheEntry
+    }
+
+    private val colorCache = object : LinkedHashMap<String, CacheEntry>(MAX_CACHE_ENTRIES, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CacheEntry>?): Boolean {
             return size > MAX_CACHE_ENTRIES
         }
     }
 
     /**
-     * Retrieves the cached [DynamicAccentResult] for [trackKey], or null if not cached.
+     * Retrieves the cached [DynamicAccentResult] for [trackKey], or null if not cached or known uncacheable.
      */
     fun getCachedAccentResult(trackKey: String): DynamicAccentResult? = synchronized(colorCache) {
-        if (trackKey.isBlank()) null else colorCache[trackKey]
+        if (trackKey.isBlank()) null else (colorCache[trackKey] as? CacheEntry.Accent)?.result
+    }
+
+    /**
+     * Returns true if [trackKey] was already evaluated against a valid bitmap and produced no usable accent.
+     */
+    fun hasKnownNoUsableAccent(trackKey: String): Boolean = synchronized(colorCache) {
+        trackKey.isNotBlank() && colorCache[trackKey] === CacheEntry.NoUsableAccent
+    }
+
+    internal fun clearCache() = synchronized(colorCache) {
+        colorCache.clear()
     }
 
     /**
@@ -86,10 +102,12 @@ object ArtworkAccentExtractor {
      */
     fun putCachedAccentResult(trackKey: String, result: DynamicAccentResult) = synchronized(colorCache) {
         if (trackKey.isNotBlank()) {
-            colorCache[trackKey] = DynamicAccentResult(
-                sourceAccentColor = ensureOpaque(result.sourceAccentColor),
-                activeTextColor = ensureOpaque(result.activeTextColor),
-                glowColor = ensureOpaque(result.glowColor)
+            colorCache[trackKey] = CacheEntry.Accent(
+                DynamicAccentResult(
+                    sourceAccentColor = ensureOpaque(result.sourceAccentColor),
+                    activeTextColor = ensureOpaque(result.activeTextColor),
+                    glowColor = ensureOpaque(result.glowColor)
+                )
             )
         }
     }
@@ -127,9 +145,16 @@ object ArtworkAccentExtractor {
     ): DynamicAccentResult? = withContext(Dispatchers.Default) {
         if (trackKey.isBlank()) return@withContext null
 
-        getCachedAccentResult(trackKey)?.let { return@withContext it }
+        synchronized(colorCache) {
+            when (val cached = colorCache[trackKey]) {
+                is CacheEntry.Accent -> return@withContext cached.result
+                is CacheEntry.NoUsableAccent -> return@withContext null
+                null -> Unit
+            }
+        }
 
         if (bitmap == null || bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
+            // Do not permanently cache missing/unavailable bitmaps as NoUsableAccent so transient loads can retry
             return@withContext null
         }
 
@@ -140,8 +165,18 @@ object ArtworkAccentExtractor {
             null
         }
 
-        if (extracted != null) {
-            putCachedAccentResult(trackKey, extracted)
+        synchronized(colorCache) {
+            colorCache[trackKey] = if (extracted != null) {
+                CacheEntry.Accent(
+                    DynamicAccentResult(
+                        sourceAccentColor = ensureOpaque(extracted.sourceAccentColor),
+                        activeTextColor = ensureOpaque(extracted.activeTextColor),
+                        glowColor = ensureOpaque(extracted.glowColor)
+                    )
+                )
+            } else {
+                CacheEntry.NoUsableAccent
+            }
         }
 
         extracted
