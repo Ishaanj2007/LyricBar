@@ -393,14 +393,26 @@ class HudOrientationPositioningTest {
             statusTopPx = 96,
             navBottomPx = 72
         )
+        // Top safe inset combines max(cutoutTop, statusTop) = 110 rather than summing 110 + 96
+        assertEquals(110, portraitGeom.safeTopInsetPx)
+
         val constraints = HudPositioningEngine.computeConstraints(
             geometry = portraitGeom,
             currentWidthPx = 800,
             currentEffectiveHeightPx = 200
         )
-        // Top safe inset should be max(cutoutTop, statusTop) = 110 + edgePad, not 110 + 96
-        assertTrue(constraints.minY >= 110)
-        assertTrue(constraints.minY < 110 + 96)
+        //computeConstraints keeps minY = 0 so deliberate status-bar placement remains possible,
+        // while enforcing bottom nav clearance and centered default clearance above safeTopInsetPx.
+        assertEquals(0, constraints.minY)
+        assertEquals(2400 - 72, constraints.maxSafeBottomPx)
+        assertEquals(2400 - 72 - 200, constraints.maxY)
+
+        val centeredPortrait = HudPositioningEngine.computeCenteredProfile(
+            widthPx = 800,
+            heightPx = 200,
+            geometry = portraitGeom
+        )
+        assertTrue(centeredPortrait.y >= 110)
 
         val landscapeGeom = HudDisplayGeometry(
             windowWidthPx = 2400,
@@ -410,12 +422,17 @@ class HudOrientationPositioningTest {
             statusTopPx = 72,
             navRightPx = 120
         )
+        assertEquals(72, landscapeGeom.safeTopInsetPx)
         val landscapeConstraints = HudPositioningEngine.computeConstraints(
             geometry = landscapeGeom,
             currentWidthPx = 800,
             currentEffectiveHeightPx = 180
         )
         assertTrue(landscapeConstraints.minX >= 110)
-        assertTrue(landscapeConstraints.maxX <= 2400 - 120)
+        assertTrue(landscapeConstraints.maxX <= 2400 - 120 - 800)
+
+        val defaultLandscape = HudPositioningEngine.createDefaultLandscapeProfile(landscapeGeom)
+        assertTrue(defaultLandscape.x >= 110)
+        assertTrue(defaultLandscape.y >= 72)
     }
 }
