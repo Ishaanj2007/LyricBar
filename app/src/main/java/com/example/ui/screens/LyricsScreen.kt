@@ -679,8 +679,8 @@ fun LyricsScreen(
                         ) {
                             LyricsPortraitTopHeader(
                                 artworkBitmap = artworkBitmap,
-                                titleText = playbackState.track?.title ?: currentLyrics?.title?.takeIf { it.isNotBlank() } ?: "Someone To Spend Time With",
-                                artistText = playbackState.track?.artist ?: currentLyrics?.artist?.takeIf { it.isNotBlank() } ?: "Los Retros",
+                                titleText = trackTitleText,
+                                artistText = trackArtistText,
                                 themePrimary = themePrimary,
                                 alignment = currentLyricsAlignment,
                                 onCycleAlignment = onCycleAlignment,
