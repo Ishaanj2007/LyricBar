@@ -1,10 +1,10 @@
 # LYRICBAR — Master Repository Context & Architecture Reference
 
 > **Document Purpose:** Permanent technical architecture, codebase map, and operational rulebook for AI coding agents and maintainers working on **LyricBar**.
-> **Audit Date:** 2026-11-28
+> **Audit Date:** 2026-12-04
 > **Repository Root:** `c:\AndroidProjects\LyricBar-main` (remote `origin`: `https://github.com/Ishaanj2007/LyricBar.git`)
 > **Inspected Branch:** `main`
-> **Inspected Commit:** `40f5bb2` + `v2.7.2` bump (`versionCode = 13`, `versionName = "2.7.2"`)
+> **Inspected Commit:** `6b6c6fc` (`v2.7.2`, `versionCode = 13`, `versionName = "2.7.2"`)
 > **Primary Source of Truth:** Current source code overrides `README.md`, release notes, and historical commit descriptions wherever they diverge.
 
 ---
@@ -86,7 +86,7 @@ LyricBar uses a **single `:app` Android module** with code organized under packa
 - `build.gradle.kts` (6 lines) — Root plugin declarations (`android.application`, `kotlin.android`, `kotlin.compose`, `ksp`, `apply false`).
 - `settings.gradle.kts` (17 lines) — Plugin management, `FAIL_ON_PROJECT_REPOS`, `rootProject.name = "LyricBar"`, `include(":app")`.
 - `gradle.properties` (3 lines) — AndroidX, Jetifier, `-Xmx2048m -Dfile.encoding=UTF-8`.
-- `gradle/libs.versions.toml` (55 lines) — Version catalog for AGP, Kotlin, Compose, Room, DataStore, WorkManager, Haze, Palette, OkHttp, Retrofit, testing.
+- `gradle/libs.versions.toml` (52 lines) — Version catalog for AGP, Kotlin, Compose, Room, DataStore, WorkManager, Haze, Palette, OkHttp, Gson, testing.
 - `gradle/wrapper/gradle-wrapper.properties` (7 lines) — Gradle `8.10.2-bin.zip` with distribution URL validation.
 - `.github/workflows/ci.yml` (67 lines) — GitHub Actions CI workflow.
 - `.github/ISSUE_TEMPLATE/bug_report.yml` (118 lines) & `feature_request.yml` (53 lines) — GitHub issue form templates.
@@ -215,17 +215,12 @@ All dependency versions are declared in `gradle/libs.versions.toml` and applied 
 | **UI Toolkit** | Jetpack Compose BOM (`2024.10.01`), `ui`, `material3`, `material-icons-extended` | `2024.10.01` BOM | Active across all screens and custom components |
 | **Blur / Glass** | `dev.chrisbanes.haze:haze` | `1.3.1` | Active in `GlassSurface.kt`, `AppNavigation.kt`, `LyricsScreen.kt`, `SettingsScreen.kt` |
 | **Image / Color** | `androidx.palette:palette-ktx` | `1.0.0` | Active in `ArtworkAccentExtractor.kt` |
-| **Navigation** | `androidx.navigation:navigation-compose` | `2.8.3` | **DECLARED BUT UNUSED** — `MainActivity.kt` uses custom `AppTab` + `AnimatedContent` |
 | **Persistence (DB)** | `androidx.room:room-runtime`, `room-ktx`, `room-compiler`, `room-testing` | `2.6.1` | Active (`LyricBarDatabase`, DAOs, `RoomMigrationIntegrationTest`) |
 | **Persistence (Prefs)** | `androidx.datastore:datastore-preferences` | `1.1.1` | Active (`UserPreferencesRepository`, `lyricbar_prefs`) |
 | **Background Work** | `androidx.work:work-runtime-ktx` | `2.10.0` | Active (`UpdateCheckScheduler`, `UpdateCheckWorker`) |
-| **Networking** | `com.squareup.okhttp3:okhttp` | `4.12.0` | Active across all 7+1 lyrics providers, `BiniLyricsApi`, `UpdateRepository`, `ApkDownloader` |
-| **HTTP Logging** | `com.squareup.okhttp3:logging-interceptor` | `4.12.0` | **DECLARED BUT UNUSED** — Zero imports in `app/src` |
-| **REST / JSON** | `com.squareup.retrofit2:retrofit`, `converter-gson` | `2.11.0` | **Retrofit UNUSED directly** (zero `retrofit2` imports); `com.google.gson` is used heavily (`BackupZipCodec`, `CustomFontRepository`, `UpdateRepository`, 6 providers, tests) and enters **transitively** via `converter-gson` |
+| **Networking** | `com.squareup.okhttp3:okhttp` | `4.12.0` | Active across all 7 lyrics providers, `BiniLyricsApi`, `UpdateRepository`, `ApkDownloader` |
+| **JSON** | `com.google.code.gson:gson` | `2.11.0` | Declared directly (`libs.gson`); active in `BackupZipCodec`, `CustomFontRepository`, `UpdateRepository`, providers, and tests |
 | **Testing** | `junit` (`4.13.2`), `androidx.test.ext:junit` (`1.2.1`), `espresso-core` (`3.6.1`), `robolectric` (`4.13`), `mockwebserver` (`4.12.0`), `work-testing` (`2.10.0`) | See left | Active across unit tests & instrumented tests |
-
-> [!WARNING]
-> **Transitive Gson Dependency Trap:** `com.google.gson` is NOT declared directly in `libs.versions.toml` or `app/build.gradle.kts`; it compiles only because `retrofit2:converter-gson` pulls it in transitively. Removing Retrofit without adding `com.google.code.gson:gson` explicitly would break compilation of backup, custom fonts, updater, and providers.
 
 ---
 
@@ -491,7 +486,7 @@ flowchart LR
 ### `OverlayService` Window Management (`app/src/main/java/com/example/service/OverlayService.kt`)
 - Runs as a `FOREGROUND_SERVICE_SPECIAL_USE` (`lyricbar_overlay_channel`, notification ID `1001`) with notification actions for **Toggle Drag Mode** and **Stop Overlay**.
 - Attaches `MinimalOverlayView` via `WindowManager.LayoutParams`:
-  - Type: `TYPE_APPLICATION_OVERLAY` (API 26+; legacy overlay type below API 26 with `@Suppress("DEPRECATION")` in helpers)
+  - Type: `TYPE_APPLICATION_OVERLAY` (`minSdk = 26`; no legacy pre-API-26 overlay window type fallback exists)
   - Format: `PixelFormat.TRANSLUCENT`, Gravity: `Gravity.TOP or Gravity.START`
   - Cutouts: `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` on API 28+
   - Flags: `FLAG_NOT_FOCUSABLE or FLAG_LAYOUT_NO_LIMITS or FLAG_LAYOUT_IN_SCREEN or FLAG_NOT_TOUCH_MODAL or FLAG_HARDWARE_ACCELERATED` (`+ FLAG_NOT_TOUCHABLE` when click-through is enabled or while faded/hidden)
@@ -636,7 +631,7 @@ sequenceDiagram
 
 ## 17. Networking & External Integrations
 
-All networking uses **`OkHttpClient`** directly (`Gson` `JsonParser` / `org.json` parsing), except album artwork URI/URL fallback loading in `GlassSurface.kt` (`loadArtworkBitmapSafely` using bounded `HttpURLConnection`, 8 MB / 512px max). Retrofit is unused at runtime.
+All networking uses **`OkHttpClient`** directly (`Gson` `JsonParser` / `org.json` parsing), except album artwork URI/URL fallback loading in `GlassSurface.kt` (`loadArtworkBitmapSafely` using bounded `HttpURLConnection`, 8 MB / 512px max). Retrofit is not declared or used.
 
 | Integration | Base URL / Host | Usage & Resilience Details |
 |---|---|---|
@@ -656,7 +651,7 @@ All networking uses **`OkHttpClient`** directly (`Gson` `JsonParser` / `org.json
 
 ## 18. Application Navigation & State Management
 
-Although `androidx.navigation:navigation-compose` is declared in Gradle, **`MainActivity.kt` implements custom state-driven navigation**:
+**`MainActivity.kt` implements custom state-driven navigation** (no `navigation-compose` dependency is declared):
 - **Top-Level Permission Gate:** `MainActivity` checks overlay & notification listener permissions on every `ON_RESUME`. Missing either shows `PermissionsScreen`; once both are granted, `MainAppScaffold` renders.
 - **Tab Navigation (`AppNavigation.kt`):** Uses `AppTab` enum (`NOW_PLAYING`, `LYRICS`, `SETTINGS`, `HISTORY`) held in `rememberSaveable` and rendered via `AnimatedContent`.
   - **Compact (`maxWidth < 600.dp`):** Bottom floating Haze blur capsule (`FloatingBottomNavPill`).
@@ -744,6 +739,17 @@ Triggered on `push` / `pull_request` to `main` and `master`, plus `workflow_disp
 | **TD-09** | *(Resolved)* | `metadata.json`, `app/src/scr.zip` | Removed unused `metadata.json` boilerplate and deleted `app/src/scr.zip`. |
 | **TD-10** | *(Resolved)* | `main` | Task 3 (`15614d5`), Task 4 (`40f5bb2`), Task 6 (`78fea87`), and Dynamic Accent OKLCH/Dialog fixes (`7a314c2`, `de1ca05`) are committed on `main`. |
 
+### Future UI Modularization Plan (Large Monolithic Files)
+
+Four core UI files exceed 2,000 lines and remain intentionally unsplit during bugfix/hardening cycles to avoid navigation or state regression. When scheduling dedicated modularization work, extract cohesive internal subfiles per package while keeping public entry points and test helper hooks intact:
+
+| Monolithic File | Current Size | Recommended Incremental Extractions |
+|---|---|---|
+| `ui/screens/SettingsScreen.kt` | ~5,572 lines | Extract accordion sections into `ui/screens/settings/` (`OverlaySettingsSection`, `HudBackdropSettingsSection`, `AnimationSettingsSection`, `SizeAlignSettingsSection`, `PositionSettingsSection`, `ThemeSettingsSection`, `TypographySettingsSection`, `LyricsProviderSettingsSection`, `DataCacheSettingsSection`), move `HudOrientationInfoDialog` and `ClearHistoryUiState`/`ClearHistoryConfirmationHelper`, and extract shared UI primitives (`SettingsAccordionCard`, `ThemePresetCard`, `UnifiedLyricsProviderList`, `AnimationStylePreview`). |
+| `ui/screens/LyricsScreen.kt` | ~2,927 lines | Split chrome and dialogs into `ui/screens/lyrics/`: header/controls (`LyricsPortraitTopHeader`, `LyricsProviderAndDelayCard`, `LyricsDelayAdjustmentBar`, `ProviderFloatingGlassMenu`), playback footer (`LyricsMiniPlayerCard`, `CustomMiniPlayerSlider`), lyric list rendering (`LyricsLinesLazyColumn`, `WordSyncedLyricText`, `UnisonLyricsAttributionFooter`), and `ManualSearchDialog` + pure helpers (`computeLyricsAutoScrollAction`, `resolveUnisonAttributionDisplay`). |
+| `ui/components/MinimalOverlayView.kt` | ~2,605 lines | Continue delegating responsibilities alongside `HudTextLayoutEngine`, `HudGestureControllers`, and `HudPositioningEngine`: move companion `Typeface` LRU caches into `OverlayTypefaceCache`, move edit-mode drag/resize & hold-to-reposition touch math into an interaction delegate, and separate animation/backdrop Canvas drawing passes (`drawHudBackdropIfNeeded`, word-glow/reveal drawing, edit-mode feedback). |
+| `ui/screens/NowPlayingScreen.kt` | ~2,115 lines | Extract pure responsive/card state helpers (`computeResponsiveNowPlayingMetrics`, `resolveNowPlayingLyricsCardState`, `resolveLyricsRollDirection`) into a state file and split UI sections (`NowPlayingTopHeader`, `NowPlayingArtworkHero`, `NowPlayingSongInfoSection`, `NowPlayingLiveLyricsPanel`, `NowPlayingProgressSection`, `NowPlayingSeekBar`, `NowPlayingControlsRow`) under `ui/screens/nowplaying/`. |
+
 ---
 
 ## 22. Change Impact & Risk Map
@@ -756,7 +762,7 @@ Triggered on `push` / `pull_request` to `main` and `master`, plus `workflow_disp
 | **`MediaPlaybackManager` / `MediaSessionPipelineEngine`** | `LyricBarApp`, `MediaListenerService`, `OverlayService`, `NowPlayingScreen`, `LyricsScreen` | **High** | Verify `sessionGeneration` race protection, history toggle cancellation, and `MediaSessionPipelineIntegrationTest` / `PlaybackHistoryToggleTest` |
 | **`HudPositioningEngine` / `MinimalOverlayView`** | `OverlayService`, `SettingsScreen` sliders & live previews, `HudGestureControllers` | **Medium–High** | Test both Portrait and Landscape profiles, safe-area insets, Canvas zero-alloc performance, and rollback on cancelled drag |
 | **`ApkVerifier` / `UpdateRepository`** | Self-update safety (`com.ishaan.lyricbar`, cert match, SHA-256, `VersionComparator`) | **Critical** | Full unit verification (`UpdaterComprehensiveTest`, `AutoUpdateWorkerAndNotificationTest`) + manual APK upgrade test |
-| **Gradle Dependencies / `app/proguard-rules.pro`** | Release R8 shrinker (`minifyReleaseWithR8`), Gson reflection, Room/WorkManager instantiation | **High** | Do NOT remove `converter-gson` without adding explicit `gson` dependency; always test `:app:minifyReleaseWithR8` |
+| **Gradle Dependencies / `app/proguard-rules.pro`** | Release R8 shrinker (`minifyReleaseWithR8`), Gson reflection, Room/WorkManager instantiation | **High** | Preserve explicit `libs.gson` (`com.google.code.gson:gson`) & Gson ProGuard keep rules; always test `:app:minifyReleaseWithR8` |
 
 ---
 
@@ -801,7 +807,7 @@ The following aspects are explicitly **`NOT VERIFIED`** in this static audit:
 6. **Avoid Allocations in `MinimalOverlayView.onDraw`:** Reuse pre-allocated `Paint`, `Rect`, `StaticLayout`, and cached `Typeface` instances inside `MinimalOverlayView` draw passes. Call `MinimalOverlayView.evictFileTypefaceCache` and `evictCustomFontFamilyCache` whenever deleting custom fonts.
 7. **Respect the Dark-Only Reality in `Theme.kt`:** Remember `MyApplicationTheme` sets `val isDark = true`. Do not assume `ThemeMode.LIGHT` renders light surfaces unless explicitly implementing light-mode support and removing that override.
 8. **Respect Secrets & Untracked Artifacts:** Never read, print, or commit `keystore.properties`, `local.properties`, `*.jks`, or `*.keystore`. Check `git status` before committing so scratch files like `app/src/scr.zip` or unintended build artifacts are not accidentally staged.
-9. **Check Gradle Dependencies Before Cleanup:** Do NOT delete `retrofit2:converter-gson` from `app/build.gradle.kts` without adding an explicit `com.google.code.gson:gson` dependency. Test `:app:minifyReleaseWithR8` after modifying any model serialized by Gson, Room, or WorkManager.
+9. **Check Gradle & ProGuard Rules Before Cleanup:** Keep explicit `com.google.code.gson:gson` (`libs.gson`) and its ProGuard reflection rules whenever refactoring serialization. Test `:app:minifyReleaseWithR8` after modifying any model serialized by Gson, Room, or WorkManager.
 
 ---
 

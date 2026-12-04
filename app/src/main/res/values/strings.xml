@@ -1,40 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">LyricBar</string>
-    <string name="app_version">2.7.2</string>
     <string name="app_description">Synchronized floating lyrics overlay for Android music apps.</string>
-    
-    <!-- Navigation -->
-    <string name="nav_lyrics">Lyrics</string>
-    <string name="nav_now_playing">Now Playing</string>
-    <string name="nav_history">History</string>
-    <string name="nav_settings">Settings</string>
-    <string name="nav_permissions">Permissions</string>
-
-    <!-- Overlay Controls -->
-    <string name="overlay_toggle_on">Start Floating Lyrics</string>
-    <string name="overlay_toggle_off">Stop Floating Lyrics</string>
-    <string name="overlay_permission_needed">Overlay permission is required to draw over other apps.</string>
-    <string name="notification_permission_needed">Notification access is required to read current song playback.</string>
-
-    <!-- Search Lyrics -->
-    <string name="search_lyrics">Search Lyrics</string>
-    <string name="search_google">Search Google for Lyrics File</string>
-    <string name="format_selector_label">Desired Format:</string>
-    <string name="no_track_selected">No active track selected. Please start playing music or enter song details.</string>
-
-    <!-- Font Family -->
-    <string name="font_family_style">Font Family Style</string>
-    <string name="show_more_fonts">Show more fonts</string>
-    <string name="show_less_fonts">Show less</string>
-    <string name="selected_font_label">Selected: %1$s</string>
 
     <!-- About Section -->
-    <string name="about_title">About LyricBar</string>
     <string name="developer_credits">Developed with Kotlin &amp; Jetpack Compose</string>
-    <string name="github_repository">GitHub Repository</string>
     <string name="license_notice">Released under the MIT License</string>
-    <string name="developer_role_subtitle">Creator of LyricBar</string>
     <string name="developer_section_about">About</string>
     <string name="developer_section_links">Links</string>
     <string name="developer_section_project_updates">Project &amp; Updates</string>
@@ -48,7 +19,6 @@
     <string name="developer_notifications_off_hint">System notifications are off; available updates still appear here.</string>
     <string name="developer_pending_release">New stable release detected: v%1$s</string>
     <string name="developer_check_updates">Check for Updates</string>
-    <string name="developer_footer_credit">Made by %1$s</string>
 
     <!-- Notification & Overlay Strings -->
     <string name="lyrics_channel_name">Floating Lyrics Service</string>
@@ -73,13 +43,10 @@
     <string name="backup_select_all">Select All</string>
     <string name="backup_deselect_all">Deselect All</string>
     <string name="backup_select_file">Select Backup File</string>
-    <string name="backup_choose_different_file">Choose Different File</string>
     <string name="backup_confirm_restore_title">Confirm Restore</string>
     <string name="backup_confirm_restore_action">Restore Now</string>
 
     <!-- Feedback Centre -->
     <string name="feedback_centre_title">Feedback Centre</string>
     <string name="feedback_centre_subtitle">Report bugs or request new features on GitHub</string>
-    <string name="feedback_report_bug">Report a Bug</string>
-    <string name="feedback_request_feature">Request Feature</string>
 </resources>
