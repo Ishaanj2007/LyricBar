@@ -1195,6 +1195,42 @@ class BackupRestoreSystemTest {
         assertEquals(com.example.data.preferences.LyricsAlignment.CENTER, dstPrefs.userPreferencesFlow.first().lyricsScreenAlignment)
     }
 
+    @Test
+    fun `overlayTextSizeSp preserves 6sp to 24sp on backup and restore and clamps out-of-range values`() = runBlocking {
+        val srcPrefs = createRealPrefsRepo("text_size_src")
+        val dstPrefs = createRealPrefsRepo("text_size_dst")
+        val srcMgr = BackupRestoreManager(DataStoreBackupPreferencesStore(srcPrefs), InMemoryTransactionalDatabaseStore(), "2.7.2", 13)
+        val dstMgr = BackupRestoreManager(DataStoreBackupPreferencesStore(dstPrefs), InMemoryTransactionalDatabaseStore(), "2.7.2", 13)
+
+        // 1. Valid sizes across the full Settings UI range (6sp, 7sp, 8sp, 24sp) survive round-trip unchanged
+        for (sizeSp in listOf(6f, 7f, 8f, 24f)) {
+            srcPrefs.setOverlayTextSize(sizeSp)
+            val out = ByteArrayOutputStream()
+            val export = srcMgr.createBackupToStream(setOf(BackupCategory.HUD_CONFIGURATION), out)
+            assertTrue(export is BackupExportResult.Success)
+
+            val inspection = (dstMgr.inspectBackupStream(ByteArrayInputStream(out.toByteArray()), "size_$sizeSp.zip") as BackupInspectionResult.Valid).inspection
+            val restore = dstMgr.restoreBackup(
+                inspection = inspection,
+                selectedCategories = setOf(BackupCategory.HUD_CONFIGURATION),
+                historyStrategy = HistoryConflictStrategy.MERGE_PRESERVE_EXISTING,
+                importedLyricsStrategy = ImportedLyricsConflictStrategy.SKIP_EXISTING
+            )
+            assertTrue(restore is BackupRestoreResult.Success)
+            assertEquals("Expected ${sizeSp}sp to be preserved", sizeSp, dstPrefs.userPreferencesFlow.first().overlayTextSizeSp, 0.001f)
+        }
+
+        // 2. Out-of-range values (< 6f or > 24f) are clamped safely to 6f..24f
+        dstPrefs.applyBackupPreferences(hudConfig = BackupHudConfigData(overlayTextSizeSp = 2f))
+        assertEquals(6f, dstPrefs.userPreferencesFlow.first().overlayTextSizeSp, 0.001f)
+
+        dstPrefs.applyBackupPreferences(hudConfig = BackupHudConfigData(overlayTextSizeSp = 40f))
+        assertEquals(24f, dstPrefs.userPreferencesFlow.first().overlayTextSizeSp, 0.001f)
+
+        dstPrefs.applyBackupPreferences(hudConfig = BackupHudConfigData(overlayTextSizeSp = Float.NaN))
+        assertEquals(14f, dstPrefs.userPreferencesFlow.first().overlayTextSizeSp, 0.001f)
+    }
+
     private fun buildRawZip(files: Map<String, ByteArray>): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zos ->

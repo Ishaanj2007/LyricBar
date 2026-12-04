@@ -1306,8 +1306,14 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                 val safePortraitW = hudConfig.hudPortraitWidth.coerceIn(MIN_STORED_WIDTH_PX, MAX_STORED_POS_PX)
                 val safePortraitH = hudConfig.hudPortraitHeight.coerceIn(MIN_STORED_HEIGHT_PX, MAX_STORED_HEIGHT_PX)
 
+                val safeOverlayTextSize = if (hudConfig.overlayTextSizeSp.isFinite()) {
+                    hudConfig.overlayTextSizeSp.coerceIn(6f, 24f)
+                } else {
+                    14f
+                }
+
                 prefs[PreferencesKeys.OVERLAY_ENABLED] = hudConfig.overlayEnabled
-                prefs[PreferencesKeys.OVERLAY_TEXT_SIZE] = hudConfig.overlayTextSizeSp.coerceIn(8f, 48f)
+                prefs[PreferencesKeys.OVERLAY_TEXT_SIZE] = safeOverlayTextSize
                 prefs[PreferencesKeys.OVERLAY_TEXT_OPACITY] = hudConfig.overlayTextOpacity.coerceIn(0.15f, 1.0f)
                 prefs[PreferencesKeys.HUD_BOLD_LYRICS] = hudConfig.hudBoldLyrics
                 prefs[PreferencesKeys.OVERLAY_TEXT_SHADOW] = hudConfig.textShadowEnabled
