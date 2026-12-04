@@ -15,7 +15,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class LyricBarApp : Application() {
@@ -31,14 +30,23 @@ class LyricBarApp : Application() {
         playbackManager = MediaPlaybackManager.getInstance(this)
         preferencesRepository = playbackManager.preferencesRepository
 
-        // Run idempotent legacy preference migration and observe playback state for overlay
-        appScope.launch {
+        // Run legacy preference migration once on IO before collecting preferences or scheduling updates
+        val migrationJob = appScope.launch(Dispatchers.IO) {
             preferencesRepository.migrateLegacyPreferencesIfNeeded()
+        }
+
+        // Observe playback state & overlay preferences with distinctUntilChanged to avoid redundant service starts
+        appScope.launch {
+            migrationJob.join()
             combine(
                 playbackManager.playbackState,
                 preferencesRepository.userPreferencesFlow
             ) { state, prefs ->
-                prefs.overlayEnabled && prefs.autoShowOnPlayback && state.isPlaying
+                shouldAutoStartOverlay(
+                    overlayEnabled = prefs.overlayEnabled,
+                    autoShowOnPlayback = prefs.autoShowOnPlayback,
+                    isPlaying = state.isPlaying
+                )
             }
                 .distinctUntilChanged()
                 .collect { shouldAutoStart ->
@@ -51,7 +59,7 @@ class LyricBarApp : Application() {
         // Ensure update notification channel, synchronize 48-hour WorkManager schedule,
         // and perform initial/catch-up update check when due.
         appScope.launch(Dispatchers.IO) {
-            preferencesRepository.migrateLegacyPreferencesIfNeeded()
+            migrationJob.join()
             val prefs = preferencesRepository.userPreferencesFlow.first()
             UpdateNotifier(this@LyricBarApp).ensureNotificationChannel()
             UpdateCheckScheduler.syncPeriodicSchedule(
@@ -69,5 +77,13 @@ class LyricBarApp : Application() {
                     .performBackgroundUpdateCheck(trigger = UpdateCheckTrigger.LAUNCH)
             }
         }
+    }
+
+    companion object {
+        internal fun shouldAutoStartOverlay(
+            overlayEnabled: Boolean,
+            autoShowOnPlayback: Boolean,
+            isPlaying: Boolean
+        ): Boolean = overlayEnabled && autoShowOnPlayback && isPlaying
     }
 }

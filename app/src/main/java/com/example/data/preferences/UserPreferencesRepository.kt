@@ -732,17 +732,29 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
      * - Ambiguous/unknown strings are left untouched on disk and read via safe default BLACK.
      * - Preserves opacity, corner radius, padding, and all unrelated preferences.
      */
+    private val migrationMutex = kotlinx.coroutines.sync.Mutex()
+    @Volatile
+    private var legacyMigrationChecked = false
+
     suspend fun migrateLegacyPreferencesIfNeeded() {
-        dataStore.edit { prefs ->
-            val migratedVersion = prefs[PreferencesKeys.HUD_STYLE_MIGRATION_VERSION] ?: 0
-            if (migratedVersion >= CURRENT_HUD_STYLE_MIGRATION_VERSION) {
-                return@edit
+        if (legacyMigrationChecked) return
+        migrationMutex.lock()
+        try {
+            if (legacyMigrationChecked) return
+            dataStore.edit { prefs ->
+                val migratedVersion = prefs[PreferencesKeys.HUD_STYLE_MIGRATION_VERSION] ?: 0
+                if (migratedVersion >= CURRENT_HUD_STYLE_MIGRATION_VERSION) {
+                    return@edit
+                }
+                val rawStyle = prefs[PreferencesKeys.HUD_BACKDROP_STYLE]
+                if (HudBackdropStyle.shouldMigrateLegacyValue(rawStyle)) {
+                    prefs[PreferencesKeys.HUD_BACKDROP_STYLE] = HudBackdropStyle.BLACK.name
+                }
+                prefs[PreferencesKeys.HUD_STYLE_MIGRATION_VERSION] = CURRENT_HUD_STYLE_MIGRATION_VERSION
             }
-            val rawStyle = prefs[PreferencesKeys.HUD_BACKDROP_STYLE]
-            if (HudBackdropStyle.shouldMigrateLegacyValue(rawStyle)) {
-                prefs[PreferencesKeys.HUD_BACKDROP_STYLE] = HudBackdropStyle.BLACK.name
-            }
-            prefs[PreferencesKeys.HUD_STYLE_MIGRATION_VERSION] = CURRENT_HUD_STYLE_MIGRATION_VERSION
+            legacyMigrationChecked = true
+        } finally {
+            migrationMutex.unlock()
         }
     }
 
