@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/Ishaanj2007/LyricBar/releases/latest"><img src="https://img.shields.io/github/v/release/Ishaanj2007/LyricBar?style=flat-square&logo=android&color=6C5CE7" alt="Latest Release" /></a>
-  <a href="https://android.com"><img src="https://img.shields.io/badge/Platform-Android%207.0%2B%20(API%2024--35)-00B894?style=flat-square&logo=android" alt="Android Version" /></a>
+  <a href="https://android.com"><img src="https://img.shields.io/badge/Platform-Android%208.0%2B%20(API%2026--35)-00B894?style=flat-square&logo=android" alt="Android Version" /></a>
   <a href="https://kotlinlang.org"><img src="https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?style=flat-square&logo=kotlin" alt="Kotlin" /></a>
   <a href="https://developer.android.com/jetpack/compose"><img src="https://img.shields.io/badge/UI-Jetpack%20Compose%20%2B%20M3-4285F4?style=flat-square&logo=jetpackcompose" alt="Jetpack Compose" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-FDCB6E?style=flat-square" alt="License" /></a>
@@ -215,7 +215,7 @@ LyricBar maintains automated test coverage across its data, parsing, HUD positio
 
 | Test Scope | Status | Notes |
 | :--- | :---: | :--- |
-| **Local JVM Unit Tests** | **Passing** | 58 unit test suites in `app/src/test/java/` covering the 7-provider fallback chain (`LRCLIB`, `lrc.red`, `LyricsPlus`, `KuGou`, `Lyrica`, `LiriQo`, `Unison`), custom provider priority reordering (`ProviderReorderLogicTest`), dynamic rotating loading messages (`LyricsLoadingMessagesTest`), `TtmlParser`, LRC import bounds, Custom Font Manager & ZIP import/backup (`CustomFont*`), portable `.zip` Backup & Restore, `MediaSession` eligibility & pipeline filtering, Playback History toggle & 12h/24h/timezone formatting (`PlaybackHistoryToggleTest`, `HistoryDateGroupingTest`), HUD orientation positioning & modular layout/gesture engines, 1s hold-to-reposition & drag rollback, Click-through overlay mode, Triple-tap HUD launch, Settings accordion state, HUD colour/contrast & OKLCH dynamic accent system (`DynamicHudAccentTest`), Bold HUD typography, Apple Karaoke luminous glow, Room migrations, and configurable WorkManager updater / notification deduplication. Verified via `:app:testDebugUnitTest`. |
+| **Local JVM Unit Tests** | **Passing** | 64 unit test suites (`552` tests) in `app/src/test/java/` covering the 7-provider fallback chain (`LRCLIB`, `lrc.red`, `LyricsPlus`, `KuGou`, `Lyrica`, `LiriQo`, `Unison`), custom provider priority reordering (`ProviderReorderLogicTest`), dynamic rotating loading messages (`LyricsLoadingMessagesTest`), `TtmlParser`, LRC import bounds, Custom Font Manager & ZIP import/backup (`CustomFont*`), portable `.zip` Backup & Restore, `MediaSession` eligibility & pipeline filtering, Playback History toggle & 12h/24h/timezone formatting (`PlaybackHistoryToggleTest`, `HistoryDateGroupingTest`), HUD orientation positioning & modular layout/gesture engines, 1s hold-to-reposition & drag rollback, Click-through overlay mode, Triple-tap HUD launch, Settings accordion state, HUD colour/contrast & OKLCH dynamic accent system (`DynamicHudAccentTest`), Bold HUD typography, Apple Karaoke luminous glow, Room migrations, and configurable WorkManager updater / notification deduplication. Verified via `:app:testDebugUnitTest`. |
 | **Instrumented Tests** | **Configured & Compiles** | Located in `app/src/androidTest/java/` using AndroidX Test Runner and JUnit4 (`:app:compileDebugAndroidTestKotlin`). |
 
 ---
@@ -265,7 +265,7 @@ LyricBar maintains automated test coverage across its data, parsing, HUD positio
 
 ## Known Limitations ⚠️
 
-1. **Dynamic Theming on Android 11 & Earlier**: Android 12+ (API 31+) is required for system Material You wallpaper color extraction. On Android 7.0–11, curated pastel palettes (*Rose Quartz*, *Lavender Mist*, *Peach Ember*, *Sage Serenity*) provide theme customization.
+1. **Dynamic Theming on Android 11 & Earlier**: Android 12+ (API 31+) is required for system Material You wallpaper color extraction. On Android 8.0–11, curated pastel palettes (*Rose Quartz*, *Lavender Mist*, *Peach Ember*, *Sage Serenity*) provide theme customization.
 2. **System Overlay Restrictions**: On certain Android vendor skins (MIUI/HyperOS, ColorOS, EMUI), background pop-up permissions and aggressive battery optimizations may require manual configuration in system settings.
 3. **Protected Streams**: Media apps that do not publish standard Android `MediaSession` metadata or playback positions cannot provide timing data for synchronization.
 
