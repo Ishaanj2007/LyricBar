@@ -132,7 +132,7 @@ LyricBar uses a **single `:app` Android module** with code organized under packa
   - `ApkVerifier.kt` (224 lines) — Verifies SHA-256, `packageName`, `longVersionCode >`, `VersionComparator >=`, and signing certificate SHA-256 match.
   - `UpdateInstaller.kt` (92 lines) — `FileProvider` URI + `ACTION_VIEW` install intent launcher.
   - `UpdateNotifier.kt` (139 lines) — Notification channel `lyricbar_app_updates` (ID `4001`) + deep-link intent helper.
-  - `UpdateCheckScheduler.kt` (102 lines) — 48h `PeriodicWorkRequest` + launch check timing.
+  - `UpdateCheckScheduler.kt` — Configurable `PeriodicWorkRequest` (`12h`/`24h`/`48h`/`120h`/`360h`, default `24h`) + launch check timing.
   - `UpdateCheckWorker.kt` (63 lines) — `CoroutineWorker` with `MAX_RETRY_ATTEMPTS = 3`.
   - `ReleaseInfo.kt` (83 lines) & `VersionComparator.kt` (92 lines) — Release metadata & semver comparison.
 
@@ -265,7 +265,7 @@ All dependency versions are declared in `gradle/libs.versions.toml` and applied 
 4. **`MediaListenerService`** (`exported="true"`, permission `BIND_NOTIFICATION_LISTENER_SERVICE`):
    - System-bound `NotificationListenerService`. Registers `MediaSessionManager.OnActiveSessionsChangedListener` and handles `onNotificationPosted`/`onNotificationRemoved` to trigger `MediaPlaybackManager` session refreshes.
 5. **`UpdateCheckWorker`** (WorkManager `CoroutineWorker`):
-   - Scheduled periodically every 48 hours (`UpdateCheckScheduler`) with `NetworkType.CONNECTED` constraint and up to `MAX_RETRY_ATTEMPTS = 3`.
+   - Scheduled periodically using the configured `UpdateCheckInterval` (`24 hours` default; `12h`, `24h`, `2d`, `5d`, `15d`) via `UpdateCheckScheduler` with `NetworkType.CONNECTED` constraint and up to `MAX_RETRY_ATTEMPTS = 3`.
 6. **`FileProvider`** (`${applicationId}.fileprovider`, authorities `com.ishaan.lyricbar.fileprovider`):
    - Exposes `cache-path` (`updates/`) and `files-path` for APK installation intents (`UpdateInstaller`).
 
@@ -411,7 +411,7 @@ sequenceDiagram
 8. **Custom Fonts:** Import single `.ttf`/`.otf` or batch import from `.zip` (`CustomFontZipImporter`, `CustomFontZipImportDialog`), deduplicated by SHA-256, capped at 50 custom fonts / 10 MB per font / 50 MB ZIP / 40 MB extracted / 1000 ZIP entries / 50x compression ratio, backed up/restored cleanly with Typeface cache eviction on delete.
 9. **Playback History & Recording Toggle:** Tracks played during active playback are recorded asynchronously to `song_history` (`SongHistoryDao`). Settings -> Automation & Cache exposes the `Playback History` switch (`settings_playback_history_switch`, DataStore `PLAYBACK_HISTORY_ENABLED`, default `true`), which cancels/guards recording in `MediaSessionPipelineEngine` when off, resets `lastRecordedTrackKey` when re-enabled, preserves existing history rows, and is wired into Backup/Restore.
 10. **Backup & Restore:** SAF `.zip` export/import supporting 4 categories (`Lyrics Cache`, `Playback History`, `App Settings`, `Overlay & HUD Configuration` + embedded custom font binaries with `App Settings`). Restores DB inside `runInTransaction` and restores DataStore + fonts with automatic Room snapshot rollback on DataStore failure.
-11. **In-App GitHub Updater & Feedback Centre:** Checks `api.github.com/repos/Ishaanj2007/LyricBar/releases` automatically (launch + 48h WorkManager) or manually, shows Markdown changelogs (`SimpleMarkdownView`), downloads ABI-appropriate APKs, verifies SHA-256 + package ID + strict version bump + signing cert, and launches Android Package Installer via `FileProvider`. Feedback Centre composes sanitized URLs to `github.com/Ishaanj2007/LyricBar/issues/new`.
+11. **In-App GitHub Updater & Feedback Centre:** Checks `api.github.com/repos/Ishaanj2007/LyricBar/releases` automatically (launch + configurable periodic WorkManager schedule, defaulting to `24h`) or manually, shows Markdown changelogs (`SimpleMarkdownView`), downloads ABI-appropriate APKs, verifies SHA-256 + package ID + strict version bump + signing cert, and launches Android Package Installer via `FileProvider`. Feedback Centre composes sanitized URLs to `github.com/Ishaanj2007/LyricBar/issues/new`.
 
 ---
 
@@ -545,7 +545,7 @@ flowchart LR
 | **`OverlayService`** | Started by `LyricBarApp` auto-show collector, `NowPlayingScreen`, or notification actions (`ACTION_STOP_SERVICE`, `ACTION_TOGGLE_DRAG`). Self-stops or detaches cleanly on `onDestroy()`. | `foregroundServiceType="specialUse"`, channel `lyricbar_overlay_channel`, Notification ID `1001`. | Main thread (`WindowManager`, `ValueAnimator` 1000ms, `MinimalOverlayView.postOnAnimation`) + `Dispatchers.Default` for `ArtworkAccentExtractor` + `CoroutineScope(SupervisorJob() + Dispatchers.Main)` collecting `playbackState`, `currentLyrics`, `trackOffsetMs`, `userPreferencesFlow`. |
 | **`MediaListenerService`** | System-bound via `BIND_NOTIFICATION_LISTENER_SERVICE` once granted in system settings. | No foreground notification required (bound system service). | Binder callbacks (`onActiveSessionsChanged`, `onNotificationPosted`, `onNotificationRemoved`) delegate into `MediaPlaybackManager`. |
 | **`MediaPlaybackManager` & `MediaSessionPipelineEngine`** | Process-scoped singleton created in `LyricBarApp.onCreate()`. | N/A | Uses `SupervisorJob` scopes; 50ms/300ms ticker; sequential waterfall + 8s `withTimeout` per provider; `sessionGeneration` token + `fetchJob`/`offsetJob`/`historyJob` cancellation; `Dispatchers.IO` for Room/DataStore/OkHttp. |
-| **`UpdateCheckWorker`** | Scheduled by `UpdateCheckScheduler` via WorkManager every **48 hours** (`NetworkType.CONNECTED`). | Posts optional notification on channel `lyricbar_app_updates`, Notification ID `4001` (`UpdateNotifier`). | `CoroutineWorker` serialized by `UpdateCheckEngine`'s `Mutex`, 5-minute debounce, up to `MAX_RETRY_ATTEMPTS = 3`. |
+| **`UpdateCheckWorker`** | Scheduled by `UpdateCheckScheduler` via WorkManager using `UpdateCheckInterval` (`24h` default, `NetworkType.CONNECTED`). | Posts optional notification on channel `lyricbar_app_updates`, Notification ID `4001` (`UpdateNotifier`). | `CoroutineWorker` serialized by `UpdateCheckEngine`'s `Mutex`, 5-minute debounce, up to `MAX_RETRY_ATTEMPTS = 3`. |
 | **`CustomFontZipImporter` & `BackupRestoreManager`** | User-triggered via Settings SAF file pickers. | N/A (interactive coroutine + progress callbacks). | File I/O, ZIP decompression, SHA-256 hashing, and Room transactions dispatched off Main (`Dispatchers.IO`); View typefaces loaded synchronously or cached via `ConcurrentHashMap`. |
 
 ---

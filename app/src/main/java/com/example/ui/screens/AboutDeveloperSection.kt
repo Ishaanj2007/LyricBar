@@ -40,6 +40,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -71,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
 import com.example.R
+import com.example.data.preferences.UpdateCheckInterval
 import java.text.DateFormat
 import java.util.Date
 
@@ -92,6 +94,8 @@ fun AboutDeveloperContent(
     pendingReleaseVersionName: String?,
     onAutoUpdateChecksChanged: (Boolean) -> Unit,
     onCheckForUpdatesClick: () -> Unit,
+    updateCheckInterval: UpdateCheckInterval = UpdateCheckInterval.DEFAULT,
+    onUpdateCheckIntervalChanged: (UpdateCheckInterval) -> Unit = {},
     onOpenFeedbackClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -305,6 +309,105 @@ fun AboutDeveloperContent(
                         onCheckedChange = onAutoUpdateChecksChanged,
                         modifier = Modifier.testTag("settings_auto_update_checks_switch")
                     )
+                }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 12.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
+                )
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.developer_auto_update_frequency_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = if (updateCheckInterval == UpdateCheckInterval.DEFAULT) {
+                                "${updateCheckInterval.displayLabel} ${stringResource(R.string.developer_auto_update_default_suffix)}"
+                            } else {
+                                updateCheckInterval.displayLabel
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = stringResource(R.string.developer_auto_update_frequency_description),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        lineHeight = 17.sp
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        UpdateCheckInterval.entries.forEach { option ->
+                            val isSelected = updateCheckInterval == option
+                            val optionLabel = if (option == UpdateCheckInterval.DEFAULT) {
+                                "${option.displayLabel} ${stringResource(R.string.developer_auto_update_default_suffix)}"
+                            } else {
+                                option.displayLabel
+                            }
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(
+                                        role = Role.RadioButton,
+                                        onClick = { onUpdateCheckIntervalChanged(option) }
+                                    )
+                                    .testTag("update_check_interval_${option.hours}h"),
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f)
+                                },
+                                border = if (isSelected) {
+                                    BorderStroke(1.25.dp, MaterialTheme.colorScheme.primary)
+                                } else {
+                                    BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
+                                }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    RadioButton(
+                                        selected = isSelected,
+                                        onClick = null
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = optionLabel,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else if (autoUpdateChecksEnabled) {
+                                            MaterialTheme.colorScheme.onSurface
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
 
                 if (!pendingReleaseVersionName.isNullOrBlank()) {

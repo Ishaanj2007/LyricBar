@@ -7,6 +7,7 @@ import com.example.data.preferences.LyricsProviderPreference
 import com.example.data.preferences.OverlayAnimationStyle
 import com.example.data.preferences.ThemeMode
 import com.example.data.preferences.ThemePreset
+import com.example.data.preferences.UpdateCheckInterval
 import com.example.service.HudPositioningEngine
 import com.example.ui.components.HudColorSystem
 
@@ -129,6 +130,7 @@ data class BackupAppSettingsData(
     val autoFetchLyrics: Boolean = true,
     val playbackHistoryEnabled: Boolean = true,
     val autoUpdateChecksEnabled: Boolean = true,
+    val updateCheckIntervalHours: Long = UpdateCheckInterval.DEFAULT.hours,
     val animationStyle: String = OverlayAnimationStyle.KARAOKE.name,
     val upwardAnimationEnabled: Boolean = true,
     val appleMusicStyle: Boolean = true,

@@ -3871,6 +3871,7 @@ fun SettingsScreen(
         ) {
             AboutDeveloperContent(
                 autoUpdateChecksEnabled = livePreferences.autoUpdateChecksEnabled,
+                updateCheckInterval = livePreferences.updateCheckInterval,
                 lastUpdateCheckTimestampMs = livePreferences.lastUpdateCheckTimestampMs,
                 notificationsAllowed = notificationsAllowed,
                 pendingReleaseVersionName = cachedAvailableRelease?.cleanVersionName,
@@ -3879,8 +3880,22 @@ fun SettingsScreen(
                         playbackManager.preferencesRepository.setAutoUpdateChecksEnabled(enabled)
                         com.example.data.updater.UpdateCheckScheduler.syncPeriodicSchedule(
                             context = context,
-                            enabled = enabled
+                            enabled = enabled,
+                            interval = livePreferences.updateCheckInterval
                         )
+                    }
+                },
+                onUpdateCheckIntervalChanged = { newInterval ->
+                    if (newInterval != livePreferences.updateCheckInterval) {
+                        coroutineScope.launch {
+                            playbackManager.preferencesRepository.setUpdateCheckInterval(newInterval)
+                            com.example.data.updater.UpdateCheckScheduler.syncPeriodicSchedule(
+                                context = context,
+                                enabled = livePreferences.autoUpdateChecksEnabled,
+                                interval = newInterval,
+                                replaceExisting = true
+                            )
+                        }
                     }
                 },
                 onCheckForUpdatesClick = {

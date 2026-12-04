@@ -233,6 +233,28 @@ enum class LyricsAlignment(val code: String, val displayName: String) {
     }
 }
 
+enum class UpdateCheckInterval(
+    val hours: Long,
+    val displayLabel: String
+) {
+    HOURS_12(12L, "12 hours"),
+    HOURS_24(24L, "24 hours"),
+    DAYS_2(48L, "2 days"),
+    DAYS_5(120L, "5 days"),
+    DAYS_15(360L, "15 days");
+
+    val intervalMs: Long
+        get() = hours * 60L * 60L * 1000L
+
+    companion object {
+        val DEFAULT: UpdateCheckInterval = HOURS_24
+
+        fun fromHours(hours: Long?): UpdateCheckInterval {
+            return entries.firstOrNull { it.hours == hours } ?: DEFAULT
+        }
+    }
+}
+
 data class UserPreferences(
     val overlayEnabled: Boolean = true,
     val overlayTextSizeSp: Float = 14f,
@@ -290,6 +312,7 @@ data class UserPreferences(
     val lyricScrollSpeedMultiplier: Float = 1.0f, // 1.0x to 1.5x
     val globalOffsetMs: Long = 0L,
     val autoUpdateChecksEnabled: Boolean = true,
+    val updateCheckInterval: UpdateCheckInterval = UpdateCheckInterval.DEFAULT,
     val lastUpdateCheckTimestampMs: Long = 0L,
     val lastNotifiedUpdateVersion: String? = null,
     val lastReleaseEtag: String? = null,
@@ -406,6 +429,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         val LYRIC_SCROLL_SPEED_MULTIPLIER = floatPreferencesKey("lyric_scroll_speed_multiplier")
         val GLOBAL_OFFSET_MS = longPreferencesKey("global_offset_ms")
         val AUTO_UPDATE_CHECKS_ENABLED = booleanPreferencesKey("auto_update_checks_enabled")
+        val UPDATE_CHECK_INTERVAL_HOURS = longPreferencesKey("update_check_interval_hours")
         val LAST_UPDATE_CHECK_TIMESTAMP_MS = longPreferencesKey("last_update_check_timestamp_ms")
         val LAST_NOTIFIED_UPDATE_VERSION = stringPreferencesKey("last_notified_update_version")
         val LAST_RELEASE_ETAG = stringPreferencesKey("last_release_etag")
@@ -558,6 +582,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                 lyricScrollSpeedMultiplier = (preferences[PreferencesKeys.LYRIC_SCROLL_SPEED_MULTIPLIER] ?: 1.0f).coerceIn(1.0f, 1.5f),
                 globalOffsetMs = preferences[PreferencesKeys.GLOBAL_OFFSET_MS] ?: 0L,
                 autoUpdateChecksEnabled = preferences[PreferencesKeys.AUTO_UPDATE_CHECKS_ENABLED] ?: true,
+                updateCheckInterval = UpdateCheckInterval.fromHours(preferences[PreferencesKeys.UPDATE_CHECK_INTERVAL_HOURS]),
                 lastUpdateCheckTimestampMs = (preferences[PreferencesKeys.LAST_UPDATE_CHECK_TIMESTAMP_MS] ?: 0L).coerceAtLeast(0L),
                 lastNotifiedUpdateVersion = preferences[PreferencesKeys.LAST_NOTIFIED_UPDATE_VERSION]?.takeIf { it.isNotBlank() },
                 lastReleaseEtag = preferences[PreferencesKeys.LAST_RELEASE_ETAG]?.takeIf { it.isNotBlank() },
@@ -1150,6 +1175,10 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[PreferencesKeys.AUTO_UPDATE_CHECKS_ENABLED] = enabled }
     }
 
+    suspend fun setUpdateCheckInterval(interval: UpdateCheckInterval) {
+        dataStore.edit { it[PreferencesKeys.UPDATE_CHECK_INTERVAL_HOURS] = interval.hours }
+    }
+
     suspend fun setLastUpdateCheckTimestampMs(timestampMs: Long) {
         val safeTs = timestampMs.coerceAtLeast(0L)
         dataStore.edit { it[PreferencesKeys.LAST_UPDATE_CHECK_TIMESTAMP_MS] = safeTs }
@@ -1272,6 +1301,8 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                 prefs[PreferencesKeys.AUTO_FETCH_LYRICS] = appSettings.autoFetchLyrics
                 prefs[PreferencesKeys.PLAYBACK_HISTORY_ENABLED] = appSettings.playbackHistoryEnabled
                 prefs[PreferencesKeys.AUTO_UPDATE_CHECKS_ENABLED] = appSettings.autoUpdateChecksEnabled
+                prefs[PreferencesKeys.UPDATE_CHECK_INTERVAL_HOURS] =
+                    UpdateCheckInterval.fromHours(appSettings.updateCheckIntervalHours).hours
                 prefs[PreferencesKeys.ANIMATION_STYLE] = safeAnimStyle
                 prefs[PreferencesKeys.UPWARD_ANIMATION] = appSettings.upwardAnimationEnabled
                 prefs[PreferencesKeys.APPLE_MUSIC_STYLE] = appSettings.appleMusicStyle
@@ -1446,6 +1477,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
             autoFetchLyrics = raw[PreferencesKeys.AUTO_FETCH_LYRICS] ?: true,
             playbackHistoryEnabled = raw[PreferencesKeys.PLAYBACK_HISTORY_ENABLED] ?: true,
             autoUpdateChecksEnabled = raw[PreferencesKeys.AUTO_UPDATE_CHECKS_ENABLED] ?: true,
+            updateCheckIntervalHours = UpdateCheckInterval.fromHours(raw[PreferencesKeys.UPDATE_CHECK_INTERVAL_HOURS]).hours,
             animationStyle = animStyle,
             upwardAnimationEnabled = raw[PreferencesKeys.UPWARD_ANIMATION] ?: true,
             appleMusicStyle = raw[PreferencesKeys.APPLE_MUSIC_STYLE] ?: true,

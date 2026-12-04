@@ -1307,6 +1307,36 @@ class BackupRestoreSystemTest {
         assertEquals(1.0f, restored.karaokeGlowSpeed, 0.001f)
         assertEquals(false, restored.karaokeEnhancedGlow)
         assertEquals(com.example.data.preferences.LyricsAlignment.CENTER, restored.lyricsScreenAlignment)
+        assertEquals(com.example.data.preferences.UpdateCheckInterval.HOURS_24, restored.updateCheckInterval)
+
+        // Round-trip non-default updateCheckInterval (5 days / 120 hours)
+        dstPrefs.setUpdateCheckInterval(com.example.data.preferences.UpdateCheckInterval.DAYS_5)
+        val out = ByteArrayOutputStream()
+        val export = dstMgr.createBackupToStream(setOf(BackupCategory.APP_SETTINGS), out)
+        assertTrue(export is BackupExportResult.Success)
+        val reimportedPrefs = createRealPrefsRepo("interval_reimport")
+        val reimportMgr = BackupRestoreManager(
+            DataStoreBackupPreferencesStore(reimportedPrefs),
+            InMemoryTransactionalDatabaseStore(),
+            "2.7.2",
+            13
+        )
+        val reimportInspection = (reimportMgr.inspectBackupStream(
+            ByteArrayInputStream(out.toByteArray()),
+            "interval_backup.zip"
+        ) as BackupInspectionResult.Valid).inspection
+        assertTrue(
+            reimportMgr.restoreBackup(
+                inspection = reimportInspection,
+                selectedCategories = setOf(BackupCategory.APP_SETTINGS),
+                historyStrategy = HistoryConflictStrategy.MERGE_PRESERVE_EXISTING,
+                importedLyricsStrategy = ImportedLyricsConflictStrategy.SKIP_EXISTING
+            ) is BackupRestoreResult.Success
+        )
+        assertEquals(
+            com.example.data.preferences.UpdateCheckInterval.DAYS_5,
+            reimportedPrefs.userPreferencesFlow.first().updateCheckInterval
+        )
     }
 
     private fun buildRawZip(files: Map<String, ByteArray>): ByteArray {

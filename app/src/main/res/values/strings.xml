@@ -13,7 +13,10 @@
     <string name="developer_profile_title">Developer</string>
     <string name="developer_source_code_title">Source Code</string>
     <string name="developer_auto_update_title">Automatic update checks</string>
-    <string name="developer_auto_update_description">Checks GitHub for new stable releases every 48 hours and notifies when available</string>
+    <string name="developer_auto_update_description">Checks GitHub for new stable releases automatically and notifies when available</string>
+    <string name="developer_auto_update_frequency_title">Automatic Update Checks</string>
+    <string name="developer_auto_update_frequency_description">Choose how frequently LyricBar checks for new versions automatically.</string>
+    <string name="developer_auto_update_default_suffix">(Default)</string>
     <string name="developer_last_checked">Last checked: %1$s</string>
     <string name="developer_not_checked_yet">Not checked yet</string>
     <string name="developer_notifications_off_hint">System notifications are off; available updates still appear here.</string>

@@ -68,7 +68,7 @@
 - **Portable Backup & Restore** — Export and restore App Settings (including custom fonts), HUD Configuration, Playback History, and Imported `.lrc` Lyrics as a portable `.zip` archive, alongside Android Auto Backup and Device-to-Device transfer support.
 - **Curated & Dynamic Dark Theming** — Dark-only Material 3 experience with curated pastel palettes (*Rose Quartz*, *Lavender Mist*, *Peach Ember*, *Sage Serenity*) and Android 12+ Material You dynamic colors.
 - **Playback History & Recording Toggle** — Chronological timeline grouping (*Today*, *Yesterday*, *Earlier This Week*, *Earlier This Month*, *Older*) with 12h/24h & timezone-aware timestamps, cached artwork thumbnails, and a **Playback History** toggle under **Settings → Automation & Cache**.
-- **Hardened & Automatic GitHub Updater** — Periodic 48-hour background checks with notification alerts, ETag caching, SHA-256 verification, package identity matching, downgrade prevention, and signing certificate lineage verification.
+- **Hardened & Automatic GitHub Updater** — Configurable periodic background checks (12 hours, 24 hours default, 2 days, 5 days, 15 days) with notification alerts, ETag caching, SHA-256 verification, package identity matching, downgrade prevention, and signing certificate lineage verification.
 - **Battery & Memory Optimized** — Zero-allocation hardware Canvas draw loops locked to display refresh rate, LRU artwork memory caching, cached overlay typefaces, and lifecycle-aware synchronization.
 
 ---
@@ -113,7 +113,7 @@ LyricBar uses a modular, 7-tier lyrics provider architecture to maximize regiona
 
 ## Automatic Updates & Security 🔄
 
-- **48-Hour Periodic Checks (`UpdateCheckScheduler`, `UpdateCheckWorker`)**: Powered by Android WorkManager (`NetworkType.CONNECTED`, exponential backoff, `ExistingPeriodicWorkPolicy.KEEP`), paired with overdue app-launch checks (`>= 48h` since last successful check).
+- **Configurable Periodic Checks (`UpdateCheckScheduler`, `UpdateCheckWorker`)**: Powered by Android WorkManager (`NetworkType.CONNECTED`, exponential backoff, `ExistingPeriodicWorkPolicy.UPDATE` / `CANCEL_AND_REENQUEUE`), paired with overdue app-launch checks based on the user's selected interval (`12h`, `24h` default, `2d`, `5d`, or `15d`).
 - **Shared Update Pipeline (`UpdateCheckEngine`)**: Both manual and automatic checks share a `Mutex`-protected coordinator, ignore drafts/prereleases, select ABI-compatible APKs, and use GitHub API **ETags** (`If-None-Match` / `304 Not Modified`) to save bandwidth and API quota.
 - **Deduplicated Notifications (`UpdateNotifier`)**: Posts on channel `lyricbar_app_updates` only once per newer version (persisting `lastNotifiedUpdateVersion` strictly after notification delivery succeeds) and opens the **Update Dialog** in Settings when tapped.
 - **Manual Confirmation Only**: Updates are never downloaded or installed silently — all installations require explicit user confirmation and pass package-name, version-downgrade, signing-certificate, and SHA-256 verification. Can be toggled at any time in **Settings → About & Developer → Automatic update checks**.
@@ -129,13 +129,13 @@ LyricBar uses a modular, 7-tier lyrics provider architecture to maximize regiona
 3. Allow installation from unknown sources if prompted.
 4. Launch LyricBar and grant the required permissions (Display Over Other Apps & Notification Listener).
 
-*Automatic update checks run every 48 hours by default, and manual checks are always available under **Settings → About & Developer → Check for Updates**.*
+*Automatic update checks run every 24 hours by default (configurable in Settings), and manual checks are always available under **Settings → About & Developer → Check for Updates**.*
 
 ---
 
 ## Requirements 📱
 
-- **Minimum Version:** Android 7.0 (API level 24)
+- **Minimum Version:** Android 8.0 (API level 26)
 - **Target Version:** Android 15 (API level 35)
 - **Permissions:** Notification Listener & Display Over Other Apps
 - **Connectivity:** Internet connection for online lyric lookup and updates
@@ -215,7 +215,7 @@ LyricBar maintains automated test coverage across its data, parsing, HUD positio
 
 | Test Scope | Status | Notes |
 | :--- | :---: | :--- |
-| **Local JVM Unit Tests** | **Passing** | 58 unit test suites in `app/src/test/java/` covering the 7-provider fallback chain (`LRCLIB`, `lrc.red`, `LyricsPlus`, `KuGou`, `Lyrica`, `LiriQo`, `Unison`), custom provider priority reordering (`ProviderReorderLogicTest`), dynamic rotating loading messages (`LyricsLoadingMessagesTest`), `TtmlParser`, LRC import bounds, Custom Font Manager & ZIP import/backup (`CustomFont*`), portable `.zip` Backup & Restore, `MediaSession` eligibility & pipeline filtering, Playback History toggle & 12h/24h/timezone formatting (`PlaybackHistoryToggleTest`, `HistoryDateGroupingTest`), HUD orientation positioning & modular layout/gesture engines, 1s hold-to-reposition & drag rollback, Click-through overlay mode, Triple-tap HUD launch, Settings accordion state, HUD colour/contrast & OKLCH dynamic accent system (`DynamicHudAccentTest`), Bold HUD typography, Apple Karaoke luminous glow, Room migrations, and 48h WorkManager updater / notification deduplication. Verified via `:app:testDebugUnitTest`. |
+| **Local JVM Unit Tests** | **Passing** | 58 unit test suites in `app/src/test/java/` covering the 7-provider fallback chain (`LRCLIB`, `lrc.red`, `LyricsPlus`, `KuGou`, `Lyrica`, `LiriQo`, `Unison`), custom provider priority reordering (`ProviderReorderLogicTest`), dynamic rotating loading messages (`LyricsLoadingMessagesTest`), `TtmlParser`, LRC import bounds, Custom Font Manager & ZIP import/backup (`CustomFont*`), portable `.zip` Backup & Restore, `MediaSession` eligibility & pipeline filtering, Playback History toggle & 12h/24h/timezone formatting (`PlaybackHistoryToggleTest`, `HistoryDateGroupingTest`), HUD orientation positioning & modular layout/gesture engines, 1s hold-to-reposition & drag rollback, Click-through overlay mode, Triple-tap HUD launch, Settings accordion state, HUD colour/contrast & OKLCH dynamic accent system (`DynamicHudAccentTest`), Bold HUD typography, Apple Karaoke luminous glow, Room migrations, and configurable WorkManager updater / notification deduplication. Verified via `:app:testDebugUnitTest`. |
 | **Instrumented Tests** | **Configured & Compiles** | Located in `app/src/androidTest/java/` using AndroidX Test Runner and JUnit4 (`:app:compileDebugAndroidTestKotlin`). |
 
 ---
@@ -242,7 +242,7 @@ LyricBar maintains automated test coverage across its data, parsing, HUD positio
 │       │   ├── java/com/example/
 │       │   │   ├── LyricBarApp.kt
 │       │   │   ├── MainActivity.kt
-│       │   │   ├── data/             # Room DB, DataStore, Repositories & 48h WorkManager Updater
+│       │   │   ├── data/             # Room DB, DataStore, Repositories & WorkManager Updater
 │       │   │   ├── domain/           # Lyrics Timing Engine, LRC/TTML Parsers & 7-Provider Clients
 │       │   │   ├── service/          # MediaListener, Eligibility Filter, Overlay Service & HudPositioningEngine
 │       │   │   └── ui/               # Responsive Compose Screens, MinimalOverlayView & Theme

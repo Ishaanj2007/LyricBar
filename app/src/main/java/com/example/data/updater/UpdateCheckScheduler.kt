@@ -9,6 +9,7 @@ import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkRequest
+import com.example.data.preferences.UpdateCheckInterval
 import java.util.concurrent.TimeUnit
 
 interface UpdateScheduleBackend {
@@ -39,8 +40,6 @@ class WorkManagerScheduleBackend(private val context: Context) : UpdateScheduleB
 
 object UpdateCheckScheduler {
 
-    const val UPDATE_CHECK_INTERVAL_HOURS = 48L
-    const val LAUNCH_CHECK_MIN_INTERVAL_MS = UPDATE_CHECK_INTERVAL_HOURS * 60L * 60L * 1000L
     const val UPDATE_CHECK_WORK_NAME = "lyricbar_auto_update_check"
     const val UPDATE_CHECK_WORK_TAG = "lyricbar_auto_update_tag"
 
@@ -50,9 +49,11 @@ object UpdateCheckScheduler {
             .build()
     }
 
-    fun buildPeriodicWorkRequest(): PeriodicWorkRequest {
+    fun buildPeriodicWorkRequest(
+        interval: UpdateCheckInterval = UpdateCheckInterval.DEFAULT
+    ): PeriodicWorkRequest {
         return PeriodicWorkRequestBuilder<UpdateCheckWorker>(
-            UPDATE_CHECK_INTERVAL_HOURS,
+            interval.hours,
             TimeUnit.HOURS
         )
             .setConstraints(buildConstraints())
@@ -65,24 +66,53 @@ object UpdateCheckScheduler {
             .build()
     }
 
-    fun syncPeriodicSchedule(context: Context, enabled: Boolean) {
-        syncPeriodicSchedule(WorkManagerScheduleBackend(context), enabled)
+    fun syncPeriodicSchedule(
+        context: Context,
+        enabled: Boolean,
+        interval: UpdateCheckInterval = UpdateCheckInterval.DEFAULT,
+        replaceExisting: Boolean = false
+    ) {
+        syncPeriodicSchedule(
+            backend = WorkManagerScheduleBackend(context),
+            enabled = enabled,
+            interval = interval,
+            replaceExisting = replaceExisting
+        )
     }
 
-    fun syncPeriodicSchedule(backend: UpdateScheduleBackend, enabled: Boolean) {
+    fun syncPeriodicSchedule(
+        backend: UpdateScheduleBackend,
+        enabled: Boolean,
+        interval: UpdateCheckInterval = UpdateCheckInterval.DEFAULT,
+        replaceExisting: Boolean = false
+    ) {
         if (enabled) {
+            val policy = if (replaceExisting) {
+                ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE
+            } else {
+                ExistingPeriodicWorkPolicy.UPDATE
+            }
             backend.enqueueUniquePeriodic(
                 uniqueWorkName = UPDATE_CHECK_WORK_NAME,
-                policy = ExistingPeriodicWorkPolicy.KEEP,
-                request = buildPeriodicWorkRequest()
+                policy = policy,
+                request = buildPeriodicWorkRequest(interval)
             )
         } else {
             backend.cancelUnique(UPDATE_CHECK_WORK_NAME)
         }
     }
 
-    fun schedulePeriodicChecks(context: Context) {
-        syncPeriodicSchedule(context, enabled = true)
+    fun schedulePeriodicChecks(
+        context: Context,
+        interval: UpdateCheckInterval = UpdateCheckInterval.DEFAULT,
+        replaceExisting: Boolean = false
+    ) {
+        syncPeriodicSchedule(
+            context = context,
+            enabled = true,
+            interval = interval,
+            replaceExisting = replaceExisting
+        )
     }
 
     fun cancelPeriodicChecks(context: Context) {
@@ -92,11 +122,12 @@ object UpdateCheckScheduler {
     fun shouldCheckOnAppLaunch(
         autoUpdateChecksEnabled: Boolean,
         lastSuccessfulCheckTimestampMs: Long,
+        interval: UpdateCheckInterval = UpdateCheckInterval.DEFAULT,
         nowMs: Long = System.currentTimeMillis()
     ): Boolean {
         if (!autoUpdateChecksEnabled) return false
         if (lastSuccessfulCheckTimestampMs <= 0L) return true
         val elapsed = nowMs - lastSuccessfulCheckTimestampMs
-        return elapsed >= LAUNCH_CHECK_MIN_INTERVAL_MS || elapsed < 0L
+        return elapsed >= interval.intervalMs || elapsed < 0L
     }
 }

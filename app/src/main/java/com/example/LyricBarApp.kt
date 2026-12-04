@@ -56,7 +56,7 @@ class LyricBarApp : Application() {
                 }
         }
 
-        // Ensure update notification channel, synchronize 48-hour WorkManager schedule,
+        // Ensure update notification channel, synchronize periodic WorkManager schedule,
         // and perform initial/catch-up update check when due.
         appScope.launch(Dispatchers.IO) {
             migrationJob.join()
@@ -64,12 +64,14 @@ class LyricBarApp : Application() {
             UpdateNotifier(this@LyricBarApp).ensureNotificationChannel()
             UpdateCheckScheduler.syncPeriodicSchedule(
                 context = this@LyricBarApp,
-                enabled = prefs.autoUpdateChecksEnabled
+                enabled = prefs.autoUpdateChecksEnabled,
+                interval = prefs.updateCheckInterval
             )
             if (
                 UpdateCheckScheduler.shouldCheckOnAppLaunch(
                     autoUpdateChecksEnabled = prefs.autoUpdateChecksEnabled,
                     lastSuccessfulCheckTimestampMs = prefs.lastUpdateCheckTimestampMs,
+                    interval = prefs.updateCheckInterval,
                     nowMs = System.currentTimeMillis()
                 )
             ) {

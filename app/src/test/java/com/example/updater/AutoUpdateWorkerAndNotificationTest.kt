@@ -1,10 +1,17 @@
 package com.example.updater
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequest
+import com.example.data.preferences.HudBackdropStyle
+import com.example.data.preferences.UpdateCheckInterval
 import com.example.data.preferences.UserPreferencesRepository
 import com.example.data.updater.NotificationPostResult
 import com.example.data.updater.ReleaseInfo
@@ -391,31 +398,47 @@ class AutoUpdateWorkerAndNotificationTest {
         }
     }
 
-    // 8. 48-hour launch window, WorkManager scheduling & cancellation, and Worker result mapping
+    // 8. Dynamic interval launch window, WorkManager scheduling & replacement, and Worker result mapping
     @Test
-    fun scheduling48HoursLaunchCatchUpAndWorkerRetryMapping() {
-        val fortyEightHoursMs = 48L * 60L * 60L * 1000L
-        assertEquals(48L, UpdateCheckScheduler.UPDATE_CHECK_INTERVAL_HOURS)
-        assertEquals(fortyEightHoursMs, UpdateCheckScheduler.LAUNCH_CHECK_MIN_INTERVAL_MS)
+    fun schedulingLaunchCatchUpAndWorkerRetryMappingHonorSelectedInterval() {
+        assertEquals(5, UpdateCheckInterval.entries.size)
+        assertEquals(UpdateCheckInterval.HOURS_24, UpdateCheckInterval.DEFAULT)
 
-        // Launch check logic
-        assertTrue(UpdateCheckScheduler.shouldCheckOnAppLaunch(true, 0L, 1_000L))
-        assertFalse(UpdateCheckScheduler.shouldCheckOnAppLaunch(false, 0L, 1_000L))
-        assertFalse(UpdateCheckScheduler.shouldCheckOnAppLaunch(true, 1_000L, 1_000L + fortyEightHoursMs - 1L))
-        assertTrue(UpdateCheckScheduler.shouldCheckOnAppLaunch(true, 1_000L, 1_000L + fortyEightHoursMs))
+        for (interval in UpdateCheckInterval.entries) {
+            val expectedMs = interval.hours * 60L * 60L * 1000L
+            assertEquals(expectedMs, interval.intervalMs)
 
-        // Periodic schedule sync & cancellation via UpdateScheduleBackend
-        val backend = FakeScheduleBackend()
-        UpdateCheckScheduler.syncPeriodicSchedule(backend, enabled = true)
-        assertEquals(1, backend.enqueued.size)
-        val enqueue = backend.enqueued.first()
-        assertEquals(UpdateCheckScheduler.UPDATE_CHECK_WORK_NAME, enqueue.name)
-        assertEquals(ExistingPeriodicWorkPolicy.KEEP, enqueue.policy)
-        assertEquals(NetworkType.CONNECTED, enqueue.request.workSpec.constraints.requiredNetworkType)
-        assertEquals(fortyEightHoursMs, enqueue.request.workSpec.intervalDuration)
+            // Launch check boundary for each interval
+            assertTrue(UpdateCheckScheduler.shouldCheckOnAppLaunch(true, 0L, interval, 1_000L))
+            assertFalse(UpdateCheckScheduler.shouldCheckOnAppLaunch(false, 0L, interval, 1_000L))
+            assertFalse(UpdateCheckScheduler.shouldCheckOnAppLaunch(true, 1_000L, interval, 1_000L + expectedMs - 1L))
+            assertTrue(UpdateCheckScheduler.shouldCheckOnAppLaunch(true, 1_000L, interval, 1_000L + expectedMs))
 
-        UpdateCheckScheduler.syncPeriodicSchedule(backend, enabled = false)
-        assertEquals(listOf(UpdateCheckScheduler.UPDATE_CHECK_WORK_NAME), backend.cancelled)
+            // Startup periodic schedule uses UPDATE policy with exact interval duration
+            val backend = FakeScheduleBackend()
+            UpdateCheckScheduler.syncPeriodicSchedule(backend, enabled = true, interval = interval)
+            assertEquals(1, backend.enqueued.size)
+            val enqueue = backend.enqueued.first()
+            assertEquals(UpdateCheckScheduler.UPDATE_CHECK_WORK_NAME, enqueue.name)
+            assertEquals(ExistingPeriodicWorkPolicy.UPDATE, enqueue.policy)
+            assertEquals(NetworkType.CONNECTED, enqueue.request.workSpec.constraints.requiredNetworkType)
+            assertEquals(expectedMs, enqueue.request.workSpec.intervalDuration)
+        }
+
+        // Changing interval replaces existing schedule cleanly without duplicate work names
+        val replaceBackend = FakeScheduleBackend()
+        UpdateCheckScheduler.syncPeriodicSchedule(
+            replaceBackend,
+            enabled = true,
+            interval = UpdateCheckInterval.DAYS_5,
+            replaceExisting = true
+        )
+        assertEquals(1, replaceBackend.enqueued.size)
+        assertEquals(ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE, replaceBackend.enqueued.first().policy)
+        assertEquals(120L * 60L * 60L * 1000L, replaceBackend.enqueued.first().request.workSpec.intervalDuration)
+
+        UpdateCheckScheduler.syncPeriodicSchedule(replaceBackend, enabled = false)
+        assertEquals(listOf(UpdateCheckScheduler.UPDATE_CHECK_WORK_NAME), replaceBackend.cancelled)
 
         // Worker outcome mapping
         assertEquals(
@@ -437,6 +460,103 @@ class AutoUpdateWorkerAndNotificationTest {
             ListenableWorker.Result.failure(),
             UpdateCheckWorker.mapOutcomeToWorkerResult(UpdateCheckOutcome.Failure("Malformed JSON", isRetryable = false), 0)
         )
+    }
+
+    // 8b. UpdateCheckInterval DataStore persistence, invalid fallback, and migration safety
+    @Test
+    fun updateCheckIntervalPersistsAllOptionsFallsBackOnInvalidAndMigratesSafely() = runBlocking {
+        val dsScope = CoroutineScope(Dispatchers.IO + Job())
+        try {
+            val prefsFile = tempFolder.newFile("interval_prefs.preferences_pb")
+            val dataStore = PreferenceDataStoreFactory.create(
+                scope = dsScope,
+                produceFile = { prefsFile }
+            )
+            // Seed pre-2.7.3 installation preferences without update_check_interval_hours
+            dataStore.edit { raw ->
+                raw[booleanPreferencesKey("auto_update_checks_enabled")] = false
+                raw[longPreferencesKey("last_update_check_timestamp_ms")] = 555_000L
+                raw[floatPreferencesKey("overlay_text_size")] = 10f
+                raw[stringPreferencesKey("hud_backdrop_style")] = "GLASS"
+            }
+            val repo = UserPreferencesRepository(dataStore)
+            repo.migrateLegacyPreferencesIfNeeded()
+
+            val migrated = repo.userPreferencesFlow.first()
+            assertEquals(UpdateCheckInterval.HOURS_24, migrated.updateCheckInterval)
+            assertFalse(migrated.autoUpdateChecksEnabled)
+            assertEquals(555_000L, migrated.lastUpdateCheckTimestampMs)
+            assertEquals(10f, migrated.overlayTextSizeSp, 0.001f)
+            assertEquals(HudBackdropStyle.BLACK, migrated.hudBackdropStyle)
+
+            // Persist and restore all five supported intervals
+            for (option in UpdateCheckInterval.entries) {
+                repo.setUpdateCheckInterval(option)
+                val reloaded = repo.userPreferencesFlow.first()
+                assertEquals(option, reloaded.updateCheckInterval)
+                assertEquals(10f, reloaded.overlayTextSizeSp, 0.001f)
+            }
+
+            // Invalid/unknown stored values safely fall back to 24 hours
+            for (badValue in listOf(0L, -1L, 36L, 999L)) {
+                dataStore.edit { it[longPreferencesKey("update_check_interval_hours")] = badValue }
+                val fallback = repo.userPreferencesFlow.first()
+                assertEquals(UpdateCheckInterval.HOURS_24, fallback.updateCheckInterval)
+                assertEquals(555_000L, fallback.lastUpdateCheckTimestampMs)
+            }
+        } finally {
+            dsScope.cancel()
+        }
+    }
+
+    // 8c. Startup skip within selected interval & manual check independence during cooldown
+    @Test
+    fun startupSkipsWithinIntervalAndManualCheckIgnoresCooldown() = runBlocking {
+        val serverHits = AtomicInteger(0)
+        val client = fakeHttpClient { req ->
+            serverHits.incrementAndGet()
+            jsonResponse(req, 200, releaseJson(tag = "v2.7.3"))
+        }
+
+        val dsScope = CoroutineScope(Dispatchers.IO + Job())
+        try {
+            val prefsRepo = createPrefsRepo(dsScope, "interval_cooldown")
+            prefsRepo.setUpdateCheckInterval(UpdateCheckInterval.DAYS_15)
+
+            var nowMs = 1_000_000L
+            val engine = UpdateCheckEngine(
+                repository = UpdateRepository(client = client),
+                preferencesRepository = prefsRepo,
+                notifier = FakeNotificationPoster(),
+                installedVersionProvider = { "2.7.2" },
+                clockMs = { nowMs }
+            )
+
+            // Initial launch check runs and records timestamp
+            val firstLaunch = engine.performCheck(UpdateCheckTrigger.LAUNCH)
+            assertTrue(firstLaunch is UpdateCheckOutcome.UpdateAvailable)
+            assertEquals(1, serverHits.get())
+            val savedPrefs = prefsRepo.userPreferencesFlow.first()
+            assertEquals(1_000_000L, savedPrefs.lastUpdateCheckTimestampMs)
+
+            // Reopening app 2 hours later (well under 15 days) does not trigger another launch check
+            nowMs += 2L * 60L * 60L * 1000L
+            assertFalse(
+                UpdateCheckScheduler.shouldCheckOnAppLaunch(
+                    autoUpdateChecksEnabled = savedPrefs.autoUpdateChecksEnabled,
+                    lastSuccessfulCheckTimestampMs = savedPrefs.lastUpdateCheckTimestampMs,
+                    interval = savedPrefs.updateCheckInterval,
+                    nowMs = nowMs
+                )
+            )
+
+            // Immediate manual check still executes despite recent check / 15-day automatic interval
+            val manual = engine.performCheck(UpdateCheckTrigger.MANUAL)
+            assertTrue(manual is UpdateCheckOutcome.UpdateAvailable)
+            assertEquals(2, serverHits.get())
+        } finally {
+            dsScope.cancel()
+        }
     }
 
     // 9. Network IOException, rate-limit (429), and malformed JSON failures
