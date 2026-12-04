@@ -197,8 +197,9 @@ class OverlayService : Service() {
             x = currentX
             y = currentY
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                resolveOverlayCutoutMode(Build.VERSION.SDK_INT)?.let { mode ->
+                    layoutInDisplayCutoutMode = mode
+                }
             }
         }
         layoutParams = params
@@ -973,6 +974,16 @@ class OverlayService : Service() {
             clickThroughEnabled: Boolean
         ): Boolean {
             return dragModeRequested && !clickThroughEnabled
+        }
+
+        internal fun resolveOverlayCutoutMode(sdkInt: Int): Int? {
+            return when {
+                sdkInt >= Build.VERSION_CODES.R ->
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                sdkInt >= Build.VERSION_CODES.P ->
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                else -> null
+            }
         }
 
         const val MAIN_ACTIVITY_LAUNCH_FLAGS: Int =

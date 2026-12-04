@@ -360,4 +360,26 @@ class HudOrientationPositioningTest {
         )
         assertTrue(landscapeInfo.explanation.contains("Landscape"))
     }
+
+    @Test
+    fun `resolveOverlayCutoutMode selects SHORT_EDGES on API 28-29, ALWAYS on API 30+, and null below API 28`() {
+        assertNull(OverlayService.resolveOverlayCutoutMode(26))
+        assertNull(OverlayService.resolveOverlayCutoutMode(27))
+        assertEquals(
+            android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES,
+            OverlayService.resolveOverlayCutoutMode(28)
+        )
+        assertEquals(
+            android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES,
+            OverlayService.resolveOverlayCutoutMode(29)
+        )
+        assertEquals(
+            android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS,
+            OverlayService.resolveOverlayCutoutMode(30)
+        )
+        assertEquals(
+            android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS,
+            OverlayService.resolveOverlayCutoutMode(35)
+        )
+    }
 }
