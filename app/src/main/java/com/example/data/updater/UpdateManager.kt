@@ -1,5 +1,6 @@
 package com.example.data.updater
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import com.example.BuildConfig
@@ -58,14 +59,15 @@ sealed interface UpdateUiState {
 }
 
 class UpdateManager private constructor(
-    private val context: Context,
+    context: Context,
     private val repository: UpdateRepository = UpdateRepository(),
-    private val downloader: ApkDownloader = ApkDownloader(context)
+    private val downloader: ApkDownloader = ApkDownloader(context.applicationContext)
 ) {
 
+    private val appContext: Context = context.applicationContext
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-    private val preferencesRepository = UserPreferencesRepository.getInstance(context)
-    private val notifier = UpdateNotifier(context.applicationContext)
+    private val preferencesRepository = UserPreferencesRepository.getInstance(appContext)
+    private val notifier = UpdateNotifier(appContext)
     private val checkEngine = UpdateCheckEngine(
         repository = repository,
         preferencesRepository = preferencesRepository,
@@ -318,7 +320,7 @@ class UpdateManager private constructor(
             }
 
             val result = ApkVerifier.verify(
-                context = context,
+                context = appContext,
                 apkFile = file,
                 expectedSha256 = expectedSha256,
                 installedVersionName = installedVersionName,
@@ -329,8 +331,8 @@ class UpdateManager private constructor(
                 when (result) {
                     is VerificationResult.Success -> {
                         // Check if unknown app install permission is required
-                        if (!UpdateInstaller.canRequestPackageInstalls(context)) {
-                            val settingsIntent = UpdateInstaller.createManageUnknownAppSourcesIntent(context)
+                        if (!UpdateInstaller.canRequestPackageInstalls(appContext)) {
+                            val settingsIntent = UpdateInstaller.createManageUnknownAppSourcesIntent(appContext)
                             _uiState.value = UpdateUiState.PermissionRequired(
                                 release = release,
                                 apkFile = file,
@@ -369,7 +371,7 @@ class UpdateManager private constructor(
             return
         }
 
-        val installResult = UpdateInstaller.installApk(context, file)
+        val installResult = UpdateInstaller.installApk(appContext, file)
         when (installResult) {
             is InstallationResult.Launched -> {
                 _uiState.value = UpdateUiState.InstallationLaunched(release)
@@ -388,7 +390,7 @@ class UpdateManager private constructor(
     }
 
     fun resumeAfterPermissionGranted(release: ReleaseInfo, file: File) {
-        if (UpdateInstaller.canRequestPackageInstalls(context)) {
+        if (UpdateInstaller.canRequestPackageInstalls(appContext)) {
             installApk(release, file)
         }
     }
@@ -402,12 +404,15 @@ class UpdateManager private constructor(
     }
 
     companion object {
+        // Safe singleton: private constructor normalizes Context to applicationContext only (never retains Activity/Service).
+        @SuppressLint("StaticFieldLeak")
         @Volatile
         private var instance: UpdateManager? = null
 
         fun getInstance(context: Context): UpdateManager {
+            val appCtx = context.applicationContext
             return instance ?: synchronized(this) {
-                instance ?: UpdateManager(context.applicationContext).also { instance = it }
+                instance ?: UpdateManager(appCtx).also { instance = it }
             }
         }
     }

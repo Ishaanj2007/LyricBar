@@ -21,11 +21,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-class MediaPlaybackManager private constructor(private val context: Context) {
+class MediaPlaybackManager private constructor(context: Context) {
 
+    private val packageManager = context.applicationContext.packageManager
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-    private val lyricsRepository = CompositeLyricsRepository.getInstance(context)
-    val preferencesRepository = UserPreferencesRepository.getInstance(context)
+    private val lyricsRepository = CompositeLyricsRepository.getInstance(context.applicationContext)
+    val preferencesRepository = UserPreferencesRepository.getInstance(context.applicationContext)
 
     private val pipeline = MediaSessionPipelineEngine(
         scope = scope,
@@ -52,7 +53,7 @@ class MediaPlaybackManager private constructor(private val context: Context) {
         override fun onMetadataChanged(metadata: MediaMetadata?) {
             val controller = activeController ?: return
             val pkg = safePackageName(controller)
-            val appName = TrackMetadata.resolveAppName(pkg, context.packageManager)
+            val appName = TrackMetadata.resolveAppName(pkg, packageManager)
             val pbState = safePlaybackState(controller)
             val snapshot = MediaSessionEligibilityEvaluator.fromMediaMetadata(
                 packageName = pkg,
@@ -120,7 +121,7 @@ class MediaPlaybackManager private constructor(private val context: Context) {
             return
         }
 
-        val snapshot = MediaSessionEligibilityEvaluator.fromMediaController(controller, context.packageManager)
+        val snapshot = MediaSessionEligibilityEvaluator.fromMediaController(controller, packageManager)
         val evaluation = MediaSessionEligibilityEvaluator.evaluate(snapshot)
         if (!evaluation.isEligible) {
             detachActiveController()
@@ -407,7 +408,7 @@ class MediaPlaybackManager private constructor(private val context: Context) {
         if (pipeline.sessionGeneration != expectedGeneration) return
 
         if (refreshMetadata) {
-            val snapshot = MediaSessionEligibilityEvaluator.fromMediaController(controller, context.packageManager)
+            val snapshot = MediaSessionEligibilityEvaluator.fromMediaController(controller, packageManager)
             pipeline.updateMetadata(expectedToken, snapshot, force = false)
             if (pipeline.currentSessionToken == null) {
                 detachControllerCallbackOnly()
@@ -421,7 +422,7 @@ class MediaPlaybackManager private constructor(private val context: Context) {
     fun resyncLyrics(forceRefresh: Boolean = false) {
         val controller = activeController ?: return
         val snapshot = try {
-            MediaSessionEligibilityEvaluator.fromMediaController(controller, context.packageManager)
+            MediaSessionEligibilityEvaluator.fromMediaController(controller, packageManager)
         } catch (e: Exception) {
             Log.w("MediaPlaybackManager", "Error querying playback state in resync: ${e.message}")
             handleSessionUnavailable()
@@ -437,7 +438,7 @@ class MediaPlaybackManager private constructor(private val context: Context) {
     fun reAnchorTimelineToCurrentPosition(targetLineIndex: Int? = null) {
         val controller = activeController ?: return
         val snapshot = try {
-            MediaSessionEligibilityEvaluator.fromMediaController(controller, context.packageManager)
+            MediaSessionEligibilityEvaluator.fromMediaController(controller, packageManager)
         } catch (e: Exception) {
             Log.w("MediaPlaybackManager", "Error querying playback state in reAnchor: ${e.message}")
             handleSessionUnavailable()
