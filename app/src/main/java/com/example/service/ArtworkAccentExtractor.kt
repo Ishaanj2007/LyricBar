@@ -88,10 +88,6 @@ object ArtworkAccentExtractor {
         trackKey.isNotBlank() && colorCache[trackKey] === CacheEntry.NoUsableAccent
     }
 
-    internal fun clearCache() = synchronized(colorCache) {
-        colorCache.clear()
-    }
-
     /**
      * Retrieves the cached active text colour for [trackKey], or null if not cached.
      */
