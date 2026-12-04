@@ -177,4 +177,76 @@ class SettingsScreenStateTest {
         assertTrue(state.isError)
         assertEquals(ClearHistoryStateController.FAILURE_MESSAGE, state.statusMessage)
     }
+
+    @Test
+    fun `karaokeGlowSpeed updates synchronize legacy karaokeSpeed and clamp bounds`() = runBlocking {
+        val storeFile = tempFolder.newFile("settings_karaoke_sync.preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+            produceFile = { storeFile }
+        )
+        val repo = UserPreferencesRepository(dataStore)
+
+        repo.setKaraokeGlowSpeed(0.2f)
+        repo.userPreferencesFlow.first().let { prefs ->
+            assertEquals(0.5f, prefs.karaokeGlowSpeed, 0.001f)
+            assertEquals(0.5f, prefs.karaokeSpeed, 0.001f)
+        }
+
+        repo.setKaraokeGlowSpeed(0.7f)
+        repo.userPreferencesFlow.first().let { prefs ->
+            assertEquals(0.7f, prefs.karaokeGlowSpeed, 0.001f)
+            assertEquals(0.7f, prefs.karaokeSpeed, 0.001f)
+        }
+
+        repo.setKaraokeSpeed(1.25f)
+        repo.userPreferencesFlow.first().let { prefs ->
+            assertEquals(1.25f, prefs.karaokeGlowSpeed, 0.001f)
+            assertEquals(1.25f, prefs.karaokeSpeed, 0.001f)
+        }
+
+        repo.setKaraokeGlowSpeed(2.5f)
+        repo.userPreferencesFlow.first().let { prefs ->
+            assertEquals(1.5f, prefs.karaokeGlowSpeed, 0.001f)
+            assertEquals(1.5f, prefs.karaokeSpeed, 0.001f)
+        }
+    }
+
+    @Test
+    fun `settings screen reads livePreferences consistently and overlay service applies canonical karaokeGlowSpeed`() {
+        fun resolveMainSource(relativePath: String): java.io.File {
+            val moduleRelative = java.io.File("src/main/java/$relativePath")
+            val rootRelative = java.io.File("app/src/main/java/$relativePath")
+            return if (moduleRelative.exists()) moduleRelative else rootRelative
+        }
+
+        val settingsFile = resolveMainSource("com/example/ui/screens/SettingsScreen.kt")
+        assertTrue("SettingsScreen.kt must exist at ${settingsFile.absolutePath}", settingsFile.exists())
+        val settingsContent = settingsFile.readText()
+        val liveMarker = ".collectAsStateWithLifecycle(initialValue = userPreferences)"
+        val markerIndex = settingsContent.indexOf(liveMarker)
+        assertTrue("SettingsScreen must collect livePreferences from flow", markerIndex >= 0)
+
+        val settingsBodyAfterLive = settingsContent.substring(markerIndex + liveMarker.length)
+        assertFalse(
+            "SettingsScreen sections must read livePreferences consistently instead of raw userPreferences",
+            Regex("""\buserPreferences\.""").containsMatchIn(settingsBodyAfterLive)
+        )
+        assertTrue(
+            "SettingsScreen preview must read livePreferences.karaokeGlowSpeed",
+            settingsBodyAfterLive.contains("karaokeSpeed = livePreferences.karaokeGlowSpeed")
+        )
+
+        val overlayFile = resolveMainSource("com/example/service/OverlayService.kt")
+        assertTrue("OverlayService.kt must exist at ${overlayFile.absolutePath}", overlayFile.exists())
+        val overlayContent = overlayFile.readText()
+        assertTrue(
+            "OverlayService must apply view.karaokeGlowSpeed",
+            overlayContent.contains("view.karaokeGlowSpeed = prefs.karaokeGlowSpeed")
+        )
+        assertFalse(
+            "OverlayService must not duplicate assignment via deprecated view.karaokeSpeed alias",
+            overlayContent.contains("view.karaokeSpeed =")
+        )
+    }
 }

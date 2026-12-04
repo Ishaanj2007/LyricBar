@@ -1231,6 +1231,84 @@ class BackupRestoreSystemTest {
         assertEquals(14f, dstPrefs.userPreferencesFlow.first().overlayTextSizeSp, 0.001f)
     }
 
+    @Test
+    fun `incoming ZIP entry validation rejects backslash, root, null-byte traversal and accepts safe entries`() {
+        val unsafeEntries = listOf(
+            "..\\evil.txt",
+            "settings\\preferences.json",
+            "/etc/passwd",
+            "\\Windows\\win.ini",
+            "settings/pref\u0000.json",
+            " "
+        )
+        for (unsafe in unsafeEntries) {
+            val thrown = try {
+                BackupZipCodec.validateIncomingZipEntryName(unsafe, isDirectory = false)
+                null
+            } catch (e: BackupException) {
+                e
+            }
+            assertTrue("Expected SECURITY_VIOLATION for '$unsafe'", thrown?.errorCode == BackupErrorCode.SECURITY_VIOLATION)
+        }
+
+        // Valid relative archive paths pass cleanly
+        BackupZipCodec.validateIncomingZipEntryName("settings/preferences.json", isDirectory = false)
+        BackupZipCodec.validateIncomingZipEntryName("custom_fonts/test.ttf", isDirectory = false)
+        BackupZipCodec.validateIncomingZipEntryName("hud/", isDirectory = true)
+    }
+
+    @Test
+    fun `older backup omitting optional settings and hud fields restores documented defaults safely`() = runBlocking {
+        val dstPrefs = createRealPrefsRepo("legacy_defaults")
+        val dstMgr = BackupRestoreManager(
+            DataStoreBackupPreferencesStore(dstPrefs),
+            InMemoryTransactionalDatabaseStore(),
+            "2.7.2",
+            13
+        )
+
+        // Minimal legacy JSON payloads omitting newer keys such as lyricsScreenAlignment & karaokeEnhancedGlow
+        val settingsJson = """{"schemaVersion":1,"autoShowOnPlayback":false}""".toByteArray()
+        val hudJson = """{"schemaVersion":1,"overlayTextSizeSp":11.0}""".toByteArray()
+        val manifestJson = """
+            {
+              "formatVersion": 1,
+              "minSupportedFormatVersion": 1,
+              "appId": "lyricbar",
+              "appVersion": "2.6.0",
+              "createdAtEpochMs": 1700000000000,
+              "includedCategories": ["APP_SETTINGS", "HUD_CONFIGURATION"],
+              "checksums": {
+                "settings/preferences.json": "${BackupZipCodec.sha256Hex(settingsJson)}",
+                "hud/configuration.json": "${BackupZipCodec.sha256Hex(hudJson)}"
+              }
+            }
+        """.trimIndent().toByteArray()
+
+        val zipBytes = buildRawZip(
+            mapOf(
+                "manifest.json" to manifestJson,
+                "settings/preferences.json" to settingsJson,
+                "hud/configuration.json" to hudJson
+            )
+        )
+        val valid = dstMgr.inspectBackupStream(ByteArrayInputStream(zipBytes), "legacy_partial.zip") as BackupInspectionResult.Valid
+        val restoreResult = dstMgr.restoreBackup(
+            inspection = valid.inspection,
+            selectedCategories = setOf(BackupCategory.APP_SETTINGS, BackupCategory.HUD_CONFIGURATION),
+            historyStrategy = HistoryConflictStrategy.MERGE_PRESERVE_EXISTING,
+            importedLyricsStrategy = ImportedLyricsConflictStrategy.SKIP_EXISTING
+        )
+
+        assertTrue(restoreResult is BackupRestoreResult.Success)
+        val restored = dstPrefs.userPreferencesFlow.first()
+        assertFalse(restored.autoShowOnPlayback)
+        assertEquals(11.0f, restored.overlayTextSizeSp, 0.001f)
+        assertEquals(1.0f, restored.karaokeGlowSpeed, 0.001f)
+        assertEquals(false, restored.karaokeEnhancedGlow)
+        assertEquals(com.example.data.preferences.LyricsAlignment.CENTER, restored.lyricsScreenAlignment)
+    }
+
     private fun buildRawZip(files: Map<String, ByteArray>): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zos ->

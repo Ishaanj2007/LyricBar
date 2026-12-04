@@ -3,6 +3,7 @@ package com.example.ui.components
 import com.example.data.model.LyricLine
 import com.example.data.model.ParsedLyrics
 import com.example.data.model.WordTiming
+import com.example.domain.lyricsengine.LyricsTimingEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
@@ -96,5 +97,36 @@ class IdenticalLyricTransitionTest {
         assertFalse(MinimalOverlayView.isSameLyricEntry(null, lineA, "", lineA.text))
         assertFalse(MinimalOverlayView.isSameLyricEntry(lineA, null, lineA.text, ""))
         assertTrue(MinimalOverlayView.isSameLyricEntry(null, null, "", ""))
+    }
+
+    @Test
+    fun `scroll progress and word progress reset cleanly for consecutive identical lines`() {
+        val line1Word = WordTiming("Echo", startMs = 10_000L, endMs = 12_000L)
+        val line2Word = WordTiming("Echo", startMs = 14_000L, endMs = 16_000L)
+        val line1 = LyricLine(timeMs = 10_000L, text = "Echo", endTimeMs = 13_000L, isWordSynced = true, words = listOf(line1Word))
+        val line2 = LyricLine(timeMs = 14_000L, text = "Echo", endTimeMs = 17_000L, isWordSynced = true, words = listOf(line2Word))
+
+        assertEquals(1f, LyricsTimingEngine.calculateWordProgress(line1Word, currentPositionMs = 12_500L), 0.001f)
+        assertEquals(
+            1f,
+            LyricsTimingEngine.calculateAdaptiveScrollProgress(line1.timeMs, line2.timeMs, 30_000L, currentPositionMs = 14_000L),
+            0.001f
+        )
+
+        // At start of second identical line, both word and scroll progress must start fresh at 0f
+        assertEquals(0f, LyricsTimingEngine.calculateWordProgress(line2Word, currentPositionMs = line2.timeMs), 0.001f)
+        assertEquals(
+            0f,
+            LyricsTimingEngine.calculateAdaptiveScrollProgress(line2.timeMs, null, 30_000L, currentPositionMs = line2.timeMs),
+            0.001f
+        )
+
+        // Midpoint of second line advances independently
+        assertEquals(0.5f, LyricsTimingEngine.calculateWordProgress(line2Word, currentPositionMs = 15_000L), 0.001f)
+        assertEquals(
+            0.5f,
+            LyricsTimingEngine.calculateAdaptiveScrollProgress(line2.timeMs, null, 30_000L, currentPositionMs = 16_000L),
+            0.001f
+        )
     }
 }
