@@ -1601,7 +1601,7 @@ fun SettingsScreen(
         // SECTION 2: LYRICS ANIMATION STYLE
         SettingsAccordionCard(
             title = "Lyrics Animation Style",
-            subtitle = "${userPreferences.animationStyle.replace('_', ' ')} • Transition engine",
+            subtitle = "${livePreferences.animationStyle.replace('_', ' ')} • Transition engine",
             icon = Icons.Default.Animation,
             isExpanded = "animation" in expandedSections,
             onToggle = { toggleSection("animation") }
@@ -1620,7 +1620,7 @@ fun SettingsScreen(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 OverlayAnimationStyle.entries.forEach { style ->
-                    val isSelected = userPreferences.animationStyle == style.name
+                    val isSelected = livePreferences.animationStyle == style.name
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1667,7 +1667,7 @@ fun SettingsScreen(
                 }
 
                 // Apple-style Karaoke Glow Sweep Speed (Appears ONLY when Apple Karaoke style is selected)
-                if (userPreferences.animationStyle == "KARAOKE") {
+                if (livePreferences.animationStyle == "KARAOKE") {
                     Spacer(modifier = Modifier.height(14.dp))
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -1696,9 +1696,9 @@ fun SettingsScreen(
                                     )
                                 }
                                 val speedLabel = when {
-                                    userPreferences.karaokeGlowSpeed <= 0.6f -> "0.5× — Slow"
-                                    userPreferences.karaokeGlowSpeed <= 0.85f -> "0.7× — Relaxed"
-                                    userPreferences.karaokeGlowSpeed in 0.86f..1.25f -> "1.0× — Normal"
+                                    livePreferences.karaokeGlowSpeed <= 0.6f -> "0.5× — Slow"
+                                    livePreferences.karaokeGlowSpeed <= 0.85f -> "0.7× — Relaxed"
+                                    livePreferences.karaokeGlowSpeed in 0.86f..1.25f -> "1.0× — Normal"
                                     else -> "1.5× — Fast"
                                 }
                                 Text(
@@ -1714,8 +1714,8 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
 
-                            var localKaraokeSpeed by remember(userPreferences.karaokeGlowSpeed) {
-                                mutableFloatStateOf(userPreferences.karaokeGlowSpeed)
+                            var localKaraokeSpeed by remember(livePreferences.karaokeGlowSpeed) {
+                                mutableFloatStateOf(livePreferences.karaokeGlowSpeed)
                             }
 
                             Slider(
@@ -1744,7 +1744,7 @@ fun SettingsScreen(
                                     "1.0× — Normal" to 1.0f,
                                     "1.5× — Fast" to 1.5f
                                 ).forEach { (label, speedVal) ->
-                                    val isSelected = abs(userPreferences.karaokeGlowSpeed - speedVal) < 0.08f
+                                    val isSelected = abs(livePreferences.karaokeGlowSpeed - speedVal) < 0.08f
                                     val tagKey = when (speedVal) {
                                         0.5f -> "0_5"
                                         0.7f -> "0_7"
@@ -1805,7 +1805,7 @@ fun SettingsScreen(
                                     )
                                 }
                                 Switch(
-                                    checked = userPreferences.karaokeEnhancedGlow,
+                                    checked = livePreferences.karaokeEnhancedGlow,
                                     onCheckedChange = { enabled ->
                                         coroutineScope.launch {
                                             playbackManager.preferencesRepository.setKaraokeEnhancedGlow(enabled)
@@ -1819,7 +1819,7 @@ fun SettingsScreen(
                 }
 
                 // Typewriter Reveal Speed (Appears ONLY when Typewriter style is selected)
-                if (userPreferences.animationStyle == "TYPEWRITER") {
+                if (livePreferences.animationStyle == "TYPEWRITER") {
                     Spacer(modifier = Modifier.height(14.dp))
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -1848,10 +1848,10 @@ fun SettingsScreen(
                                     )
                                 }
                                 val speedLabel = when {
-                                    userPreferences.typewriterSpeed <= 0.55f -> "Slow (${String.format(java.util.Locale.US, "%.1fx", userPreferences.typewriterSpeed)})"
-                                    userPreferences.typewriterSpeed <= 0.85f -> "Relaxed (${String.format(java.util.Locale.US, "%.1fx", userPreferences.typewriterSpeed)})"
-                                    userPreferences.typewriterSpeed in 0.86f..1.15f -> "Normal (1.0x)"
-                                    else -> "Fast (${String.format(java.util.Locale.US, "%.1fx", userPreferences.typewriterSpeed)})"
+                                    livePreferences.typewriterSpeed <= 0.55f -> "Slow (${String.format(java.util.Locale.US, "%.1fx", livePreferences.typewriterSpeed)})"
+                                    livePreferences.typewriterSpeed <= 0.85f -> "Relaxed (${String.format(java.util.Locale.US, "%.1fx", livePreferences.typewriterSpeed)})"
+                                    livePreferences.typewriterSpeed in 0.86f..1.15f -> "Normal (1.0x)"
+                                    else -> "Fast (${String.format(java.util.Locale.US, "%.1fx", livePreferences.typewriterSpeed)})"
                                 }
                                 Text(
                                     text = speedLabel,
@@ -1866,8 +1866,8 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
 
-                            var localSpeed by remember(userPreferences.typewriterSpeed) {
-                                mutableFloatStateOf(userPreferences.typewriterSpeed)
+                            var localSpeed by remember(livePreferences.typewriterSpeed) {
+                                mutableFloatStateOf(livePreferences.typewriterSpeed)
                             }
 
                             Slider(
@@ -1894,7 +1894,7 @@ fun SettingsScreen(
                                     "1.0x Normal" to 1.0f,
                                     "1.5x Fast" to 1.5f
                                 ).forEach { (label, speedVal) ->
-                                    val isSelected = abs(userPreferences.typewriterSpeed - speedVal) < 0.1f
+                                    val isSelected = abs(livePreferences.typewriterSpeed - speedVal) < 0.1f
                                     FilledTonalButton(
                                         onClick = {
                                             coroutineScope.launch {
@@ -1918,7 +1918,7 @@ fun SettingsScreen(
                 }
 
                 // Smooth Line Transition Speed (Appears ONLY when Smooth Line Transition style is selected)
-                if (userPreferences.animationStyle == "SMOOTH_SLIDE") {
+                if (livePreferences.animationStyle == "SMOOTH_SLIDE") {
                     Spacer(modifier = Modifier.height(14.dp))
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -1947,9 +1947,9 @@ fun SettingsScreen(
                                     )
                                 }
                                 val speedLabel = when {
-                                    userPreferences.smoothTransitionSpeed <= 0.6f -> "0.5× — Slow"
-                                    userPreferences.smoothTransitionSpeed <= 0.85f -> "0.7× — Relaxed"
-                                    userPreferences.smoothTransitionSpeed in 0.86f..1.25f -> "1.0× — Normal"
+                                    livePreferences.smoothTransitionSpeed <= 0.6f -> "0.5× — Slow"
+                                    livePreferences.smoothTransitionSpeed <= 0.85f -> "0.7× — Relaxed"
+                                    livePreferences.smoothTransitionSpeed in 0.86f..1.25f -> "1.0× — Normal"
                                     else -> "1.5× — Fast"
                                 }
                                 Text(
@@ -1965,8 +1965,8 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
 
-                            var localSpeed by remember(userPreferences.smoothTransitionSpeed) {
-                                mutableFloatStateOf(userPreferences.smoothTransitionSpeed)
+                            var localSpeed by remember(livePreferences.smoothTransitionSpeed) {
+                                mutableFloatStateOf(livePreferences.smoothTransitionSpeed)
                             }
 
                             Slider(
@@ -1992,7 +1992,7 @@ fun SettingsScreen(
                                     "1.0× — Normal" to 1.0f,
                                     "1.5× — Fast" to 1.5f
                                 ).forEach { (label, speedVal) ->
-                                    val isSelected = abs(userPreferences.smoothTransitionSpeed - speedVal) < 0.08f
+                                    val isSelected = abs(livePreferences.smoothTransitionSpeed - speedVal) < 0.08f
                                     val tagKey = when (speedVal) {
                                         0.5f -> "0_5"
                                         0.7f -> "0_7"
@@ -2031,7 +2031,7 @@ fun SettingsScreen(
                 }
 
                 // Fade In / Fade Out Speed (Appears ONLY when Fade In / Fade Out style is selected)
-                if (userPreferences.animationStyle == "FADE") {
+                if (livePreferences.animationStyle == "FADE") {
                     Spacer(modifier = Modifier.height(14.dp))
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -2060,9 +2060,9 @@ fun SettingsScreen(
                                     )
                                 }
                                 val speedLabel = when {
-                                    userPreferences.fadeSpeed <= 0.6f -> "0.5× — Slow"
-                                    userPreferences.fadeSpeed <= 0.85f -> "0.7× — Relaxed"
-                                    userPreferences.fadeSpeed in 0.86f..1.25f -> "1.0× — Normal"
+                                    livePreferences.fadeSpeed <= 0.6f -> "0.5× — Slow"
+                                    livePreferences.fadeSpeed <= 0.85f -> "0.7× — Relaxed"
+                                    livePreferences.fadeSpeed in 0.86f..1.25f -> "1.0× — Normal"
                                     else -> "1.5× — Fast"
                                 }
                                 Text(
@@ -2078,8 +2078,8 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
 
-                            var localFadeSpeed by remember(userPreferences.fadeSpeed) {
-                                mutableFloatStateOf(userPreferences.fadeSpeed)
+                            var localFadeSpeed by remember(livePreferences.fadeSpeed) {
+                                mutableFloatStateOf(livePreferences.fadeSpeed)
                             }
 
                             Slider(
@@ -2105,7 +2105,7 @@ fun SettingsScreen(
                                     "1.0× — Normal" to 1.0f,
                                     "1.5× — Fast" to 1.5f
                                 ).forEach { (label, speedVal) ->
-                                    val isSelected = abs(userPreferences.fadeSpeed - speedVal) < 0.08f
+                                    val isSelected = abs(livePreferences.fadeSpeed - speedVal) < 0.08f
                                     val tagKey = when (speedVal) {
                                         0.5f -> "0_5"
                                         0.7f -> "0_7"
@@ -2144,7 +2144,7 @@ fun SettingsScreen(
                 }
 
                 // Blur Reveal Speed (Appears ONLY when Blur Reveal style is selected)
-                if (userPreferences.animationStyle == "BLUR_REVEAL") {
+                if (livePreferences.animationStyle == "BLUR_REVEAL") {
                     Spacer(modifier = Modifier.height(14.dp))
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -2173,9 +2173,9 @@ fun SettingsScreen(
                                     )
                                 }
                                 val speedLabel = when {
-                                    userPreferences.blurRevealSpeed <= 0.6f -> "0.5× — Slow"
-                                    userPreferences.blurRevealSpeed <= 0.85f -> "0.7× — Relaxed"
-                                    userPreferences.blurRevealSpeed in 0.86f..1.25f -> "1.0× — Normal"
+                                    livePreferences.blurRevealSpeed <= 0.6f -> "0.5× — Slow"
+                                    livePreferences.blurRevealSpeed <= 0.85f -> "0.7× — Relaxed"
+                                    livePreferences.blurRevealSpeed in 0.86f..1.25f -> "1.0× — Normal"
                                     else -> "1.5× — Fast"
                                 }
                                 Text(
@@ -2191,8 +2191,8 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
 
-                            var localBlurSpeed by remember(userPreferences.blurRevealSpeed) {
-                                mutableFloatStateOf(userPreferences.blurRevealSpeed)
+                            var localBlurSpeed by remember(livePreferences.blurRevealSpeed) {
+                                mutableFloatStateOf(livePreferences.blurRevealSpeed)
                             }
 
                             Slider(
@@ -2218,7 +2218,7 @@ fun SettingsScreen(
                                     "1.0× — Normal" to 1.0f,
                                     "1.5× — Fast" to 1.5f
                                 ).forEach { (label, speedVal) ->
-                                    val isSelected = abs(userPreferences.blurRevealSpeed - speedVal) < 0.08f
+                                    val isSelected = abs(livePreferences.blurRevealSpeed - speedVal) < 0.08f
                                     val tagKey = when (speedVal) {
                                         0.5f -> "0_5"
                                         0.7f -> "0_7"
@@ -2258,13 +2258,13 @@ fun SettingsScreen(
 
                 // Interactive Live Preview
                 AnimationStylePreview(
-                    styleName = userPreferences.animationStyle,
-                    textOpacity = userPreferences.overlayTextOpacity,
-                    typewriterSpeed = userPreferences.typewriterSpeed,
-                    smoothTransitionSpeed = userPreferences.smoothTransitionSpeed,
-                    fadeSpeed = userPreferences.fadeSpeed,
-                    blurRevealSpeed = userPreferences.blurRevealSpeed,
-                    karaokeSpeed = userPreferences.karaokeSpeed
+                    styleName = livePreferences.animationStyle,
+                    textOpacity = livePreferences.overlayTextOpacity,
+                    typewriterSpeed = livePreferences.typewriterSpeed,
+                    smoothTransitionSpeed = livePreferences.smoothTransitionSpeed,
+                    fadeSpeed = livePreferences.fadeSpeed,
+                    blurRevealSpeed = livePreferences.blurRevealSpeed,
+                    karaokeSpeed = livePreferences.karaokeGlowSpeed
                 )
             }
         }
@@ -2690,7 +2690,7 @@ fun SettingsScreen(
         // SECTION 5: THEME & MATERIAL STYLE
         SettingsAccordionCard(
             title = "Theme & Material Style",
-            subtitle = if (userPreferences.useWallpaperDynamicColor) "Material You (Wallpaper)" else userPreferences.themePreset.title,
+            subtitle = if (livePreferences.useWallpaperDynamicColor) "Material You (Wallpaper)" else livePreferences.themePreset.title,
             icon = Icons.Default.Palette,
             isExpanded = "theme" in expandedSections,
             onToggle = { toggleSection("theme") }
@@ -2758,7 +2758,7 @@ fun SettingsScreen(
                         )
                     }
                     Switch(
-                        checked = userPreferences.useWallpaperDynamicColor,
+                        checked = livePreferences.useWallpaperDynamicColor,
                         onCheckedChange = { dynamic ->
                             coroutineScope.launch {
                                 playbackManager.preferencesRepository.setUseWallpaperDynamicColor(dynamic)
@@ -2777,14 +2777,14 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = if (userPreferences.useWallpaperDynamicColor) "Active when wallpaper dynamic color is turned off" else "Currently applied theme palette",
+                    text = if (livePreferences.useWallpaperDynamicColor) "Active when wallpaper dynamic color is turned off" else "Currently applied theme palette",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                val arePalettesEnabled = !userPreferences.useWallpaperDynamicColor
+                val arePalettesEnabled = !livePreferences.useWallpaperDynamicColor
 
                 // 2-Column Curated Themes Swatch Grid
                 Row(
@@ -2797,7 +2797,7 @@ fun SettingsScreen(
                         primaryColor = RoseQuartzPrimary,
                         secondaryColor = RoseQuartzSecondary,
                         surfaceColor = RoseQuartzDarkSurface,
-                        isSelected = arePalettesEnabled && (userPreferences.themePreset == ThemePreset.ROSE_QUARTZ || userPreferences.themePreset == ThemePreset.OBSIDIAN_MINT),
+                        isSelected = arePalettesEnabled && (livePreferences.themePreset == ThemePreset.ROSE_QUARTZ || livePreferences.themePreset == ThemePreset.OBSIDIAN_MINT),
                         isEnabled = arePalettesEnabled,
                         modifier = Modifier.weight(1f),
                         onClick = {
@@ -2813,7 +2813,7 @@ fun SettingsScreen(
                         primaryColor = LavenderMistPrimary,
                         secondaryColor = LavenderMistSecondary,
                         surfaceColor = LavenderMistDarkSurface,
-                        isSelected = arePalettesEnabled && (userPreferences.themePreset == ThemePreset.LAVENDER_MIST || userPreferences.themePreset == ThemePreset.MIDNIGHT_AZURE),
+                        isSelected = arePalettesEnabled && (livePreferences.themePreset == ThemePreset.LAVENDER_MIST || livePreferences.themePreset == ThemePreset.MIDNIGHT_AZURE),
                         isEnabled = arePalettesEnabled,
                         modifier = Modifier.weight(1f),
                         onClick = {
@@ -2837,7 +2837,7 @@ fun SettingsScreen(
                         primaryColor = PeachEmberPrimary,
                         secondaryColor = PeachEmberSecondary,
                         surfaceColor = PeachEmberDarkSurface,
-                        isSelected = arePalettesEnabled && (userPreferences.themePreset == ThemePreset.PEACH_EMBER || userPreferences.themePreset == ThemePreset.SUNSET_AMBER),
+                        isSelected = arePalettesEnabled && (livePreferences.themePreset == ThemePreset.PEACH_EMBER || livePreferences.themePreset == ThemePreset.SUNSET_AMBER),
                         isEnabled = arePalettesEnabled,
                         modifier = Modifier.weight(1f),
                         onClick = {
@@ -2853,7 +2853,7 @@ fun SettingsScreen(
                         primaryColor = SageSerenityPrimary,
                         secondaryColor = SageSerenitySecondary,
                         surfaceColor = SageSerenityDarkSurface,
-                        isSelected = arePalettesEnabled && (userPreferences.themePreset == ThemePreset.SAGE_SERENITY || userPreferences.themePreset == ThemePreset.CYBER_VIOLET),
+                        isSelected = arePalettesEnabled && (livePreferences.themePreset == ThemePreset.SAGE_SERENITY || livePreferences.themePreset == ThemePreset.CYBER_VIOLET),
                         isEnabled = arePalettesEnabled,
                         modifier = Modifier.weight(1f),
                         onClick = {
@@ -2876,13 +2876,13 @@ fun SettingsScreen(
                 customFonts.firstOrNull { it.id == id }
             } else null
         }
-        val activeFontDisplayTitle = activeCustomRecord?.displayName ?: userPreferences.selectedFont.title
+        val activeFontDisplayTitle = activeCustomRecord?.displayName ?: livePreferences.selectedFont.title
         SettingsAccordionCard(
             title = "Typography",
-            subtitle = if (userPreferences.hudBoldLyrics) {
-                "$activeFontDisplayTitle • Bold • ${userPreferences.overlayTextSizeSp.toInt()} sp"
+            subtitle = if (livePreferences.hudBoldLyrics) {
+                "$activeFontDisplayTitle • Bold • ${livePreferences.overlayTextSizeSp.toInt()} sp"
             } else {
-                "$activeFontDisplayTitle • ${userPreferences.overlayTextSizeSp.toInt()} sp"
+                "$activeFontDisplayTitle • ${livePreferences.overlayTextSizeSp.toInt()} sp"
             },
             icon = Icons.Default.FontDownload,
             isExpanded = SettingsAccordionState.SECTION_TYPOGRAPHY in expandedSections,
@@ -2891,7 +2891,7 @@ fun SettingsScreen(
             var isFontListExpanded by remember { mutableStateOf(false) }
             Column(modifier = Modifier.padding(18.dp)) {
                 Text(
-                    text = "Overlay Typography Scale (${userPreferences.overlayTextSizeSp.toInt()} sp)",
+                    text = "Overlay Typography Scale (${livePreferences.overlayTextSizeSp.toInt()} sp)",
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
@@ -2900,8 +2900,8 @@ fun SettingsScreen(
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                var localFontSize by remember(userPreferences.overlayTextSizeSp) {
-                    mutableFloatStateOf(userPreferences.overlayTextSizeSp)
+                var localFontSize by remember(livePreferences.overlayTextSizeSp) {
+                    mutableFloatStateOf(livePreferences.overlayTextSizeSp)
                 }
 
                 Slider(
@@ -2925,7 +2925,7 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf(6, 8, 10, 12, 14, 18).forEach { spVal ->
-                        val isSelected = userPreferences.overlayTextSizeSp.toInt() == spVal
+                        val isSelected = livePreferences.overlayTextSizeSp.toInt() == spVal
                         FilledTonalButton(
                             onClick = {
                                 coroutineScope.launch {
@@ -2967,7 +2967,7 @@ fun SettingsScreen(
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    val opacityPct = (userPreferences.overlayTextOpacity * 100).roundToInt()
+                    val opacityPct = (livePreferences.overlayTextOpacity * 100).roundToInt()
                     Text(
                         text = "$opacityPct% Opacity",
                         fontWeight = FontWeight.Bold,
@@ -2981,8 +2981,8 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                var localOpacity by remember(userPreferences.overlayTextOpacity) {
-                    mutableFloatStateOf(userPreferences.overlayTextOpacity)
+                var localOpacity by remember(livePreferences.overlayTextOpacity) {
+                    mutableFloatStateOf(livePreferences.overlayTextOpacity)
                 }
 
                 Slider(
@@ -3008,7 +3008,7 @@ fun SettingsScreen(
                         "75% Balanced" to 0.75f,
                         "100% Solid" to 1.0f
                     ).forEach { (label, opacityVal) ->
-                        val isSelected = abs(userPreferences.overlayTextOpacity - opacityVal) < 0.08f
+                        val isSelected = abs(livePreferences.overlayTextOpacity - opacityVal) < 0.08f
                         FilledTonalButton(
                             onClick = {
                                 coroutineScope.launch {
@@ -3058,7 +3058,7 @@ fun SettingsScreen(
                         )
                     }
                     Switch(
-                        checked = userPreferences.hudBoldLyrics,
+                        checked = livePreferences.hudBoldLyrics,
                         onCheckedChange = { enabled ->
                             coroutineScope.launch {
                                 playbackManager.preferencesRepository.setHudBoldLyrics(enabled)
@@ -3463,7 +3463,7 @@ fun SettingsScreen(
 
                 val allFonts = com.example.data.preferences.FontOption.entries
                 val visibleFonts = if (isFontListExpanded) allFonts else allFonts.take(4)
-                val selectedFont = userPreferences.selectedFont
+                val selectedFont = livePreferences.selectedFont
                 val isSelectedFontHidden = activeCustomRecord == null && !isFontListExpanded && selectedFont !in visibleFonts
 
                 if (isSelectedFontHidden) {
@@ -3687,7 +3687,7 @@ fun SettingsScreen(
                         )
                     }
                     Switch(
-                        checked = userPreferences.autoShowOnPlayback,
+                        checked = livePreferences.autoShowOnPlayback,
                         onCheckedChange = { autoShow ->
                             coroutineScope.launch {
                                 playbackManager.preferencesRepository.setAutoShowOnPlayback(autoShow)
@@ -3718,7 +3718,7 @@ fun SettingsScreen(
                         )
                     }
                     Switch(
-                        checked = userPreferences.autoFetchLyrics,
+                        checked = livePreferences.autoFetchLyrics,
                         onCheckedChange = { autoFetch ->
                             coroutineScope.launch {
                                 playbackManager.preferencesRepository.setAutoFetchLyrics(autoFetch)

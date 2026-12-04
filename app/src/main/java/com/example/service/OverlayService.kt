@@ -717,7 +717,6 @@ class OverlayService : Service() {
                         view.smoothTransitionSpeed = prefs.smoothTransitionSpeed
                         view.fadeSpeed = prefs.fadeSpeed
                         view.blurRevealSpeed = prefs.blurRevealSpeed
-                        view.karaokeSpeed = prefs.karaokeSpeed
                         view.karaokeGlowSpeed = prefs.karaokeGlowSpeed
                         view.karaokeEnhancedGlow = prefs.karaokeEnhancedGlow
                         view.textShadowEnabled = prefs.textShadowEnabled
