@@ -1203,11 +1203,21 @@ fun rememberArtworkBitmap(track: TrackMetadata?): Bitmap? {
         }
     }
 
+    val resolvedEmbedded = if (embedded != null && !embedded.isRecycled) {
+        canonicalBitmap ?: ArtworkCanonicalizer.getCanonicalBitmap(trackKey, embedded) ?: embedded
+    } else {
+        null
+    }
+
+    LaunchedEffect(cacheKey, resolvedEmbedded) {
+        if (cacheKey.isNotBlank() && resolvedEmbedded != null && !resolvedEmbedded.isRecycled) {
+            ArtworkMemoryCache.put(cacheKey, resolvedEmbedded)
+        }
+    }
+
     // If an active embedded bitmap is provided, canonicalize and return stable reference
-    if (embedded != null && !embedded.isRecycled) {
-        val canonical = canonicalBitmap ?: ArtworkCanonicalizer.getCanonicalBitmap(trackKey, embedded) ?: embedded
-        if (cacheKey.isNotBlank()) ArtworkMemoryCache.put(cacheKey, canonical)
-        return canonical
+    if (resolvedEmbedded != null) {
+        return resolvedEmbedded
     }
 
     // Check memory cache synchronously to avoid any momentary null frame
