@@ -661,7 +661,7 @@ private fun HistoryTrackRow(
         IconButton(
             onClick = onDeleteClick,
             modifier = Modifier
-                .size(36.dp)
+                .size(48.dp)
                 .testTag("delete_history_item_${entry.id}")
         ) {
             Icon(

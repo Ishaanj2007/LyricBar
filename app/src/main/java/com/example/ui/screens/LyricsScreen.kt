@@ -984,6 +984,7 @@ private fun LyricsActionButtonsRow(
             border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.15f)),
             modifier = Modifier
                 .size(32.dp)
+                .minimumInteractiveComponentSize()
                 .testTag("lyrics_resync_button")
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -1003,6 +1004,7 @@ private fun LyricsActionButtonsRow(
             border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.15f)),
             modifier = Modifier
                 .size(32.dp)
+                .minimumInteractiveComponentSize()
                 .testTag("search_lyrics_button")
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -1022,6 +1024,7 @@ private fun LyricsActionButtonsRow(
             border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.15f)),
             modifier = Modifier
                 .size(32.dp)
+                .minimumInteractiveComponentSize()
                 .testTag("upload_lrc_icon_button")
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -1041,6 +1044,7 @@ private fun LyricsActionButtonsRow(
             border = BorderStroke(0.5.dp, Color.White.copy(alpha = 0.15f)),
             modifier = Modifier
                 .size(32.dp)
+                .minimumInteractiveComponentSize()
                 .testTag("lyrics_alignment_toggle_button")
         ) {
             Box(
@@ -2299,7 +2303,7 @@ private fun LyricsMiniPlayerCard(
                     themePrimary = themePrimary,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(18.dp)
+                        .heightIn(min = 48.dp)
                         .testTag("lyrics_mini_player_seek_bar")
                 )
 

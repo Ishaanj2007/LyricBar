@@ -1888,7 +1888,7 @@ private fun NowPlayingProgressSection(
                 primaryColor = primaryColor,
                 modifier = Modifier
                     .weight(1f)
-                    .height(24.dp)
+                    .heightIn(min = 48.dp)
                     .testTag("now_playing_seek_bar")
             )
 

@@ -117,7 +117,7 @@ fun UpdateDialog(
                                 updateManager.dismiss()
                                 onDismiss()
                             },
-                            modifier = Modifier.size(32.dp).testTag("update_dialog_close_button")
+                            modifier = Modifier.size(48.dp).testTag("update_dialog_close_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Close,

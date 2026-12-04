@@ -2563,7 +2563,7 @@ fun SettingsScreen(
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(36.dp),
+                                .heightIn(min = 48.dp),
                             contentPadding = PaddingValues(0.dp),
                             shape = RoundedCornerShape(8.dp)
                         ) {
@@ -2639,7 +2639,7 @@ fun SettingsScreen(
                             },
                             modifier = Modifier
                                 .weight(1f)
-                                .height(36.dp),
+                                .heightIn(min = 48.dp),
                             contentPadding = PaddingValues(0.dp),
                             shape = RoundedCornerShape(8.dp)
                         ) {
@@ -3191,7 +3191,7 @@ fun SettingsScreen(
                             )
                             IconButton(
                                 onClick = { singleFontFeedback = null },
-                                modifier = Modifier.size(24.dp)
+                                modifier = Modifier.size(48.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,
@@ -3236,7 +3236,7 @@ fun SettingsScreen(
                             },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                             modifier = Modifier
-                                .heightIn(min = 28.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("custom_fonts_select_mode_btn")
                         ) {
                             Text(
@@ -3266,7 +3266,7 @@ fun SettingsScreen(
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(34.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("custom_fonts_select_all_btn")
                             ) {
                                 Text(
@@ -3291,7 +3291,7 @@ fun SettingsScreen(
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(34.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("custom_fonts_delete_selected_btn")
                             ) {
                                 Text(
@@ -3621,7 +3621,7 @@ fun SettingsScreen(
                             },
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                             modifier = Modifier
-                                .heightIn(min = 28.dp)
+                                .heightIn(min = 48.dp)
                                 .testTag("settings_provider_restore_default_btn")
                         ) {
                             Text(
@@ -4850,6 +4850,7 @@ private fun SettingsAccordionCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 48.dp)
                     .clickable(onClick = onToggle)
                     .padding(horizontal = 18.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
