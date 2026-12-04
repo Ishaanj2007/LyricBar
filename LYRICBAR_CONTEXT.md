@@ -67,14 +67,14 @@
 | **Application ID** | `com.ishaan.lyricbar` (`app/build.gradle.kts`) |
 | **Kotlin / Android Namespace** | `com.example` (`app/build.gradle.kts`) |
 | **Version Name / Code** | `2.7.2` / `13` (`app/build.gradle.kts`, `strings.xml`) |
-| **SDK Levels** | `minSdk = 24`, `compileSdk = 35`, `targetSdk = 35` |
+| **SDK Levels** | `minSdk = 26`, `compileSdk = 35`, `targetSdk = 35` |
 | **Git Remote (`origin`)** | `https://github.com/Ishaanj2007/LyricBar.git` |
 | **Branches** | `main` (checked out), `dev/v2.7.0` (`00be842` local / `b93b83d` on `origin`) |
-| **HEAD Commit on `main`** | `559267ba3a23e2a9aeb7eb3c5354cf951b1ee4f7` (`feat: order LyricsScreen provider menu by user priority`) |
+| **HEAD Commit on `main`** | `8688062` (`fix(lyrics): preserve word-level karaoke timings and instrumental breaks in normalization`) |
 | **Untracked Secret/Local Files Present** | `keystore.properties` (present, contents excluded), `local.properties` (present, contents excluded), `debug.keystore` (absent), `debug.keystore.base64` (absent) |
 
 ### Working Tree Status at Latest Update (`v2.7.2`)
-- Task 3 (*Playback History Toggle*, `15614d5`), Dynamic Accent OKLCH & 3-second Info Dialog (`7a314c2`, `de1ca05`), Playback History 12h/24h & Timezone formatting (`78fea87`), Dynamic Rotating Lyrics-Loading Messages (`40f5bb2`), and Technical Debt cleanups (`TD-01`–`TD-09`) are all resolved and committed on `main`.
+- Task 3 (*Playback History Toggle*, `15614d5`), Dynamic Accent OKLCH & 3-second Info Dialog (`7a314c2`, `de1ca05`), Playback History 12h/24h & Timezone formatting (`78fea87`), Dynamic Rotating Lyrics-Loading Messages (`40f5bb2`), Technical Debt cleanups (`TD-01`–`TD-09`), audit fixes (`CRIT-01` `bde371e`, `HIGH-01` `3e955f4`, `HIGH-02` `4e33f32`, `HIGH-03` `f6af5a2`, `HIGH-04` `6cea139`), playback detection fixes (`f8ea3a5`), and lyrics normalization/karaoke/instrumental-break fix (`8688062`) are all resolved and committed on `main` (`510` unit tests passing, `lintDebug` 0 errors).
 
 ---
 
@@ -240,7 +240,7 @@ All dependency versions are declared in `gradle/libs.versions.toml` and applied 
 - Root `build.gradle.kts` is 6 lines defining plugin aliases (`apply false`). **Discrepancy:** `README.md` documents a debug keystore restoration hook reading `debug.keystore.base64` in root `build.gradle.kts`; this hook does **not** exist in the current file, and `debug.keystore.base64` is absent from the workspace.
 - `app/build.gradle.kts`:
   - `namespace = "com.example"`, `applicationId = "com.ishaan.lyricbar"`.
-  - `compileSdk = 35`, `minSdk = 24`, `targetSdk = 35`, `versionCode = 13`, `versionName = "2.7.2"`.
+  - `compileSdk = 35`, `minSdk = 26`, `targetSdk = 35`, `versionCode = 13`, `versionName = "2.7.2"`.
   - Java 17 (`JavaVersion.VERSION_17`), Kotlin JVM target `"17"`.
   - `buildFeatures { compose = true; buildConfig = true }`.
   - `ksp { arg("room.schemaLocation", "$projectDir/schemas") }`, wired into `sourceSets["test"].assets` and `sourceSets["androidTest"].assets`.
@@ -257,7 +257,7 @@ All dependency versions are declared in `gradle/libs.versions.toml` and applied 
 1. **`LyricBarApp`** (`android:name=".LyricBarApp"`):
    - Initialized at process start. Instantiates `MediaPlaybackManager` and `UserPreferencesRepository`.
    - Runs `migrateLegacyPreferencesIfNeeded()` in background scope.
-   - Collects `combine(playbackState, userPreferencesFlow)` on `Dispatchers.Main`: auto-starts `OverlayService` (`ContextCompat.startForegroundService`) whenever `overlayEnabled && autoShowOnPlayback && state.isPlaying && Settings.canDrawOverlays(this)`.
+   - Collects `combine(playbackState, userPreferencesFlow)` with `distinctUntilChanged()` on `Dispatchers.Main`: auto-starts `OverlayService` (`startForegroundService`, guarded for Android 12+ background start restrictions with `MainActivity.onResume` recovery) whenever `overlayEnabled && autoShowOnPlayback && state.isPlaying && Settings.canDrawOverlays(this)`.
    - Launches IO coroutine for `UpdateNotifier(this).ensureNotificationChannel()`, `UpdateCheckScheduler.syncPeriodicSchedule(this, prefs.autoUpdateChecksEnabled)`, and launch update check if `UpdateCheckScheduler.shouldCheckOnAppLaunch(...)` holds.
 2. **`MainActivity`** (`exported="true"`, `LAUNCHER`):
    - Calls `enableEdgeToEdge()`.
@@ -438,7 +438,7 @@ sequenceDiagram
 ### Waterfall Orchestration, Timeout, Cooldown & Caching
 - **Sequential Priority Execution:** `CompositeLyricsRepository` executes providers sequentially in user-configured order (`AUTO`, via `normalizeProviderOrderEntries`) or targets the single pinned provider when not `AUTO`.
 - **Timeout & Cooldown:** Each provider call is wrapped in `withTimeout(8_000L)` (`DEFAULT_PROVIDER_TIMEOUT_MS`). Transient network failures (excluding SSL/certificate errors) place that provider into a 30-second cooldown (`DEFAULT_COOLDOWN_DURATION_MS = 30_000L`).
-- **Format & Validation:** `CompositeLyricsRepository` accepts only valid synchronized lyrics in the waterfall (`hasValidSyncedLines` via `LyricsMatchingUtils`), rejecting plain-text-only responses and raw TTML strings that fail to convert to `ParsedLyrics`.
+- **Format & Validation:** `CompositeLyricsRepository` accepts only valid synchronized lyrics in the waterfall (`hasValidSyncedLines` via `LyricsMatchingUtils`), rejecting plain-text-only responses and raw TTML strings that fail to convert to `ParsedLyrics`. Normalization (`normalizeAndClean`) preserves valid word-level karaoke timings (`WordTiming`, `endTimeMs`, `isWordSynced`) without fabricating word timings for standard LRC, and preserves valid timestamped blank lines (`timeMs >= 0L`, `text = ""`) as instrumental breaks while filtering literal `"null"`, `"undefined"`, and negative timestamps.
 - **Provider-Scoped Caching:** Cached Room entries use key `"<identityKey>::provider::<providerName>"` (except manual imports which store directly under track identity / `"Local Import"`), isolating results when switching providers.
 - **Metadata Matching (`LyricsMatchingUtils`):** Validates ISO 3901 ISRCs, enforces `sameVersion(...)` (distinguishing `Live`, `Remix`, `Acoustic`, `Cover`, `Remaster`, `Instrumental`, `Speed`, `Demo`, `Acapella`), normalizes titles/artists, and filters bogus lines.
 - **Parsers:** `LrcParser` handles standard/3-digit `[mm:ss.xxx]`, `[offset:]` metadata tags, enhanced `<mm:ss.xx>word` timings, and `[x-attribution-*:]` headers; `TtmlParser` runs an XXE-hardened DOM XML parser converting `<tt><body><p>` (and word spans if present) into `ParsedLyrics`.
