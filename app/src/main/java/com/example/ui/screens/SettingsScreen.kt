@@ -1734,51 +1734,17 @@ fun SettingsScreen(
                             )
 
                             // Quick speed preset buttons
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                listOf(
-                                    "0.5× — Slow" to 0.5f,
-                                    "0.7× — Relaxed" to 0.7f,
-                                    "1.0× — Normal" to 1.0f,
-                                    "1.5× — Fast" to 1.5f
-                                ).forEach { (label, speedVal) ->
-                                    val isSelected = abs(livePreferences.karaokeGlowSpeed - speedVal) < 0.08f
-                                    val tagKey = when (speedVal) {
-                                        0.5f -> "0_5"
-                                        0.7f -> "0_7"
-                                        1.0f -> "1_0"
-                                        else -> "1_5"
-                                    }
-                                    FilledTonalButton(
-                                        onClick = {
-                                            coroutineScope.launch {
-                                                playbackManager.preferencesRepository.setKaraokeGlowSpeed(speedVal)
-                                            }
-                                        },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("karaoke_glow_speed_preset_$tagKey")
-                                            .testTag("karaoke_speed_preset_$tagKey"),
-                                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
-                                        colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                            contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                                        ),
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            textAlign = TextAlign.Center
-                                        )
+                            AnimationSpeedPresetRow(
+                                currentSpeed = livePreferences.karaokeGlowSpeed,
+                                selectionTolerance = 0.08f,
+                                testTagPrefix = "karaoke_glow_speed_preset",
+                                legacyTestTagPrefix = "karaoke_speed_preset",
+                                onSelectSpeed = { speedVal ->
+                                    coroutineScope.launch {
+                                        playbackManager.preferencesRepository.setKaraokeGlowSpeed(speedVal)
                                     }
                                 }
-                            }
+                            )
 
                             HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
 
@@ -1884,35 +1850,16 @@ fun SettingsScreen(
                             )
 
                             // Quick speed preset buttons
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                listOf(
-                                    "0.5x Slow" to 0.5f,
-                                    "0.7x Relaxed" to 0.7f,
-                                    "1.0x Normal" to 1.0f,
-                                    "1.5x Fast" to 1.5f
-                                ).forEach { (label, speedVal) ->
-                                    val isSelected = abs(livePreferences.typewriterSpeed - speedVal) < 0.1f
-                                    FilledTonalButton(
-                                        onClick = {
-                                            coroutineScope.launch {
-                                                playbackManager.preferencesRepository.setTypewriterSpeed(speedVal)
-                                            }
-                                        },
-                                        modifier = Modifier.weight(1f),
-                                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
-                                        colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                            contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                                        ),
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) {
-                                        Text(text = label, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            AnimationSpeedPresetRow(
+                                currentSpeed = livePreferences.typewriterSpeed,
+                                selectionTolerance = 0.1f,
+                                testTagPrefix = "typewriter_speed_preset",
+                                onSelectSpeed = { speedVal ->
+                                    coroutineScope.launch {
+                                        playbackManager.preferencesRepository.setTypewriterSpeed(speedVal)
                                     }
                                 }
-                            }
+                            )
                         }
                     }
                 }
@@ -1982,50 +1929,16 @@ fun SettingsScreen(
                             )
 
                             // Quick speed preset buttons
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                listOf(
-                                    "0.5× — Slow" to 0.5f,
-                                    "0.7× — Relaxed" to 0.7f,
-                                    "1.0× — Normal" to 1.0f,
-                                    "1.5× — Fast" to 1.5f
-                                ).forEach { (label, speedVal) ->
-                                    val isSelected = abs(livePreferences.smoothTransitionSpeed - speedVal) < 0.08f
-                                    val tagKey = when (speedVal) {
-                                        0.5f -> "0_5"
-                                        0.7f -> "0_7"
-                                        1.0f -> "1_0"
-                                        else -> "1_5"
-                                    }
-                                    FilledTonalButton(
-                                        onClick = {
-                                            coroutineScope.launch {
-                                                playbackManager.preferencesRepository.setSmoothTransitionSpeed(speedVal)
-                                            }
-                                        },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("transition_speed_preset_$tagKey"),
-                                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
-                                        colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                            contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                                        ),
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            textAlign = TextAlign.Center
-                                        )
+                            AnimationSpeedPresetRow(
+                                currentSpeed = livePreferences.smoothTransitionSpeed,
+                                selectionTolerance = 0.08f,
+                                testTagPrefix = "transition_speed_preset",
+                                onSelectSpeed = { speedVal ->
+                                    coroutineScope.launch {
+                                        playbackManager.preferencesRepository.setSmoothTransitionSpeed(speedVal)
                                     }
                                 }
-                            }
+                            )
                         }
                     }
                 }
@@ -2095,50 +2008,16 @@ fun SettingsScreen(
                             )
 
                             // Quick speed preset buttons
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                listOf(
-                                    "0.5× — Slow" to 0.5f,
-                                    "0.7× — Relaxed" to 0.7f,
-                                    "1.0× — Normal" to 1.0f,
-                                    "1.5× — Fast" to 1.5f
-                                ).forEach { (label, speedVal) ->
-                                    val isSelected = abs(livePreferences.fadeSpeed - speedVal) < 0.08f
-                                    val tagKey = when (speedVal) {
-                                        0.5f -> "0_5"
-                                        0.7f -> "0_7"
-                                        1.0f -> "1_0"
-                                        else -> "1_5"
-                                    }
-                                    FilledTonalButton(
-                                        onClick = {
-                                            coroutineScope.launch {
-                                                playbackManager.preferencesRepository.setFadeSpeed(speedVal)
-                                            }
-                                        },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("fade_speed_preset_$tagKey"),
-                                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
-                                        colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                            contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                                        ),
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            textAlign = TextAlign.Center
-                                        )
+                            AnimationSpeedPresetRow(
+                                currentSpeed = livePreferences.fadeSpeed,
+                                selectionTolerance = 0.08f,
+                                testTagPrefix = "fade_speed_preset",
+                                onSelectSpeed = { speedVal ->
+                                    coroutineScope.launch {
+                                        playbackManager.preferencesRepository.setFadeSpeed(speedVal)
                                     }
                                 }
-                            }
+                            )
                         }
                     }
                 }
@@ -2208,50 +2087,16 @@ fun SettingsScreen(
                             )
 
                             // Quick speed preset buttons
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                listOf(
-                                    "0.5× — Slow" to 0.5f,
-                                    "0.7× — Relaxed" to 0.7f,
-                                    "1.0× — Normal" to 1.0f,
-                                    "1.5× — Fast" to 1.5f
-                                ).forEach { (label, speedVal) ->
-                                    val isSelected = abs(livePreferences.blurRevealSpeed - speedVal) < 0.08f
-                                    val tagKey = when (speedVal) {
-                                        0.5f -> "0_5"
-                                        0.7f -> "0_7"
-                                        1.0f -> "1_0"
-                                        else -> "1_5"
-                                    }
-                                    FilledTonalButton(
-                                        onClick = {
-                                            coroutineScope.launch {
-                                                playbackManager.preferencesRepository.setBlurRevealSpeed(speedVal)
-                                            }
-                                        },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .testTag("blur_speed_preset_$tagKey"),
-                                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp),
-                                        colors = ButtonDefaults.filledTonalButtonColors(
-                                            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                                            contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-                                        ),
-                                        shape = RoundedCornerShape(8.dp)
-                                    ) {
-                                        Text(
-                                            text = label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            textAlign = TextAlign.Center
-                                        )
+                            AnimationSpeedPresetRow(
+                                currentSpeed = livePreferences.blurRevealSpeed,
+                                selectionTolerance = 0.08f,
+                                testTagPrefix = "blur_speed_preset",
+                                onSelectSpeed = { speedVal ->
+                                    coroutineScope.launch {
+                                        playbackManager.preferencesRepository.setBlurRevealSpeed(speedVal)
                                     }
                                 }
-                            }
+                            )
                         }
                     }
                 }
@@ -5582,6 +5427,105 @@ internal object ClearHistoryStateController {
                     isError = true
                 )
             )
+        }
+    }
+}
+
+internal data class AnimationSpeedPreset(
+    val speedLabel: String,
+    val title: String,
+    val speed: Float,
+    val tagKey: String
+)
+
+internal val ANIMATION_SPEED_PRESETS = listOf(
+    AnimationSpeedPreset(speedLabel = "0.5×", title = "Slow", speed = 0.5f, tagKey = "0_5"),
+    AnimationSpeedPreset(speedLabel = "0.7×", title = "Relaxed", speed = 0.7f, tagKey = "0_7"),
+    AnimationSpeedPreset(speedLabel = "1.0×", title = "Normal", speed = 1.0f, tagKey = "1_0"),
+    AnimationSpeedPreset(speedLabel = "1.5×", title = "Fast", speed = 1.5f, tagKey = "1_5")
+)
+
+internal fun shouldWrapAnimationSpeedPresets(
+    availableWidthDp: Float,
+    fontScale: Float
+): Boolean {
+    return availableWidthDp < 300f || fontScale >= 1.3f
+}
+
+@Composable
+private fun AnimationSpeedPresetRow(
+    currentSpeed: Float,
+    selectionTolerance: Float = 0.08f,
+    testTagPrefix: String,
+    legacyTestTagPrefix: String? = null,
+    onSelectSpeed: (Float) -> Unit
+) {
+    val fontScale = LocalDensity.current.fontScale
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val useTwoColumnGrid = shouldWrapAnimationSpeedPresets(
+            availableWidthDp = maxWidth.value,
+            fontScale = fontScale
+        )
+        val rows = if (useTwoColumnGrid) {
+            ANIMATION_SPEED_PRESETS.chunked(2)
+        } else {
+            listOf(ANIMATION_SPEED_PRESETS)
+        }
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            rows.forEach { rowPresets ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    rowPresets.forEach { preset ->
+                        val isSelected = abs(currentSpeed - preset.speed) < selectionTolerance
+                        val buttonModifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .let { mod ->
+                                if (legacyTestTagPrefix != null) {
+                                    mod.testTag("${testTagPrefix}_${preset.tagKey}")
+                                        .testTag("${legacyTestTagPrefix}_${preset.tagKey}")
+                                } else {
+                                    mod.testTag("${testTagPrefix}_${preset.tagKey}")
+                                }
+                            }
+                        FilledTonalButton(
+                            onClick = { onSelectSpeed(preset.speed) },
+                            modifier = buttonModifier,
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                            colors = ButtonDefaults.filledTonalButtonColors(
+                                containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                            ),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = preset.speedLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    softWrap = false,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = preset.title,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    softWrap = false,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
