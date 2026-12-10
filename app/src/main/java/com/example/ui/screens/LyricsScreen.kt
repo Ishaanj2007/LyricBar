@@ -15,10 +15,12 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
@@ -314,7 +316,13 @@ fun LyricsScreen(
     val trackArtistText = playbackState.track?.artist
         ?: currentLyrics?.artist?.takeIf { it.isNotBlank() }
         ?: "Start playback to view synchronized lyrics"
-    val showResumeButton = userScrolledAway && currentLyrics?.isSynced == true && activeIndex in 0 until (currentLyrics?.lines?.size ?: 0)
+    val hasVisibleLyrics = currentLyrics != null && currentLyrics?.hasValidLyrics == true
+    val showResumeButton = shouldShowResumeLiveLyricsButton(
+        userScrolledAway = userScrolledAway,
+        isSynced = currentLyrics?.isSynced == true,
+        activeIndex = activeIndex,
+        lineCount = currentLyrics?.lines?.size ?: 0
+    ) && hasVisibleLyrics
     val onResyncClick: () -> Unit = { playbackManager.resyncLyrics(forceRefresh = true) }
     val onSearchClick: () -> Unit = { showManualSearchDialog = true }
     val onImportClick: () -> Unit = { filePicker.launch(arrayOf("text/*", "*/*")) }
@@ -323,10 +331,31 @@ fun LyricsScreen(
         resumeScrollNonce++
     }
 
+    val topAndCutoutInsetModifier = if (hasBottomNavPill) {
+        Modifier.windowInsetsPadding(
+            WindowInsets.statusBars.union(
+                WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+            )
+        )
+    } else {
+        Modifier
+    }
+    val bottomBarClearanceModifier = if (hasBottomNavPill) {
+        Modifier
+            .windowInsetsPadding(
+                WindowInsets.navigationBars.union(
+                    WindowInsets.displayCutout.only(WindowInsetsSides.Bottom)
+                )
+            )
+            .padding(bottom = 76.dp)
+    } else {
+        Modifier
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .then(if (hasBottomNavPill) Modifier.windowInsetsPadding(WindowInsets.statusBars) else Modifier)
+            .then(topAndCutoutInsetModifier)
             .onGloballyPositioned { coords ->
                 rootPositionInWindow = coords.positionInWindow()
                 rootSizePx = coords.size
@@ -360,6 +389,7 @@ fun LyricsScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .widthIn(max = 1120.dp)
+                            .then(bottomBarClearanceModifier)
                             .padding(
                                 horizontal = if (isWidePane) 24.dp else 14.dp,
                                 vertical = if (isShortHeight) 8.dp else 14.dp
@@ -513,17 +543,16 @@ fun LyricsScreen(
                                             playbackManager.seekTo(timeMs)
                                         }
                                     )
-
-                                    LyricsResumeLivePill(
-                                        visible = showResumeButton,
-                                        themePrimary = themePrimary,
-                                        onClick = onResumeLiveClick,
-                                        modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .padding(bottom = 8.dp)
-                                    )
                                 }
                             }
+
+                            LyricsResumeLivePill(
+                                visible = showResumeButton,
+                                themePrimary = themePrimary,
+                                onClick = onResumeLiveClick,
+                                topSpacing = if (isShortHeight) 6.dp else 8.dp,
+                                bottomSpacing = 4.dp
+                            )
 
                             Spacer(modifier = Modifier.height(if (isShortHeight) 6.dp else 10.dp))
 
@@ -545,10 +574,11 @@ fun LyricsScreen(
                 }
             } else if (isLandscape) {
                 // Compact Single-Column Landscape (e.g., < 560dp usable width):
-                // Tight top bar + weighted lyrics viewport + dedicated bottom mini-player slot
+                // Tight top bar + weighted lyrics viewport + dedicated Resume/Mini-Player slots
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
+                        .then(bottomBarClearanceModifier)
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -636,17 +666,16 @@ fun LyricsScreen(
                                         playbackManager.seekTo(timeMs)
                                     }
                                 )
-
-                                LyricsResumeLivePill(
-                                    visible = showResumeButton,
-                                    themePrimary = themePrimary,
-                                    onClick = onResumeLiveClick,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .padding(bottom = 8.dp)
-                                )
                             }
                         }
+
+                        LyricsResumeLivePill(
+                            visible = showResumeButton,
+                            themePrimary = themePrimary,
+                            onClick = onResumeLiveClick,
+                            topSpacing = 6.dp,
+                            bottomSpacing = 2.dp
+                        )
 
                         Spacer(modifier = Modifier.height(6.dp))
 
@@ -664,130 +693,114 @@ fun LyricsScreen(
                     }
                 }
             } else {
-                // Portrait / Standard Composition (preserved intact)
-                Box(modifier = Modifier.fillMaxSize()) {
+                // Portrait / Standard Composition:
+                // Weighted lyrics viewport -> dedicated Resume Live Lyrics slot -> bottom mini-player
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 20.dp),
+                            .widthIn(max = 680.dp)
+                            .then(bottomBarClearanceModifier)
+                            .then(if (!hasBottomNavPill) Modifier.padding(bottom = 12.dp) else Modifier),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Column(
+                        LyricsPortraitTopHeader(
+                            artworkBitmap = artworkBitmap,
+                            titleText = trackTitleText,
+                            artistText = trackArtistText,
+                            themePrimary = themePrimary,
+                            alignment = currentLyricsAlignment,
+                            onCycleAlignment = onCycleAlignment,
+                            compact = false,
+                            onResync = onResyncClick,
+                            onSearch = onSearchClick,
+                            onImport = onImportClick
+                        )
+
+                        LyricsProviderAndDelayCard(
+                            stacked = false,
+                            selectedProviderName = selectedProvider.displayName,
+                            formattedOffset = formattedOffset,
+                            providerChevronRotation = providerChevronRotation,
+                            delayChevronRotation = delayChevronRotation,
+                            themePrimary = themePrimary,
+                            hazeState = hazeState,
+                            compact = false,
+                            isLoadingProvider = isLoading && currentLyrics != null,
+                            onToggleProviderMenu = { isProviderMenuExpanded = !isProviderMenuExpanded },
+                            onToggleDelay = { isDelayExpanded = !isDelayExpanded },
+                            onSelectorPositioned = { pos, size ->
+                                selectorPositionInWindow = pos
+                                selectorSizePx = size
+                            }
+                        )
+
+                        LyricsDelayAdjustmentBar(
+                            visible = isDelayExpanded,
+                            stacked = false,
+                            trackOffset = trackOffset,
+                            hazeState = hazeState,
+                            onAdjustOffset = { playbackManager.adjustTrackOffset(it) },
+                            onResetOffset = { playbackManager.setExplicitOffset(0L) }
+                        )
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        val lyrics = currentLyrics
+                        Box(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .widthIn(max = 680.dp)
+                                .fillMaxWidth()
+                                .weight(1f),
+                            contentAlignment = Alignment.Center
                         ) {
-                            LyricsPortraitTopHeader(
-                                artworkBitmap = artworkBitmap,
-                                titleText = trackTitleText,
-                                artistText = trackArtistText,
-                                themePrimary = themePrimary,
-                                alignment = currentLyricsAlignment,
-                                onCycleAlignment = onCycleAlignment,
-                                compact = false,
-                                onResync = onResyncClick,
-                                onSearch = onSearchClick,
-                                onImport = onImportClick
-                            )
-
-                            LyricsProviderAndDelayCard(
-                                stacked = false,
-                                selectedProviderName = selectedProvider.displayName,
-                                formattedOffset = formattedOffset,
-                                providerChevronRotation = providerChevronRotation,
-                                delayChevronRotation = delayChevronRotation,
-                                themePrimary = themePrimary,
-                                hazeState = hazeState,
-                                compact = false,
-                                isLoadingProvider = isLoading && currentLyrics != null,
-                                onToggleProviderMenu = { isProviderMenuExpanded = !isProviderMenuExpanded },
-                                onToggleDelay = { isDelayExpanded = !isDelayExpanded },
-                                onSelectorPositioned = { pos, size ->
-                                    selectorPositionInWindow = pos
-                                    selectorSizePx = size
-                                }
-                            )
-
-                            LyricsDelayAdjustmentBar(
-                                visible = isDelayExpanded,
-                                stacked = false,
-                                trackOffset = trackOffset,
-                                hazeState = hazeState,
-                                onAdjustOffset = { playbackManager.adjustTrackOffset(it) },
-                                onResetOffset = { playbackManager.setExplicitOffset(0L) }
-                            )
-
-                            Spacer(modifier = Modifier.height(2.dp))
-
-                            val lyrics = currentLyrics
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (lyrics == null || !lyrics.hasValidLyrics) {
-                                    LyricsEmptyOrLoadingState(
-                                        hasTrack = playbackState.track != null,
-                                        isLoading = isLoading,
-                                        trackKey = currentTrackKey,
-                                        compact = false,
-                                        bottomPadding = if (hasBottomNavPill) 140.dp else 76.dp,
-                                        themePrimary = themePrimary,
-                                        themeSecondary = themeSecondary,
-                                        hazeState = hazeState,
-                                        onSearch = onSearchClick,
-                                        onImport = onImportClick
-                                    )
-                                } else {
-                                    LyricsLinesLazyColumn(
-                                        lyrics = lyrics,
-                                        listState = listState,
-                                        activeIndex = activeIndex,
-                                        playbackState = playbackState,
-                                        trackOffset = trackOffset,
-                                        userPreferences = livePreferences,
-                                        customFontPath = activeCustomFontPath,
-                                        themePrimary = themePrimary,
-                                        textAlign = currentLyricsTextAlign,
-                                        contentPadding = PaddingValues(
-                                            top = 6.dp,
-                                            bottom = if (hasBottomNavPill) 240.dp else 104.dp
-                                        ),
-                                        onLineClick = { timeMs ->
-                                            userScrolledAway = false
-                                            playbackManager.seekTo(timeMs)
-                                        }
-                                    )
-                                }
+                            if (lyrics == null || !lyrics.hasValidLyrics) {
+                                LyricsEmptyOrLoadingState(
+                                    hasTrack = playbackState.track != null,
+                                    isLoading = isLoading,
+                                    trackKey = currentTrackKey,
+                                    compact = false,
+                                    bottomPadding = 0.dp,
+                                    themePrimary = themePrimary,
+                                    themeSecondary = themeSecondary,
+                                    hazeState = hazeState,
+                                    onSearch = onSearchClick,
+                                    onImport = onImportClick
+                                )
+                            } else {
+                                LyricsLinesLazyColumn(
+                                    lyrics = lyrics,
+                                    listState = listState,
+                                    activeIndex = activeIndex,
+                                    playbackState = playbackState,
+                                    trackOffset = trackOffset,
+                                    userPreferences = livePreferences,
+                                    customFontPath = activeCustomFontPath,
+                                    themePrimary = themePrimary,
+                                    textAlign = currentLyricsTextAlign,
+                                    contentPadding = PaddingValues(top = 6.dp, bottom = 14.dp),
+                                    onLineClick = { timeMs ->
+                                        userScrolledAway = false
+                                        playbackManager.seekTo(timeMs)
+                                    }
+                                )
                             }
                         }
-                    }
 
-                    // Floating Resume Live Lyrics Control (Portrait)
-                    val portraitResumeBottom = when {
-                        hasBottomNavPill && playbackState.track != null -> 164.dp
-                        hasBottomNavPill -> 84.dp
-                        else -> 88.dp
-                    }
-                    LyricsResumeLivePill(
-                        visible = showResumeButton,
-                        themePrimary = themePrimary,
-                        onClick = onResumeLiveClick,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .then(if (hasBottomNavPill) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier)
-                            .padding(bottom = portraitResumeBottom)
-                    )
+                        LyricsResumeLivePill(
+                            visible = showResumeButton,
+                            themePrimary = themePrimary,
+                            onClick = onResumeLiveClick,
+                            topSpacing = 8.dp,
+                            bottomSpacing = 4.dp
+                        )
 
-                    // Floating Frosted Bottom Mini-Player (Portrait)
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .then(if (hasBottomNavPill) Modifier.windowInsetsPadding(WindowInsets.navigationBars) else Modifier)
-                            .padding(horizontal = 16.dp)
-                            .padding(bottom = if (hasBottomNavPill) 76.dp else 12.dp)
-                    ) {
+                        Spacer(modifier = Modifier.height(10.dp))
+
                         LyricsMiniPlayerCard(
                             artworkBitmap = artworkBitmap,
                             playbackState = playbackState,
@@ -2149,46 +2162,58 @@ private fun LyricsResumeLivePill(
     visible: Boolean,
     themePrimary: Color,
     onClick: () -> Unit,
+    topSpacing: androidx.compose.ui.unit.Dp = 8.dp,
+    bottomSpacing: androidx.compose.ui.unit.Dp = 4.dp,
     modifier: Modifier = Modifier
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(200)) + slideInVertically(tween(250)) { it / 2 },
-        exit = fadeOut(tween(150)) + slideOutVertically(tween(200)) { it / 2 },
+        enter = fadeIn(tween(200)) +
+            expandVertically(tween(220), expandFrom = Alignment.Bottom) +
+            slideInVertically(tween(250)) { it / 2 },
+        exit = fadeOut(tween(150)) +
+            shrinkVertically(tween(180), shrinkTowards = Alignment.Bottom) +
+            slideOutVertically(tween(200)) { it / 2 },
         modifier = modifier
     ) {
         val pillShape = RoundedCornerShape(20.dp)
-        FrostedCard(
-            shape = pillShape,
-            backgroundAlpha = 0.35f,
-            blurRadius = 20.dp,
-            borderWidth = 0.75.dp,
-            borderAlpha = 0.35f,
-            shadowElevation = 8.dp,
+        Box(
             modifier = Modifier
+                .padding(top = topSpacing, bottom = bottomSpacing)
+                .heightIn(min = 48.dp)
                 .clip(pillShape)
-                .clickable(onClick = onClick)
-                .testTag("resume_live_lyrics_button")
+                .clickable(role = Role.Button, onClick = onClick)
+                .testTag("resume_live_lyrics_button"),
+            contentAlignment = Alignment.Center
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            FrostedCard(
+                shape = pillShape,
+                backgroundAlpha = 0.35f,
+                blurRadius = 20.dp,
+                borderWidth = 0.75.dp,
+                borderAlpha = 0.35f,
+                shadowElevation = 8.dp
             ) {
-                Icon(
-                    imageVector = Icons.Default.Navigation,
-                    contentDescription = "Resume Live Lyrics",
-                    tint = themePrimary,
-                    modifier = Modifier
-                        .size(15.dp)
-                        .graphicsLayer { rotationZ = 180f }
-                )
-                Text(
-                    text = "Resume Live Lyrics",
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Navigation,
+                        contentDescription = null,
+                        tint = themePrimary,
+                        modifier = Modifier
+                            .size(15.dp)
+                            .graphicsLayer { rotationZ = 180f }
+                    )
+                    Text(
+                        text = "Resume Live Lyrics",
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 13.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
             }
         }
     }
@@ -2924,4 +2949,14 @@ fun CustomMiniPlayerSlider(
         }
     }
 }
+
+internal fun shouldShowResumeLiveLyricsButton(
+    userScrolledAway: Boolean,
+    isSynced: Boolean,
+    activeIndex: Int,
+    lineCount: Int
+): Boolean {
+    return userScrolledAway && isSynced && activeIndex in 0 until lineCount
+}
+
 
