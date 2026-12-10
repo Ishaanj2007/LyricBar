@@ -30,17 +30,22 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.local.entity.SongHistoryEntity
+import com.example.data.preferences.UserPreferencesRepository
 import com.example.data.repository.CompositeLyricsRepository
 import com.example.ui.components.ArtworkMemoryCache
 import com.example.ui.components.FrostedCard
 import com.example.ui.components.buildArtworkCacheKey
 import com.example.ui.components.loadArtworkBitmapSafely
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -85,7 +90,13 @@ fun HistoryScreen(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val repository = remember { CompositeLyricsRepository.getInstance(context) }
+    val preferencesRepository = remember { UserPreferencesRepository.getInstance(context) }
     val historyList by repository.songHistory.collectAsStateWithLifecycle(initialValue = emptyList())
+    val playbackHistoryEnabled by remember(preferencesRepository) {
+        preferencesRepository.userPreferencesFlow
+            .map { it.playbackHistoryEnabled }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = true)
 
     val is24Hour = android.text.format.DateFormat.is24HourFormat(context)
     val currentLocale = Locale.getDefault()
@@ -153,15 +164,24 @@ fun HistoryScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    ) {
                         Text(
                             text = "Playback History",
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Spacer(modifier = Modifier.height(2.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
@@ -178,13 +198,42 @@ fun HistoryScreen(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                 )
                             }
+                            if (!playbackHistoryEnabled) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+                                    modifier = Modifier.testTag("history_recording_paused_badge")
+                                ) {
+                                    Text(
+                                        text = "Paused",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
                         }
                     }
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        Switch(
+                            checked = playbackHistoryEnabled,
+                            onCheckedChange = { enabled ->
+                                coroutineScope.launch {
+                                    preferencesRepository.setPlaybackHistoryEnabled(enabled)
+                                }
+                            },
+                            modifier = Modifier
+                                .semantics {
+                                    contentDescription = "Toggle Playback History recording"
+                                }
+                                .testTag("history_screen_playback_history_switch")
+                        )
+
                         if (historyList.isNotEmpty()) {
                             IconButton(
                                 onClick = {

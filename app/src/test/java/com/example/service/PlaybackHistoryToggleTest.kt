@@ -379,4 +379,68 @@ class PlaybackHistoryToggleTest {
         dstScope.coroutineContext[Job]?.cancelAndJoin()
         Unit
     }
+
+    @Test
+    fun `History and Settings screens stay synchronized on shared DataStore preference without deleting records`() = runBlocking {
+        val dir = tempFolder.newFolder("ds_history_sync")
+        val prefsFile = File(dir, "sync.preferences_pb")
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val ds = PreferenceDataStoreFactory.create(scope = scope, produceFile = { prefsFile })
+        val sharedRepo = UserPreferencesRepository(ds)
+        val fakeRepo = FakePipelineRepository()
+        val engine = MediaSessionPipelineEngine(
+            scope = scope,
+            repository = fakeRepo,
+            offsetStore = noOpOffsetStore()
+        )
+
+        // Two observers simulating HistoryScreen and SettingsScreen reading the same DataStore flow
+        var historyScreenEnabled = sharedRepo.userPreferencesFlow.first().playbackHistoryEnabled
+        var settingsScreenEnabled = sharedRepo.userPreferencesFlow.first().playbackHistoryEnabled
+        assertTrue(historyScreenEnabled)
+        assertTrue(settingsScreenEnabled)
+
+        // 1. Record a track while enabled
+        engine.attachSession("tokSync", playingSnapshot("Initial Track", "Artist A"))
+        delay(40)
+        assertEquals(1, fakeRepo.recordedHistory.size)
+
+        // 2. Toggle OFF from HistoryScreen -> SettingsScreen & pipeline immediately reflect disabled state
+        sharedRepo.setPlaybackHistoryEnabled(false)
+        historyScreenEnabled = sharedRepo.userPreferencesFlow.first().playbackHistoryEnabled
+        settingsScreenEnabled = sharedRepo.userPreferencesFlow.first().playbackHistoryEnabled
+        assertFalse(historyScreenEnabled)
+        assertFalse(settingsScreenEnabled)
+
+        engine.onPreferencesChanged(
+            newAutoFetch = true,
+            newProvider = LyricsProviderPreference.AUTO,
+            newPlaybackHistoryEnabled = settingsScreenEnabled
+        )
+
+        // New track while disabled is NOT recorded, and existing track remains preserved
+        engine.attachSession("tokSync2", playingSnapshot("Skipped Track", "Artist B"))
+        delay(40)
+        assertEquals(1, fakeRepo.recordedHistory.size)
+        assertEquals("Initial Track", fakeRepo.recordedHistory.first().title)
+
+        // 3. Toggle ON from SettingsScreen -> HistoryScreen reflects enabled state and resumes recording
+        sharedRepo.setPlaybackHistoryEnabled(true)
+        historyScreenEnabled = sharedRepo.userPreferencesFlow.first().playbackHistoryEnabled
+        settingsScreenEnabled = sharedRepo.userPreferencesFlow.first().playbackHistoryEnabled
+        assertTrue(historyScreenEnabled)
+        assertTrue(settingsScreenEnabled)
+
+        engine.onPreferencesChanged(
+            newAutoFetch = true,
+            newProvider = LyricsProviderPreference.AUTO,
+            newPlaybackHistoryEnabled = historyScreenEnabled
+        )
+        delay(40)
+        assertEquals(2, fakeRepo.recordedHistory.size)
+        assertEquals("Skipped Track", fakeRepo.recordedHistory.last().title)
+
+        scope.coroutineContext[Job]?.cancelAndJoin()
+        Unit
+    }
 }
