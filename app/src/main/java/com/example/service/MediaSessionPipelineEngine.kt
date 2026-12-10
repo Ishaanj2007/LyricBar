@@ -173,7 +173,9 @@ class MediaSessionPipelineEngine(
             return currentSessionToken == token
         }
 
-        // Switching to a new eligible controller: invalidate prior fetch/offset jobs first
+        // Switching to a new eligible controller: cancel prior async work and clear stale session/lyrics
+        // state BEFORE updating metadata so onTrackChanged never observes the previous session's
+        // isPlaying flag or playback position.
         fetchJob?.cancel()
         fetchJob = null
         offsetJob?.cancel()
@@ -181,10 +183,35 @@ class MediaSessionPipelineEngine(
         historyJob?.cancel()
         historyJob = null
         _isLoadingLyrics.value = false
+        _currentLyrics.value = null
+        _activeLyricIndex.value = -1
+        _activeLyricObject.value = null
+        _activeLyricLine.value = null
+        _trackOffsetMs.value = 0L
         lastRecordedTrackKey = null
         sessionGeneration++
 
+        val incomingPlaying = snapshot.playbackState == PlaybackState.STATE_PLAYING
+        val incomingPos = snapshot.positionMs.coerceAtLeast(0L)
+        val incomingSpeed = if (
+            snapshot.playbackState == PlaybackState.STATE_BUFFERING ||
+            snapshot.playbackState == PlaybackState.STATE_CONNECTING ||
+            snapshot.playbackSpeed <= 0f
+        ) {
+            1.0f
+        } else {
+            snapshot.playbackSpeed
+        }
+
         currentSessionToken = token
+        _playbackState.value = PlaybackStateInfo(
+            track = null,
+            isPlaying = incomingPlaying,
+            hasActiveSession = true,
+            positionMs = incomingPos,
+            playbackSpeed = incomingSpeed,
+            lastUpdatedMs = nowProvider()
+        )
         updateMetadata(token, snapshot, force = true)
         if (currentSessionToken == token) {
             updatePlaybackState(

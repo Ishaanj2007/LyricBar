@@ -3,7 +3,10 @@ package com.example.service
 import android.content.Context
 import android.media.MediaMetadata
 import android.media.session.MediaController
+import android.media.session.MediaSession
 import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import com.example.data.model.LyricLine
 import com.example.data.model.ParsedLyrics
@@ -42,26 +45,45 @@ class MediaPlaybackManager private constructor(context: Context) {
     val trackOffsetMs: StateFlow<Long> = pipeline.trackOffsetMs
     val isLoadingLyrics: StateFlow<Boolean> = pipeline.isLoadingLyrics
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+
     var activeController: MediaController? = null
         private set
+
+    private var activeControllerToken: MediaSession.Token? = null
+    private var activeCallback: BoundControllerCallback? = null
 
     var onSessionDestroyedListener: (() -> Unit)? = null
 
     private var tickerJob: Job? = null
 
-    private val controllerCallback = object : MediaController.Callback() {
+    /**
+     * Binds callback delivery strictly to the exact [MediaController] and [MediaSession.Token]
+     * that were attached. Any queued Main-Looper message from an evicted controller is dropped
+     * so stale metadata or playback states never contaminate the newly selected session.
+     */
+    private inner class BoundControllerCallback(
+        private val boundController: MediaController,
+        private val boundToken: MediaSession.Token
+    ) : MediaController.Callback() {
+
+        private fun isStillBound(): Boolean =
+            activeController === boundController &&
+                activeCallback === this &&
+                activeControllerToken == boundToken
+
         override fun onMetadataChanged(metadata: MediaMetadata?) {
-            val controller = activeController ?: return
-            val pkg = safePackageName(controller)
+            if (!isStillBound()) return
+            val pkg = safePackageName(boundController)
             val appName = TrackMetadata.resolveAppName(pkg, packageManager)
-            val pbState = safePlaybackState(controller)
+            val pbState = safePlaybackState(boundController)
             val snapshot = MediaSessionEligibilityEvaluator.fromMediaMetadata(
                 packageName = pkg,
                 appName = appName,
                 metadata = metadata,
                 playbackState = pbState
             )
-            pipeline.updateMetadata(controller.sessionToken, snapshot, force = false)
+            pipeline.updateMetadata(boundToken, snapshot, force = false)
             if (pipeline.currentSessionToken == null) {
                 detachControllerCallbackOnly()
                 onSessionDestroyedListener?.invoke()
@@ -69,16 +91,20 @@ class MediaPlaybackManager private constructor(context: Context) {
         }
 
         override fun onPlaybackStateChanged(state: PlaybackState?) {
-            val controller = activeController ?: return
+            if (!isStillBound()) return
             updateFromPlaybackState(state)
-            // Re-evaluate metadata + playback state when transitioning to an active state if needed
             if (pipeline.currentSessionToken == null) {
                 detachControllerCallbackOnly()
+                onSessionDestroyedListener?.invoke()
+            } else if (state?.state == PlaybackState.STATE_PAUSED) {
+                // Re-evaluate all active sessions when the current session pauses (e.g. audio
+                // focus loss while YouTube/Chrome or another music app has started playing).
                 onSessionDestroyedListener?.invoke()
             }
         }
 
         override fun onSessionDestroyed() {
+            if (!isStillBound()) return
             handleSessionDestroyed()
         }
     }
@@ -121,6 +147,16 @@ class MediaPlaybackManager private constructor(context: Context) {
             return
         }
 
+        val token = try {
+            controller.sessionToken
+        } catch (_: Exception) {
+            null
+        }
+        if (token == null) {
+            detachActiveController()
+            return
+        }
+
         val snapshot = MediaSessionEligibilityEvaluator.fromMediaController(controller, packageManager)
         val evaluation = MediaSessionEligibilityEvaluator.evaluate(snapshot)
         if (!evaluation.isEligible) {
@@ -128,9 +164,9 @@ class MediaPlaybackManager private constructor(context: Context) {
             return
         }
 
-        val isSameSession = activeController?.sessionToken == controller.sessionToken
+        val isSameSession = activeControllerToken == token && activeCallback != null
         if (isSameSession) {
-            pipeline.attachSession(controller.sessionToken, snapshot)
+            pipeline.attachSession(token, snapshot)
             if (pipeline.currentSessionToken == null) {
                 detachControllerCallbackOnly()
             }
@@ -138,15 +174,18 @@ class MediaPlaybackManager private constructor(context: Context) {
         }
 
         detachControllerCallbackOnly()
+        val callback = BoundControllerCallback(controller, token)
         activeController = controller
+        activeControllerToken = token
+        activeCallback = callback
 
         try {
-            controller.registerCallback(controllerCallback, android.os.Handler(android.os.Looper.getMainLooper()))
+            controller.registerCallback(callback, mainHandler)
         } catch (e: Exception) {
             Log.w("MediaPlaybackManager", "Error registering controller callback: ${e.message}")
         }
 
-        val attached = pipeline.attachSession(controller.sessionToken, snapshot)
+        val attached = pipeline.attachSession(token, snapshot)
         if (!attached) {
             detachControllerCallbackOnly()
         }
@@ -167,11 +206,16 @@ class MediaPlaybackManager private constructor(context: Context) {
     }
 
     private fun detachControllerCallbackOnly() {
-        val old = activeController
+        val oldController = activeController
+        val oldCallback = activeCallback
         activeController = null
-        try {
-            old?.unregisterCallback(controllerCallback)
-        } catch (_: Exception) {}
+        activeControllerToken = null
+        activeCallback = null
+        if (oldController != null && oldCallback != null) {
+            try {
+                oldController.unregisterCallback(oldCallback)
+            } catch (_: Exception) {}
+        }
     }
 
     private fun detachActiveController() {
@@ -219,6 +263,9 @@ class MediaPlaybackManager private constructor(context: Context) {
                                 (isStoppedOrError && stateValue.hasActiveSession)
                             ) {
                                 updateFromPlaybackState(realState)
+                                if (pipeline.currentSessionToken == null) {
+                                    onSessionDestroyedListener?.invoke()
+                                }
                             }
                         } else if (playbackState.value.hasActiveSession) {
                             consecutiveInvalidTicks++

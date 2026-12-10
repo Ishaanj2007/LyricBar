@@ -664,4 +664,340 @@ class MediaSessionPipelineIntegrationTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `switching from one music app to another resets position, clears lyrics, and does not record paused target`() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+        val lyricsDao = InMemoryLyricsDao()
+        val historyDao = InMemorySongHistoryDao()
+        val provider = ControllableLyricsProvider().apply {
+            setImmediateLyrics("Spotify Track", "Spotify lyric")
+            setImmediateLyrics("Apple Track", "Apple lyric")
+        }
+        val repo = CompositeLyricsRepository(lyricsDao, historyDao, listOf(provider))
+        val engine = MediaSessionPipelineEngine(
+            scope = scope,
+            repository = CompositeLyricsPipelineRepository(repo),
+            offsetStore = FakeTrackOffsetStore()
+        )
+
+        try {
+            val spotifyPlaying = songSnapshot(
+                pkg = "com.spotify.music",
+                state = PlaybackState.STATE_PLAYING,
+                title = "Spotify Track",
+                artist = "Artist A",
+                positionMs = 120_000L
+            )
+            assertTrue(engine.attachSession("tokSpotify", spotifyPlaying))
+            awaitCondition { engine.activeLyricLine.value == "Spotify lyric (verse 2)" && historyDao.snapshot().size == 1 }
+
+            // Switch to Apple Music while Apple Music is initially PAUSED at 10s
+            val applePaused = songSnapshot(
+                pkg = "com.apple.android.music",
+                state = PlaybackState.STATE_PAUSED,
+                title = "Apple Track",
+                artist = "Artist B",
+                positionMs = 10_000L
+            )
+            assertTrue(engine.attachSession("tokApple", applePaused))
+            awaitCondition { !engine.isLoadingLyrics.value && engine.currentLyrics.value?.title == "Apple Track" }
+
+            assertFalse("Paused session must not inherit prior session isPlaying", engine.playbackState.value.isPlaying)
+            assertEquals(10_000L, engine.playbackState.value.positionMs)
+            assertEquals(1, historyDao.snapshot().size) // Paused Apple Track must NOT be recorded yet
+
+            // Resuming Apple Music records history once and activates lyrics cleanly
+            engine.updatePlaybackState("tokApple", PlaybackState.STATE_PLAYING, 11_000L, 1.0f)
+            awaitCondition { historyDao.snapshot().size == 2 }
+            assertTrue(engine.playbackState.value.isPlaying)
+            assertEquals("Apple lyric", engine.activeLyricLine.value)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `switching from music app to eligible YouTube music video and Chrome web music updates session and clears stale lyrics`() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+        val lyricsDao = InMemoryLyricsDao()
+        val historyDao = InMemorySongHistoryDao()
+        val provider = ControllableLyricsProvider().apply {
+            setImmediateLyrics("Track One", "Track One lyric")
+            setImmediateLyrics("Midnight City", "Midnight City lyric")
+            setImmediateLyrics("Let It Happen", "Let It Happen lyric")
+        }
+        val repo = CompositeLyricsRepository(lyricsDao, historyDao, listOf(provider))
+        val engine = MediaSessionPipelineEngine(
+            scope = scope,
+            repository = CompositeLyricsPipelineRepository(repo),
+            offsetStore = FakeTrackOffsetStore()
+        )
+
+        try {
+            // 1. Spotify playing -> then paused
+            val spotifyPaused = songSnapshot(
+                pkg = "com.spotify.music",
+                state = PlaybackState.STATE_PAUSED,
+                title = "Track One",
+                artist = "Artist One"
+            )
+            engine.attachSession("tokSpotify", spotifyPaused)
+            awaitCondition { engine.currentLyrics.value?.title == "Track One" }
+
+            // 2. YouTube starts playing a music track (- Topic / album metadata) while Spotify is paused
+            val ytMusicVideo = MediaSessionSnapshot(
+                packageName = "com.google.android.youtube",
+                appName = "YouTube",
+                playbackState = PlaybackState.STATE_PLAYING,
+                positionMs = 2_000L,
+                hasMetadata = true,
+                title = "Midnight City",
+                artist = "M83 - Topic",
+                durationMs = 243_000L
+            )
+            val selYt = MediaSessionSelector.selectBestController(
+                listOf(
+                    MediaControllerCandidate("tokSpotify", spotifyPaused, spotifyPaused),
+                    MediaControllerCandidate("tokYT", ytMusicVideo, ytMusicVideo)
+                ),
+                currentToken = engine.currentSessionToken
+            )
+            assertEquals("tokYT", selYt.selected?.token)
+            assertTrue(engine.attachSession(selYt.selected?.token, selYt.selected?.snapshot))
+            awaitCondition { engine.activeLyricLine.value == "Midnight City lyric" }
+            assertEquals("YouTube", engine.playbackState.value.track?.sourceAppName)
+
+            // 3. YouTube pauses, Chrome starts playing Spotify Web / YT Music Web
+            val ytPaused = ytMusicVideo.copy(playbackState = PlaybackState.STATE_PAUSED)
+            val chromeMusic = MediaSessionSnapshot(
+                packageName = "com.android.chrome",
+                appName = "Chrome",
+                playbackState = PlaybackState.STATE_PLAYING,
+                positionMs = 3_000L,
+                hasMetadata = true,
+                title = "Let It Happen",
+                artist = "Tame Impala",
+                album = "Currents",
+                mediaUri = "https://open.spotify.com/track/2X485T9Z5Ly0xyaghN73ed",
+                durationMs = 467_000L
+            )
+            val selChrome = MediaSessionSelector.selectBestController(
+                listOf(
+                    MediaControllerCandidate("tokYT", ytPaused, ytPaused),
+                    MediaControllerCandidate("tokChrome", chromeMusic, chromeMusic)
+                ),
+                currentToken = engine.currentSessionToken
+            )
+            assertEquals("tokChrome", selChrome.selected?.token)
+            assertTrue(engine.attachSession(selChrome.selected?.token, selChrome.selected?.snapshot))
+            awaitCondition { engine.activeLyricLine.value == "Let It Happen lyric" }
+            assertEquals("Chrome", engine.playbackState.value.track?.sourceAppName)
+
+            // 4. Chrome switches to generic non-music video while no eligible session exists -> stale lyrics cleared
+            val chromeNews = MediaSessionSnapshot(
+                packageName = "com.android.chrome",
+                appName = "Chrome",
+                playbackState = PlaybackState.STATE_PLAYING,
+                hasMetadata = true,
+                title = "Morning News Highlights",
+                artist = "Daily News",
+                album = "YouTube",
+                durationMs = 240_000L
+            )
+            val selNone = MediaSessionSelector.selectBestController(
+                listOf(MediaControllerCandidate("tokChrome", chromeNews, chromeNews)),
+                currentToken = engine.currentSessionToken
+            )
+            assertNull(selNone.selected)
+            engine.invalidateActiveSession(clearTrack = true)
+            assertNull(engine.playbackState.value.track)
+            assertNull(engine.currentLyrics.value)
+            assertNull(engine.activeLyricLine.value)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `destroyed active session hands over to remaining active session and rapid switching ignores delayed responses`() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+        val lyricsDao = InMemoryLyricsDao()
+        val historyDao = InMemorySongHistoryDao()
+        val provider = ControllableLyricsProvider()
+        val (deferredA, enteredA) = provider.deferLyricsFor("Song Alpha")
+        val (deferredB, enteredB) = provider.deferLyricsFor("Song Beta")
+        provider.setImmediateLyrics("Song Gamma", "Fresh Gamma lyric")
+
+        val repo = CompositeLyricsRepository(lyricsDao, historyDao, listOf(provider))
+        val engine = MediaSessionPipelineEngine(
+            scope = scope,
+            repository = CompositeLyricsPipelineRepository(repo),
+            offsetStore = FakeTrackOffsetStore()
+        )
+
+        try {
+            val snapA = songSnapshot(pkg = "com.spotify.music", title = "Song Alpha", artist = "Artist A")
+            val snapB = songSnapshot(pkg = "com.apple.android.music", title = "Song Beta", artist = "Artist B")
+            val snapC = songSnapshot(pkg = "com.google.android.apps.youtube.music", title = "Song Gamma", artist = "Artist C")
+
+            // Rapidly switch A -> B -> C while A and B requests are still pending
+            engine.attachSession("tokA", snapA)
+            enteredA.await()
+            engine.attachSession("tokB", snapB)
+            enteredB.await()
+
+            // A is destroyed while C is active alongside B (paused)
+            val selAfterDestroy = MediaSessionSelector.selectBestController(
+                listOf(
+                    MediaControllerCandidate("tokB", snapB.copy(playbackState = PlaybackState.STATE_PAUSED), snapB),
+                    MediaControllerCandidate("tokC", snapC, snapC)
+                ),
+                currentToken = engine.currentSessionToken
+            )
+            assertEquals("tokC", selAfterDestroy.selected?.token)
+            engine.attachSession("tokC", snapC)
+            awaitCondition { !engine.isLoadingLyrics.value && engine.activeLyricLine.value == "Fresh Gamma lyric" }
+
+            // Out-of-order stale responses arrive from A and B
+            deferredB.complete(
+                Result.success(
+                    ParsedLyrics(
+                        title = "Song Beta",
+                        artist = "Artist B",
+                        isSynced = true,
+                        lines = listOf(LyricLine(1_000L, "STALE BETA")),
+                        plainText = "STALE BETA",
+                        rawContent = "[00:01.00]STALE BETA",
+                        source = provider.name
+                    )
+                )
+            )
+            deferredA.complete(
+                Result.success(
+                    ParsedLyrics(
+                        title = "Song Alpha",
+                        artist = "Artist A",
+                        isSynced = true,
+                        lines = listOf(LyricLine(1_000L, "STALE ALPHA")),
+                        plainText = "STALE ALPHA",
+                        rawContent = "[00:01.00]STALE ALPHA",
+                        source = provider.name
+                    )
+                )
+            )
+            delay(50)
+
+            assertEquals("Song Gamma", engine.playbackState.value.track?.title)
+            assertEquals("Fresh Gamma lyric", engine.activeLyricLine.value)
+            assertEquals("Song Gamma", engine.currentLyrics.value?.title)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `same-session metadata refinement preserves valid lyrics and buffering avoids bouncing to paused app`() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.Unconfined + SupervisorJob())
+        val lyricsDao = InMemoryLyricsDao()
+        val historyDao = InMemorySongHistoryDao()
+        val provider = ControllableLyricsProvider().apply {
+            setImmediateLyrics("Hold On", "Hold on lyric")
+        }
+        val repo = CompositeLyricsRepository(lyricsDao, historyDao, listOf(provider))
+        val engine = MediaSessionPipelineEngine(
+            scope = scope,
+            repository = CompositeLyricsPipelineRepository(repo),
+            offsetStore = FakeTrackOffsetStore()
+        )
+
+        try {
+            val initial = songSnapshot(
+                pkg = "com.spotify.music",
+                state = PlaybackState.STATE_PLAYING,
+                title = "Hold On",
+                artist = "Artist"
+            )
+            engine.attachSession("tokHold", initial)
+            awaitCondition { engine.activeLyricLine.value == "Hold on lyric" }
+            val lyricsBeforeMetadata = engine.currentLyrics.value
+
+            // Delayed artwork URI arrives for the exact same track & session -> keep lyrics, don't re-fetch
+            val withArtwork = initial.copy(hasArtwork = true, artUri = "content://art/123")
+            engine.updateMetadata("tokHold", withArtwork, force = false)
+            assertEquals("content://art/123", engine.playbackState.value.track?.albumArtUri)
+            assertEquals(lyricsBeforeMetadata, engine.currentLyrics.value)
+            assertEquals(1, provider.fetchedQueries.size)
+
+            // Current session buffers temporarily while another paused session exists -> keep current session
+            val bufferingCurrent = withArtwork.copy(playbackState = PlaybackState.STATE_BUFFERING)
+            val otherPaused = songSnapshot(
+                pkg = "com.apple.android.music",
+                state = PlaybackState.STATE_PAUSED,
+                title = "Background Song",
+                artist = "Other"
+            )
+            val selDuringBuffering = MediaSessionSelector.selectBestController(
+                listOf(
+                    MediaControllerCandidate("tokOther", otherPaused, otherPaused),
+                    MediaControllerCandidate("tokHold", bufferingCurrent, bufferingCurrent)
+                ),
+                currentToken = engine.currentSessionToken
+            )
+            assertEquals("tokHold", selDuringBuffering.selected?.token)
+
+            engine.updatePlaybackState("tokHold", PlaybackState.STATE_BUFFERING, 5_500L, 0.0f)
+            assertTrue(engine.playbackState.value.hasActiveSession)
+            assertTrue(engine.playbackState.value.isPlaying) // Stays stable during buffering
+            assertEquals("Hold On", engine.playbackState.value.track?.title)
+
+            // No active sessions clears everything cleanly
+            val selEmpty = MediaSessionSelector.selectBestController<MediaSessionSnapshot>(emptyList(), engine.currentSessionToken)
+            assertNull(selEmpty.selected)
+            engine.invalidateActiveSession(clearTrack = true)
+            assertFalse(engine.playbackState.value.hasActiveSession)
+            assertNull(engine.playbackState.value.track)
+            assertNull(engine.currentLyrics.value)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `SessionCallbackRegistry registers unique observers once and unregisters vanished or cleared sessions`() {
+        val registered = mutableListOf<String>()
+        val unregistered = mutableListOf<String>()
+        val registry = SessionCallbackRegistry<String, String>(
+            register = { token, controller ->
+                val cb = "cb-$token"
+                registered.add("$controller:$cb")
+                cb
+            },
+            unregister = { controller, cb ->
+                unregistered.add("$controller:$cb")
+            }
+        )
+
+        // Initial Spotify + Chrome controllers
+        registry.sync(listOf("tok1" to "Spotify", "tok2" to "Chrome"))
+        assertEquals(2, registry.trackedCount())
+        assertEquals(listOf("Spotify:cb-tok1", "Chrome:cb-tok2"), registered)
+
+        // Reordered sync with same tokens + new YouTube token does NOT duplicate tok1/tok2
+        registry.sync(listOf("tok2" to "Chrome", "tok3" to "YouTube", "tok1" to "Spotify"))
+        assertEquals(3, registry.trackedCount())
+        assertEquals(3, registered.size)
+        assertTrue(unregistered.isEmpty())
+
+        // Spotify session disappears -> only tok1 is unregistered
+        registry.sync(listOf("tok2" to "Chrome", "tok3" to "YouTube"))
+        assertEquals(2, registry.trackedCount())
+        assertFalse(registry.isTokenTracked("tok1"))
+        assertEquals(listOf("Spotify:cb-tok1"), unregistered)
+
+        // Disconnect/destroy clears all remaining callbacks
+        registry.clear()
+        assertEquals(0, registry.trackedCount())
+        assertEquals(listOf("Spotify:cb-tok1", "Chrome:cb-tok2", "YouTube:cb-tok3"), unregistered)
+    }
 }
