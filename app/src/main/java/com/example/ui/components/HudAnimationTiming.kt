@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import com.example.domain.lyricsengine.LyricsTimingEngine
 import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.pow
@@ -65,6 +66,33 @@ object HudAnimationTiming {
         if (!isPlaying) return anchorPositionMs
         val elapsed = (nowMs - anchorTimestampMs).coerceAtLeast(0L)
         return anchorPositionMs + (elapsed * sanitizeSpeed(playbackSpeed)).toLong()
+    }
+
+    /**
+     * Computes the HUD playback position already projected onto the synchronized lyric timeline
+     * using the same offset adjustment helper as line activation.
+     */
+    fun calculateLyricPositionMs(
+        isPlaying: Boolean,
+        anchorPositionMs: Long,
+        playbackSpeed: Float,
+        anchorTimestampMs: Long,
+        nowMs: Long,
+        lyricsOffsetMs: Long = 0L,
+        trackOffsetMs: Long = 0L
+    ): Long {
+        val rawPosMs = calculatePositionMs(
+            isPlaying = isPlaying,
+            anchorPositionMs = anchorPositionMs,
+            playbackSpeed = playbackSpeed,
+            anchorTimestampMs = anchorTimestampMs,
+            nowMs = nowMs
+        )
+        return LyricsTimingEngine.adjustPositionForLyrics(
+            positionMs = rawPosMs,
+            lyricsOffsetMs = lyricsOffsetMs,
+            trackOffsetMs = trackOffsetMs
+        )
     }
 
     fun reconcilePlaybackState(

@@ -6,6 +6,18 @@ import com.example.data.model.WordTiming
 object LyricsTimingEngine {
 
     /**
+     * Translates a raw playback position onto the synchronized lyric timeline by applying
+     * both the provider/LRC header offset (`lyricsOffsetMs`) and the user's track delay
+     * offset (`trackOffsetMs`). Shared by line activation and HUD word synchronization so
+     * offsets are applied identically and never double-counted.
+     */
+    fun adjustPositionForLyrics(
+        positionMs: Long,
+        lyricsOffsetMs: Long = 0L,
+        trackOffsetMs: Long = 0L
+    ): Long = positionMs + lyricsOffsetMs + trackOffsetMs
+
+    /**
      * Calculates progressive completion for an individual word (0.0f to 1.0f).
      * Returns 0f if the word hasn't started yet,
      * Returns 1f if the word has completed,

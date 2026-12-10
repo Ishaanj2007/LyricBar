@@ -476,14 +476,29 @@ class OverlayService : Service() {
                 prefs to cachedCustomFontPath
             }
 
+            val lyricsWithOffsetFlow = combine(
+                playbackManager.currentLyrics,
+                playbackManager.trackOffsetMs
+            ) { lyrics, trackOffset ->
+                lyrics to trackOffset
+            }
+
             combine(
                 playbackManager.activeLyricObject,
-                playbackManager.currentLyrics,
+                lyricsWithOffsetFlow,
                 playbackManager.playbackState,
                 prefsWithFontsFlow,
                 displayGeometryFlow
-            ) { lineObj, lyrics, playbackState, prefsWithFont, geometry ->
-                OverlayStateBundle(lineObj, lyrics, playbackState, prefsWithFont.first, prefsWithFont.second, geometry)
+            ) { lineObj, lyricsWithOffset, playbackState, prefsWithFont, geometry ->
+                OverlayStateBundle(
+                    lineObj = lineObj,
+                    lyrics = lyricsWithOffset.first,
+                    trackOffsetMs = lyricsWithOffset.second,
+                    playbackState = playbackState,
+                    prefs = prefsWithFont.first,
+                    resolvedCustomFontPath = prefsWithFont.second,
+                    geometry = geometry
+                )
             }.collect { bundle ->
                 val view = overlayView ?: return@collect
                 val params = layoutParams ?: return@collect
@@ -491,6 +506,7 @@ class OverlayService : Service() {
                 val resolvedCustomFontPath = bundle.resolvedCustomFontPath
                 val lineObj = bundle.lineObj
                 val lyrics = bundle.lyrics
+                val trackOffsetMs = bundle.trackOffsetMs
                 val playbackState = bundle.playbackState
                 val geometry = bundle.geometry
 
@@ -517,8 +533,14 @@ class OverlayService : Service() {
                     view.trackDurationMs = if (trackDurationSec > 0) trackDurationSec * 1000L else null
                 }
 
-                // 2. Update next timestamp BEFORE activeLyricLine so layout & animation window are accurate on first pass
-                val currentLyricsKey = lyrics?.let { "${trackKey.orEmpty()}|${it.title}|${it.artist}|${it.lines.size}" }
+                // 2. Keep HUD word/scroll timing offsets synchronized BEFORE activeLyricLine layout & loop checks
+                view.setTimingOffsets(
+                    lyricsOffsetMs = lyrics?.offsetMs ?: 0L,
+                    trackOffsetMs = trackOffsetMs
+                )
+
+                // 3. Update next timestamp BEFORE activeLyricLine so layout & animation window are accurate on first pass
+                val currentLyricsKey = lyrics?.let { "${trackKey.orEmpty()}|${it.title}|${it.artist}|${it.lines.size}|${it.offsetMs}" }
                 if (trackChanged || lineObj != lastAppliedLine || currentLyricsKey != lastAppliedLyricsKey) {
                     lastAppliedLine = lineObj
                     lastAppliedLyricsKey = currentLyricsKey
@@ -1089,6 +1111,7 @@ class OverlayService : Service() {
     private data class OverlayStateBundle(
         val lineObj: com.example.data.model.LyricLine?,
         val lyrics: com.example.data.model.ParsedLyrics?,
+        val trackOffsetMs: Long,
         val playbackState: com.example.data.model.PlaybackStateInfo,
         val prefs: com.example.data.preferences.UserPreferences,
         val resolvedCustomFontPath: String?,

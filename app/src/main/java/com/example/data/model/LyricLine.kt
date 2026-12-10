@@ -113,7 +113,11 @@ data class ParsedLyrics(
 
     fun findActiveIndex(currentPositionMs: Long, trackOffsetMs: Long = 0L): Int {
         if (!isSynced || lines.isEmpty() || !hasValidLyrics) return -1
-        val adjustedPos = currentPositionMs + offsetMs + trackOffsetMs
+        val adjustedPos = com.example.domain.lyricsengine.LyricsTimingEngine.adjustPositionForLyrics(
+            positionMs = currentPositionMs,
+            lyricsOffsetMs = offsetMs,
+            trackOffsetMs = trackOffsetMs
+        )
         var activeIndex = -1
 
         if (isSorted) {

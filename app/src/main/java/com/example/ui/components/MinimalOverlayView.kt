@@ -252,6 +252,8 @@ class MinimalOverlayView(
     private var lastPositionMs: Long = 0L
     private var playbackSpeed: Float = 1.0f
     private var lastUpdatedTimestamp: Long = 0L
+    private var lyricsOffsetMs: Long = 0L
+    private var trackOffsetMs: Long = 0L
     private var isScreenOn: Boolean = true
 
     // Frame animation loop control (single Choreographer VSYNC clock)
@@ -1073,17 +1075,51 @@ class MinimalOverlayView(
 
         if (!wasPlaying || reconciled.isSeeking) {
             cancelTransition(snapToEnd = true)
+            val adjustedAnchorPosMs = com.example.domain.lyricsengine.LyricsTimingEngine.adjustPositionForLyrics(
+                positionMs = lastPositionMs,
+                lyricsOffsetMs = lyricsOffsetMs,
+                trackOffsetMs = trackOffsetMs
+            )
             if (singleLineMode && maxScrollX > 0f) {
-                updateHorizontalScrollTarget(lastPositionMs)
+                updateHorizontalScrollTarget(adjustedAnchorPosMs)
                 currentScrollX = targetScrollX
             }
             if (maxScrollY > 0f) {
-                updateScrollTarget(lastPositionMs)
+                updateScrollTarget(adjustedAnchorPosMs)
                 currentScrollY = targetScrollY
             }
         }
 
         startLoopIfNeeded()
+    }
+
+    /**
+     * Synchronizes the floating HUD's word-level highlighting, line-timed sweep,
+     * and auto-scroll timeline with the exact same LRC/track delay offsets used for
+     * active line selection. Offsets are kept separate from raw playback anchors so
+     * they are applied once cleanly without double-counting.
+     */
+    fun setTimingOffsets(lyricsOffsetMs: Long, trackOffsetMs: Long) {
+        if (this.lyricsOffsetMs == lyricsOffsetMs && this.trackOffsetMs == trackOffsetMs) {
+            return
+        }
+        this.lyricsOffsetMs = lyricsOffsetMs
+        this.trackOffsetMs = trackOffsetMs
+
+        val adjustedPosMs = getCalculatedPositionMs()
+        if (singleLineMode && maxScrollX > 0f && adaptiveScrollingEnabled) {
+            updateHorizontalScrollTarget(adjustedPosMs)
+            if (!isPlaying) currentScrollX = targetScrollX
+        }
+        if (maxScrollY > 0f) {
+            updateScrollTarget(adjustedPosMs)
+            if (!isPlaying) currentScrollY = targetScrollY
+        }
+
+        startLoopIfNeeded()
+        if (!isLoopRunning) {
+            invalidate()
+        }
     }
 
     fun setScreenOn(screenOn: Boolean) {
@@ -1094,12 +1130,14 @@ class MinimalOverlayView(
     }
 
     fun getCalculatedPositionMs(): Long {
-        return HudAnimationTiming.calculatePositionMs(
+        return HudAnimationTiming.calculateLyricPositionMs(
             isPlaying = isPlaying,
             anchorPositionMs = lastPositionMs,
             playbackSpeed = playbackSpeed,
             anchorTimestampMs = lastUpdatedTimestamp,
-            nowMs = System.currentTimeMillis()
+            nowMs = System.currentTimeMillis(),
+            lyricsOffsetMs = lyricsOffsetMs,
+            trackOffsetMs = trackOffsetMs
         )
     }
 
