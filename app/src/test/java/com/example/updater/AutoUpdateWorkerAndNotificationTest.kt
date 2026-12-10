@@ -615,10 +615,18 @@ class AutoUpdateWorkerAndNotificationTest {
     @Test
     fun concurrentManualAndWorkerChecksAreSerializedAndDeduplicated() = runBlocking {
         val serverCalls = AtomicInteger(0)
+        val inFlight = AtomicInteger(0)
+        val maxConcurrentCalls = AtomicInteger(0)
         val client = fakeHttpClient { req ->
-            serverCalls.incrementAndGet()
-            Thread.sleep(150)
-            jsonResponse(req, 200, releaseJson(tag = "v2.5.3"))
+            val current = inFlight.incrementAndGet()
+            maxConcurrentCalls.accumulateAndGet(current, ::maxOf)
+            try {
+                serverCalls.incrementAndGet()
+                Thread.sleep(150)
+                jsonResponse(req, 200, releaseJson(tag = "v2.5.3"))
+            } finally {
+                inFlight.decrementAndGet()
+            }
         }
 
         val dsScope = CoroutineScope(Dispatchers.IO + Job())
@@ -635,9 +643,21 @@ class AutoUpdateWorkerAndNotificationTest {
 
             val workerJob = async(Dispatchers.IO) { engine.performCheck(UpdateCheckTrigger.WORKER) }
             val manualJob = async(Dispatchers.IO) { engine.performCheck(UpdateCheckTrigger.MANUAL) }
-            val outcomes = awaitAll(workerJob, manualJob)
+            val (workerOutcome, manualOutcome) = awaitAll(workerJob, manualJob).let { it[0] to it[1] }
 
-            assertTrue(outcomes.all { it is UpdateCheckOutcome.UpdateAvailable })
+            // Manual checks never skip due to recent-check debounce; worker checks either run
+            // (if scheduled first) or return SkippedRecent (if manual acquired the mutex first).
+            assertTrue(
+                "Manual check should complete with UpdateAvailable, got $manualOutcome",
+                manualOutcome is UpdateCheckOutcome.UpdateAvailable
+            )
+            assertTrue(
+                "Worker check must serialize as UpdateAvailable or SkippedRecent, got $workerOutcome",
+                workerOutcome is UpdateCheckOutcome.UpdateAvailable ||
+                    workerOutcome is UpdateCheckOutcome.SkippedRecent
+            )
+            assertEquals("Mutex must serialize overlapping checks", 1, maxConcurrentCalls.get())
+            assertTrue("Expected 1 or 2 serialized HTTP requests, got ${serverCalls.get()}", serverCalls.get() in 1..2)
             assertEquals("Only one notification must be posted across overlapping checks", 1, notifier.postedReleases.size)
             assertEquals("2.5.3", prefsRepo.userPreferencesFlow.first().lastNotifiedUpdateVersion)
             assertNotNull(engine.loadCachedAvailableReleaseOrNull())
