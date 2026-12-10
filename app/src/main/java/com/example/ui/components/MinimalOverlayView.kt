@@ -42,8 +42,12 @@ class MinimalOverlayView(
 
     private val containerRect = android.graphics.RectF()
 
-    // Pre-allocated paints to guarantee zero object allocation during onDraw
-    private val wordActivePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    // Pre-allocated paints to guarantee zero object allocation during onDraw.
+    // Include SUBPIXEL_TEXT_FLAG and LINEAR_TEXT_FLAG so smooth subpixel scrolling and vertical
+    // transitions never snap glyph strokes/baselines onto integer pixel boundaries.
+    private val wordActivePaint = TextPaint(
+        Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
+    ).apply {
         color = HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR
         textAlign = Paint.Align.LEFT
         isFakeBoldText = false
@@ -51,25 +55,33 @@ class MinimalOverlayView(
 
     // Shadow-free active glyph paint for glowing karaoke passes so dark contrast shadows
     // never mute or muddy the luminous active-word halo underneath.
-    private val wordKaraokeCrispPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val wordKaraokeCrispPaint = TextPaint(
+        Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
+    ).apply {
         color = HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR
         textAlign = Paint.Align.LEFT
         isFakeBoldText = false
     }
 
-    private val wordInactivePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val wordInactivePaint = TextPaint(
+        Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
+    ).apply {
         color = HudColorSystem.DEFAULT_INACTIVE_LYRIC_COLOR
         textAlign = Paint.Align.LEFT
         isFakeBoldText = false
     }
 
-    private val previousTextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val previousTextPaint = TextPaint(
+        Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
+    ).apply {
         color = HudColorSystem.DEFAULT_INACTIVE_LYRIC_COLOR
         textAlign = Paint.Align.LEFT
         isFakeBoldText = false
     }
 
-    private val wordGlowPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val wordGlowPaint = TextPaint(
+        Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
+    ).apply {
         color = HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR
         textAlign = Paint.Align.LEFT
         isFakeBoldText = false
@@ -84,7 +96,9 @@ class MinimalOverlayView(
         )
     }
 
-    private val wordPeakGlowPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val wordPeakGlowPaint = TextPaint(
+        Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
+    ).apply {
         color = HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR
         textAlign = Paint.Align.LEFT
         isFakeBoldText = false
@@ -99,7 +113,9 @@ class MinimalOverlayView(
         )
     }
 
-    private val blurRevealPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val blurRevealPaint = TextPaint(
+        Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG
+    ).apply {
         color = HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR
         textAlign = Paint.Align.LEFT
         isFakeBoldText = false
@@ -214,7 +230,9 @@ class MinimalOverlayView(
     private var totalLayoutChars: Int = 0
 
     private var animProgress: Float = 1f
-    private var transitionAnimator: ValueAnimator? = null
+    private var isTransitionRunning: Boolean = false
+    private var transitionStartNanos: Long = 0L
+    private var transitionDurationNanos: Long = 0L
 
     // Vertical auto-scroll state
     private var maxScrollY: Float = 0f
@@ -229,14 +247,27 @@ class MinimalOverlayView(
     private var previousScrollX: Float = 0f
 
     // Playback and synchronization state
+    private var playbackSyncSnapshot = HudAnimationTiming.PlaybackSyncSnapshot()
     private var isPlaying: Boolean = false
     private var lastPositionMs: Long = 0L
     private var playbackSpeed: Float = 1.0f
     private var lastUpdatedTimestamp: Long = 0L
     private var isScreenOn: Boolean = true
 
-    // Frame animation loop control
+    // Frame animation loop control (single Choreographer VSYNC clock)
     private var isLoopRunning: Boolean = false
+    private var lastFrameNanos: Long = 0L
+
+    private fun cancelTransition(snapToEnd: Boolean = false) {
+        isTransitionRunning = false
+        transitionStartNanos = 0L
+        transitionDurationNanos = 0L
+        if (snapToEnd) {
+            previousLayoutLines = emptyList()
+            animProgress = 1f
+            blurRevealPaint.clearShadowLayer()
+        }
+    }
 
     private fun getNormalizedStyle(): String {
         return when (animationStyle) {
@@ -255,22 +286,28 @@ class MinimalOverlayView(
      * Prevents continuous rendering loops when lyrics are static, untimed, or between active phrases.
      */
     fun isAnimationActive(posMs: Long = getCalculatedPositionMs()): Boolean {
-        if (!isPlaying || !isAttachedToWindow || !isScreenOn || visibility != VISIBLE) {
+        if (!isAttachedToWindow || !isScreenOn || visibility != VISIBLE) {
             return false
         }
 
-        // 1. Line transition animation is actively running
-        if (transitionAnimator?.isRunning == true) {
+        // 1. Line transition animation is actively running (even if paused mid-transition)
+        if (isTransitionRunning && animProgress < 1f) {
             return true
         }
 
+        if (!isPlaying) {
+            return false
+        }
+
         // 2. Smooth vertical auto-scroll in motion
-        if (maxScrollY > 0f && abs(targetScrollY - currentScrollY) > 0.3f) {
+        if (maxScrollY > 0f && abs(targetScrollY - currentScrollY) > HudAnimationTiming.SCROLL_SNAP_EPSILON_PX) {
             return true
         }
 
         // 3. Smooth horizontal auto-scroll in motion
-        if (singleLineMode && maxScrollX > 0f && adaptiveScrollingEnabled && abs(targetScrollX - currentScrollX) > 0.3f) {
+        if (singleLineMode && maxScrollX > 0f && adaptiveScrollingEnabled &&
+            abs(targetScrollX - currentScrollX) > HudAnimationTiming.SCROLL_SNAP_EPSILON_PX
+        ) {
             return true
         }
 
@@ -326,7 +363,7 @@ class MinimalOverlayView(
                     posMs in lineStart..(lineStart + duration + 50L)
                 }
             }
-            // Static line-timed styles only require frames while transitionAnimator runs
+            // Static line-timed styles only require frames while the line transition runs
             else -> false
         }
     }
@@ -335,31 +372,52 @@ class MinimalOverlayView(
         override fun run() {
             if (!isAttachedToWindow || !isScreenOn || visibility != VISIBLE) {
                 isLoopRunning = false
+                lastFrameNanos = 0L
                 return
+            }
+
+            val nowNanos = System.nanoTime()
+            val dtMs = if (lastFrameNanos > 0L) {
+                ((nowNanos - lastFrameNanos) / 1_000_000f).coerceIn(0f, HudAnimationTiming.MAX_FRAME_DELTA_MS)
+            } else {
+                16.67f
+            }
+            lastFrameNanos = nowNanos
+
+            if (isTransitionRunning) {
+                val nextProgress = HudAnimationTiming.computeDecelerateProgress(
+                    elapsedNanos = (nowNanos - transitionStartNanos).coerceAtLeast(0L),
+                    durationNanos = transitionDurationNanos,
+                    factor = 1.5f
+                )
+                animProgress = nextProgress
+                if (nextProgress >= 1f) {
+                    animProgress = 1f
+                    isTransitionRunning = false
+                    previousLayoutLines = emptyList()
+                }
             }
 
             val posMs = getCalculatedPositionMs()
 
-            // Update smooth vertical auto-scroll towards active line
+            // Update smooth vertical auto-scroll towards active line (frame-rate independent)
             if (maxScrollY > 0f) {
                 updateScrollTarget(posMs)
-                val diff = targetScrollY - currentScrollY
-                if (abs(diff) > 0.3f) {
-                    currentScrollY += diff * 0.16f
-                } else {
-                    currentScrollY = targetScrollY
-                }
+                currentScrollY = HudAnimationTiming.smoothApproach(
+                    current = currentScrollY,
+                    target = targetScrollY,
+                    dtMs = dtMs
+                )
             }
 
-            // Update smooth horizontal auto-scroll for single-line mode
+            // Update smooth horizontal auto-scroll for single-line mode (frame-rate independent)
             if (singleLineMode && maxScrollX > 0f && adaptiveScrollingEnabled) {
                 updateHorizontalScrollTarget(posMs)
-                val diffX = targetScrollX - currentScrollX
-                if (abs(diffX) > 0.3f) {
-                    currentScrollX += diffX * 0.16f
-                } else {
-                    currentScrollX = targetScrollX
-                }
+                currentScrollX = HudAnimationTiming.smoothApproach(
+                    current = currentScrollX,
+                    target = targetScrollX,
+                    dtMs = dtMs
+                )
             } else {
                 currentScrollX = 0f
                 targetScrollX = 0f
@@ -371,6 +429,7 @@ class MinimalOverlayView(
                 postOnAnimation(this)
             } else {
                 isLoopRunning = false
+                lastFrameNanos = 0L
             }
         }
     }
@@ -388,15 +447,7 @@ class MinimalOverlayView(
             field = sanitizedLine
 
             if (!isSameLyricEntry(oldLine, sanitizedLine, oldText, newText)) {
-                val currentStyle = when (animationStyle) {
-                    "KARAOKE", "APPLE_MUSIC" -> "KARAOKE"
-                    "SMOOTH_SLIDE", "SMOOTH_SLIDE_UP", "SOFT_FADE", "SCALE_POP" -> "SMOOTH_SLIDE"
-                    "FADE", "FADE_IN_OUT" -> "FADE"
-                    "BLUR_REVEAL", "BLUR" -> "BLUR_REVEAL"
-                    "TYPEWRITER" -> "TYPEWRITER"
-                    "INSTANT", "MINIMAL_STATIC" -> "INSTANT"
-                    else -> "KARAOKE"
-                }
+                val currentStyle = getNormalizedStyle()
 
                 // Check for normal forward sequential lyric advance
                 val isNormalSequentialAdvance = oldLine != null && sanitizedLine != null &&
@@ -408,25 +459,22 @@ class MinimalOverlayView(
                     previousLayoutLines = currentLayoutLines.toList()
                     startUpwardTransition()
                 } else {
-                    transitionAnimator?.cancel()
-                    previousLayoutLines = emptyList()
-                    animProgress = 1f
+                    cancelTransition(snapToEnd = true)
                 }
                 previousScrollX = currentScrollX
                 previousScrollY = currentScrollY
                 currentScrollX = 0f
                 targetScrollX = 0f
+                currentScrollY = 0f
+                targetScrollY = 0f
                 if (text != newText) {
                     text = newText
                 } else {
-                    recalculateLayout()
+                    recalculateLayout(resetScroll = true)
                 }
-                if (isPlaying) {
-                    startLoopIfNeeded()
-                }
+                startLoopIfNeeded()
             } else {
-                invalidate()
-                if (isPlaying) {
+                if (isPlaying || isTransitionRunning) {
                     startLoopIfNeeded()
                 }
             }
@@ -607,10 +655,7 @@ class MinimalOverlayView(
         set(value) {
             if (field != value) {
                 field = value
-                transitionAnimator?.cancel()
-                previousLayoutLines = emptyList()
-                animProgress = 1f
-                blurRevealPaint.clearShadowLayer()
+                cancelTransition(snapToEnd = true)
                 recalculateLayout()
                 startLoopIfNeeded()
                 invalidate()
@@ -654,7 +699,12 @@ class MinimalOverlayView(
         set(value) {
             if (field != value) {
                 field = value
-                invalidate()
+                if (isPlaying || isTransitionRunning) {
+                    startLoopIfNeeded()
+                }
+                if (!isLoopRunning) {
+                    invalidate()
+                }
             }
         }
 
@@ -996,32 +1046,39 @@ class MinimalOverlayView(
         updatedTimestamp: Long
     ) {
         val wasPlaying = isPlaying
-        val posDiff = abs(positionMs - lastPositionMs)
-        val isSeeking = posDiff > 1500L
+        val nowMs = System.currentTimeMillis()
+        val reconciled = HudAnimationTiming.reconcilePlaybackState(
+            current = playbackSyncSnapshot,
+            newPlaying = playing,
+            newPositionMs = positionMs,
+            newSpeed = speed,
+            newUpdatedTimestampMs = updatedTimestamp,
+            nowMs = nowMs
+        )
+        if (!reconciled.changed) {
+            return
+        }
 
-        isPlaying = playing
-        lastPositionMs = positionMs
-        playbackSpeed = if (speed > 0f) speed else 1.0f
-        lastUpdatedTimestamp = updatedTimestamp
+        playbackSyncSnapshot = reconciled.snapshot
+        isPlaying = reconciled.snapshot.isPlaying
+        lastPositionMs = reconciled.snapshot.anchorPositionMs
+        playbackSpeed = reconciled.snapshot.playbackSpeed
+        lastUpdatedTimestamp = reconciled.snapshot.anchorTimestampMs
 
         if (!playing) {
-            transitionAnimator?.cancel()
             stopLoop()
             invalidate()
             return
         }
 
-        if (!wasPlaying || isSeeking) {
-            transitionAnimator?.cancel()
-            previousLayoutLines = emptyList()
-            animProgress = 1f
-            blurRevealPaint.clearShadowLayer()
+        if (!wasPlaying || reconciled.isSeeking) {
+            cancelTransition(snapToEnd = true)
             if (singleLineMode && maxScrollX > 0f) {
-                updateHorizontalScrollTarget(positionMs)
+                updateHorizontalScrollTarget(lastPositionMs)
                 currentScrollX = targetScrollX
             }
             if (maxScrollY > 0f) {
-                updateScrollTarget(positionMs)
+                updateScrollTarget(lastPositionMs)
                 currentScrollY = targetScrollY
             }
         }
@@ -1031,58 +1088,50 @@ class MinimalOverlayView(
 
     fun setScreenOn(screenOn: Boolean) {
         isScreenOn = screenOn
-        if (screenOn && isPlaying) {
+        if (screenOn && (isPlaying || isTransitionRunning)) {
             startLoopIfNeeded()
         }
     }
 
     fun getCalculatedPositionMs(): Long {
-        if (!isPlaying) return lastPositionMs
-        val elapsed = (System.currentTimeMillis() - lastUpdatedTimestamp).coerceAtLeast(0L)
-        return lastPositionMs + (elapsed * playbackSpeed).toLong()
+        return HudAnimationTiming.calculatePositionMs(
+            isPlaying = isPlaying,
+            anchorPositionMs = lastPositionMs,
+            playbackSpeed = playbackSpeed,
+            anchorTimestampMs = lastUpdatedTimestamp,
+            nowMs = System.currentTimeMillis()
+        )
     }
 
     private fun startUpwardTransition() {
-        transitionAnimator?.cancel()
-        val currentStyle = when (animationStyle) {
-            "KARAOKE", "APPLE_MUSIC" -> "KARAOKE"
-            "SMOOTH_SLIDE", "SMOOTH_SLIDE_UP", "SOFT_FADE", "SCALE_POP" -> "SMOOTH_SLIDE"
-            "FADE", "FADE_IN_OUT" -> "FADE"
-            "BLUR_REVEAL", "BLUR" -> "BLUR_REVEAL"
-            "TYPEWRITER" -> "TYPEWRITER"
-            "INSTANT", "MINIMAL_STATIC" -> "INSTANT"
-            else -> "KARAOKE"
-        }
+        val currentStyle = getNormalizedStyle()
         if (currentStyle == "INSTANT" || currentStyle == "TYPEWRITER") {
-            animProgress = 1f
+            cancelTransition(snapToEnd = true)
             invalidate()
             return
         }
 
-        animProgress = 0f
-        transitionAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            val baseDuration = when (currentStyle) {
-                "KARAOKE" -> 240L
-                "SMOOTH_SLIDE" -> 300L
-                "FADE" -> 360L
-                "BLUR_REVEAL" -> 400L
-                else -> 240L
-            }
-            val speed = when (currentStyle) {
-                "KARAOKE" -> 1.0f // Keep fade-in/fade-out transition timing unchanged for KARAOKE
-                "SMOOTH_SLIDE" -> smoothTransitionSpeed.coerceIn(0.3f, 3.0f)
-                "FADE" -> fadeSpeed.coerceIn(0.3f, 3.0f)
-                "BLUR_REVEAL" -> blurRevealSpeed.coerceIn(0.3f, 3.0f)
-                else -> 1.0f
-            }
-            duration = kotlin.math.round(baseDuration / speed.toDouble()).toLong().coerceIn(100L, 2000L)
-            interpolator = DecelerateInterpolator(1.5f)
-            addUpdateListener { animator ->
-                animProgress = animator.animatedValue as Float
-                invalidate()
-            }
-            start()
+        val baseDuration = when (currentStyle) {
+            "KARAOKE" -> 240L
+            "SMOOTH_SLIDE" -> 300L
+            "FADE" -> 360L
+            "BLUR_REVEAL" -> 400L
+            else -> 240L
         }
+        val speed = when (currentStyle) {
+            "KARAOKE" -> 1.0f // Keep fade-in/fade-out transition timing unchanged for KARAOKE
+            "SMOOTH_SLIDE" -> smoothTransitionSpeed.coerceIn(0.3f, 3.0f)
+            "FADE" -> fadeSpeed.coerceIn(0.3f, 3.0f)
+            "BLUR_REVEAL" -> blurRevealSpeed.coerceIn(0.3f, 3.0f)
+            else -> 1.0f
+        }
+        val durationMs = kotlin.math.round(baseDuration / speed.toDouble()).toLong().coerceIn(100L, 2000L)
+
+        animProgress = 0f
+        isTransitionRunning = true
+        transitionStartNanos = System.nanoTime()
+        transitionDurationNanos = durationMs * 1_000_000L
+        startLoopIfNeeded()
     }
 
     private fun dpToPx(dp: Float): Float {
@@ -1209,20 +1258,26 @@ class MinimalOverlayView(
         )
     }
 
-    private fun recalculateLayout() {
+    private fun recalculateLayout(resetScroll: Boolean = false) {
         currentLayoutLines.clear()
         totalLayoutGraphemes = 0
         totalLayoutChars = 0
         maxScrollY = 0f
-        targetScrollY = 0f
-        currentScrollY = 0f
         maxScrollX = 0f
-        targetScrollX = 0f
-        currentScrollX = 0f
+        if (resetScroll) {
+            targetScrollY = 0f
+            currentScrollY = 0f
+            targetScrollX = 0f
+            currentScrollX = 0f
+        }
 
         val currentLine = activeLyricLine
         val rawText = currentLine?.text ?: text
         if (rawText.isBlank() || width <= 0) {
+            targetScrollY = 0f
+            currentScrollY = 0f
+            targetScrollX = 0f
+            currentScrollX = 0f
             invalidate()
             return
         }
@@ -1249,6 +1304,10 @@ class MinimalOverlayView(
         )
 
         if (result.lines.isEmpty()) {
+            targetScrollY = 0f
+            currentScrollY = 0f
+            targetScrollX = 0f
+            currentScrollX = 0f
             invalidate()
             return
         }
@@ -1258,8 +1317,23 @@ class MinimalOverlayView(
         currentLayoutLines.addAll(result.lines)
         totalLayoutGraphemes = result.totalGraphemes
         totalLayoutChars = result.totalChars
+
+        if (resetScroll) {
+            targetScrollX = 0f
+            currentScrollX = 0f
+            targetScrollY = 0f
+            currentScrollY = 0f
+        } else {
+            currentScrollY = currentScrollY.coerceIn(0f, maxScrollY)
+            targetScrollY = targetScrollY.coerceIn(0f, maxScrollY)
+            currentScrollX = currentScrollX.coerceIn(0f, maxScrollX)
+            targetScrollX = targetScrollX.coerceIn(0f, maxScrollX)
+        }
+
         startLoopIfNeeded()
-        invalidate()
+        if (isLoopRunning) {
+            invalidate()
+        }
     }
 
     private fun updateScrollTarget(posMs: Long) {
@@ -1304,6 +1378,7 @@ class MinimalOverlayView(
     fun startLoopIfNeeded() {
         if (!isAttachedToWindow || !isScreenOn || visibility != VISIBLE) {
             isLoopRunning = false
+            lastFrameNanos = 0L
             return
         }
 
@@ -1311,6 +1386,7 @@ class MinimalOverlayView(
         if (isAnimationActive(posMs)) {
             if (!isLoopRunning) {
                 isLoopRunning = true
+                lastFrameNanos = System.nanoTime()
                 removeCallbacks(frameRunnable)
                 postOnAnimation(frameRunnable)
             }
@@ -1319,6 +1395,7 @@ class MinimalOverlayView(
             if (isLoopRunning) {
                 removeCallbacks(frameRunnable)
                 isLoopRunning = false
+                lastFrameNanos = 0L
             }
             invalidate()
         }
@@ -1326,13 +1403,14 @@ class MinimalOverlayView(
 
     fun stopLoop() {
         removeCallbacks(frameRunnable)
-        transitionAnimator?.cancel()
+        cancelTransition(snapToEnd = true)
         isLoopRunning = false
+        lastFrameNanos = 0L
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (isPlaying) {
+        if (isPlaying || isTransitionRunning) {
             startLoopIfNeeded()
         }
     }
@@ -1341,8 +1419,7 @@ class MinimalOverlayView(
         super.onDetachedFromWindow()
         cancelActiveDrag()
         stopLoop()
-        transitionAnimator?.cancel()
-        transitionAnimator = null
+        cancelTransition(snapToEnd = true)
         holdFeedbackAnimator?.cancel()
         holdFeedbackAnimator = null
         tripleTapFeedbackAnimator?.cancel()

@@ -460,10 +460,21 @@ class OverlayService : Service() {
             var lastAppliedCustomFontPath: String? = null
             var lastAppliedGeometry: HudDisplayGeometry? = null
 
+            var lastFontCheckId: String? = null
+            var lastFontList: List<*>? = null
+            var cachedCustomFontPath: String? = null
+
             val prefsWithFontsFlow = combine(
                 playbackManager.preferencesRepository.userPreferencesFlow,
                 customFontRepository.customFontsFlow
-            ) { prefs, _ -> prefs }
+            ) { prefs, fonts ->
+                if (prefs.selectedCustomFontId != lastFontCheckId || fonts != lastFontList) {
+                    lastFontCheckId = prefs.selectedCustomFontId
+                    lastFontList = fonts
+                    cachedCustomFontPath = customFontRepository.resolveValidFontFile(prefs.selectedCustomFontId)?.absolutePath
+                }
+                prefs to cachedCustomFontPath
+            }
 
             combine(
                 playbackManager.activeLyricObject,
@@ -471,12 +482,13 @@ class OverlayService : Service() {
                 playbackManager.playbackState,
                 prefsWithFontsFlow,
                 displayGeometryFlow
-            ) { lineObj, lyrics, playbackState, prefs, geometry ->
-                OverlayStateBundle(lineObj, lyrics, playbackState, prefs, geometry)
+            ) { lineObj, lyrics, playbackState, prefsWithFont, geometry ->
+                OverlayStateBundle(lineObj, lyrics, playbackState, prefsWithFont.first, prefsWithFont.second, geometry)
             }.collect { bundle ->
                 val view = overlayView ?: return@collect
                 val params = layoutParams ?: return@collect
                 val prefs = bundle.prefs
+                val resolvedCustomFontPath = bundle.resolvedCustomFontPath
                 val lineObj = bundle.lineObj
                 val lyrics = bundle.lyrics
                 val playbackState = bundle.playbackState
@@ -496,9 +508,18 @@ class OverlayService : Service() {
                     return@collect
                 }
 
-                // 1. Update active lyric line and next timestamp ONLY when the line or lyrics change
-                val currentLyricsKey = lyrics?.let { "${it.title}_${it.lines.size}" }
-                if (lineObj != lastAppliedLine || currentLyricsKey != lastAppliedLyricsKey) {
+                // 1. Update track duration BEFORE activeLyricLine so layout/timing queries see fresh duration
+                val trackKey = playbackState.track?.key
+                val trackChanged = trackKey != lastAppliedTrackKey
+                if (trackChanged) {
+                    lastAppliedTrackKey = trackKey
+                    val trackDurationSec = playbackState.track?.durationSec ?: 0
+                    view.trackDurationMs = if (trackDurationSec > 0) trackDurationSec * 1000L else null
+                }
+
+                // 2. Update next timestamp BEFORE activeLyricLine so layout & animation window are accurate on first pass
+                val currentLyricsKey = lyrics?.let { "${trackKey.orEmpty()}|${it.title}|${it.artist}|${it.lines.size}" }
+                if (trackChanged || lineObj != lastAppliedLine || currentLyricsKey != lastAppliedLyricsKey) {
                     lastAppliedLine = lineObj
                     lastAppliedLyricsKey = currentLyricsKey
 
@@ -506,17 +527,8 @@ class OverlayService : Service() {
                         lyrics.lines.firstOrNull { it.timeMs > lineObj.timeMs }?.timeMs
                     } else null
 
-                    view.activeLyricLine = lineObj
                     view.nextLyricTimestampMs = nextTimestampMs
-                }
-
-                // 2. Update track duration ONLY when track changes
-                val trackKey = playbackState.track?.key
-                val trackChanged = trackKey != lastAppliedTrackKey
-                if (trackChanged) {
-                    lastAppliedTrackKey = trackKey
-                    val trackDurationSec = playbackState.track?.durationSec ?: 0
-                    view.trackDurationMs = if (trackDurationSec > 0) trackDurationSec * 1000L else null
+                    view.activeLyricLine = lineObj
                 }
 
                 // Dynamic HUD Accent Colour handling
@@ -682,7 +694,6 @@ class OverlayService : Service() {
                 }
 
                 // 3. Update styling properties, primary color, and orientation-aware bounds when preferences or display geometry change
-                val resolvedCustomFontPath = customFontRepository.resolveValidFontFile(prefs.selectedCustomFontId)?.absolutePath
                 val customFontChanged = resolvedCustomFontPath != lastAppliedCustomFontPath
                 val prefsChanged = prefs != lastAppliedPrefs
                 val geometryChanged = geometry != lastAppliedGeometry
@@ -833,11 +844,28 @@ class OverlayService : Service() {
 
         // Observe playback position and speed for real-time word highlight sync
         serviceScope.launch {
+            var lastSyncPlaying: Boolean? = null
+            var lastSyncPosMs: Long = Long.MIN_VALUE
+            var lastSyncSpeed: Float = -1f
+            var lastSyncUpdatedMs: Long = Long.MIN_VALUE
+
             playbackManager.playbackState.collect { state ->
                 val view = overlayView ?: return@collect
                 if (hasAppliedInitialPrefs) {
                     updateOverlayVisibility(state, currentPrefs.overlayEnabled)
                 }
+                if (lastSyncPlaying == state.isPlaying &&
+                    lastSyncPosMs == state.positionMs &&
+                    lastSyncSpeed == state.playbackSpeed &&
+                    lastSyncUpdatedMs == state.lastUpdatedMs
+                ) {
+                    return@collect
+                }
+                lastSyncPlaying = state.isPlaying
+                lastSyncPosMs = state.positionMs
+                lastSyncSpeed = state.playbackSpeed
+                lastSyncUpdatedMs = state.lastUpdatedMs
+
                 view.updatePlaybackState(
                     playing = state.isPlaying,
                     positionMs = state.positionMs,
@@ -1063,6 +1091,7 @@ class OverlayService : Service() {
         val lyrics: com.example.data.model.ParsedLyrics?,
         val playbackState: com.example.data.model.PlaybackStateInfo,
         val prefs: com.example.data.preferences.UserPreferences,
+        val resolvedCustomFontPath: String?,
         val geometry: HudDisplayGeometry
     )
 }
