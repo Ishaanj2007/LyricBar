@@ -1559,14 +1559,14 @@ private fun LyricsEmptyOrLoadingState(
         FrostedCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 480.dp)
+                .widthIn(max = 460.dp)
                 .padding(horizontal = if (compact) 8.dp else 16.dp),
             hazeState = hazeState,
             shape = RoundedCornerShape(if (compact) 20.dp else 24.dp),
-            backgroundAlpha = 0.32f,
+            backgroundAlpha = if (isLoading) 0.36f else 0.32f,
             blurRadius = 24.dp,
             borderWidth = 0.75.dp,
-            borderAlpha = 0.25f,
+            borderAlpha = if (isLoading) 0.28f else 0.25f,
             shadowElevation = 8.dp
         ) {
             Column(
@@ -1574,23 +1574,24 @@ private fun LyricsEmptyOrLoadingState(
                     .fillMaxWidth()
                     .padding(
                         horizontal = if (compact) 16.dp else 24.dp,
-                        vertical = if (compact) 12.dp else 28.dp
+                        vertical = if (compact) 14.dp else 26.dp
                     ),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = themePrimary.copy(alpha = 0.15f),
-                    modifier = Modifier.size(if (compact) 42.dp else 68.dp)
+                    color = themePrimary.copy(alpha = 0.16f),
+                    modifier = Modifier.size(if (compact) 44.dp else 64.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         if (isLoading) {
                             CircularProgressIndicator(
                                 modifier = Modifier
-                                    .size(if (compact) 22.dp else 34.dp)
+                                    .size(if (compact) 22.dp else 32.dp)
                                     .testTag("lyrics_empty_state_loading_spinner"),
                                 strokeWidth = if (compact) 2.5.dp else 3.dp,
+                                strokeCap = StrokeCap.Round,
                                 color = themePrimary
                             )
                         } else {
@@ -1598,57 +1599,94 @@ private fun LyricsEmptyOrLoadingState(
                                 imageVector = Icons.Default.MusicNote,
                                 contentDescription = "No lyrics icon",
                                 tint = themePrimary,
-                                modifier = Modifier.size(if (compact) 22.dp else 34.dp)
+                                modifier = Modifier.size(if (compact) 22.dp else 32.dp)
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(if (compact) 8.dp else 16.dp))
+                Spacer(modifier = Modifier.height(if (compact) 10.dp else 16.dp))
+
+                if (isLoading) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = themePrimary.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = "SEARCHING LYRICS",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = if (compact) 9.5.sp else 10.5.sp,
+                                letterSpacing = 0.8.sp
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = themePrimary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(if (compact) 6.dp else 10.dp))
+                }
 
                 Text(
                     text = if (isLoading) {
-                        "Searching for lyrics…"
+                        "Finding your lyrics…"
                     } else if (hasTrack) {
                         "No lyrics found for this track"
                     } else {
                         "No track currently playing"
                     },
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = if (compact) 15.5.sp else 17.sp),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = if (compact) 15.5.sp else 18.sp
+                    ),
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                     textAlign = TextAlign.Center
                 )
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(if (compact) 6.dp else 8.dp))
 
                 if (isLoading) {
-                    androidx.compose.animation.AnimatedContent(
-                        targetState = loadingMessage,
-                        transitionSpec = {
-                            androidx.compose.animation.ContentTransform(
-                                targetContentEnter = fadeIn(animationSpec = tween(240)),
-                                initialContentExit = fadeOut(animationSpec = tween(180))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = if (compact) 34.dp else 40.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.animation.AnimatedContent(
+                            targetState = loadingMessage,
+                            transitionSpec = {
+                                androidx.compose.animation.ContentTransform(
+                                    targetContentEnter = fadeIn(animationSpec = tween(220)) +
+                                        slideInVertically(animationSpec = tween(220)) { it / 4 },
+                                    initialContentExit = fadeOut(animationSpec = tween(160)) +
+                                        slideOutVertically(animationSpec = tween(160)) { -it / 4 },
+                                    sizeTransform = androidx.compose.animation.SizeTransform(clip = false)
+                                )
+                            },
+                            label = "lyrics_loading_message"
+                        ) { currentMessage ->
+                            Text(
+                                text = currentMessage,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = if (compact) 12.5.sp else 13.5.sp
+                                ),
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White.copy(alpha = 0.85f),
+                                textAlign = TextAlign.Center,
+                                lineHeight = if (compact) 17.sp else 19.sp,
+                                modifier = Modifier.testTag("lyrics_loading_dynamic_message")
                             )
-                        },
-                        label = "lyrics_loading_message"
-                    ) { currentMessage ->
-                        Text(
-                            text = currentMessage,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = if (compact) 12.sp else 13.sp),
-                            color = Color.White.copy(alpha = 0.72f),
-                            textAlign = TextAlign.Center,
-                            lineHeight = if (compact) 16.sp else 18.sp,
-                            modifier = Modifier.testTag("lyrics_loading_dynamic_message")
-                        )
+                        }
                     }
                 } else {
                     Text(
                         text = "Search for matching lyrics online or select an LRC file manually",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = if (compact) 12.sp else 13.sp),
-                        color = Color.White.copy(alpha = 0.72f),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = if (compact) 12.5.sp else 13.5.sp
+                        ),
+                        color = Color.White.copy(alpha = 0.76f),
                         textAlign = TextAlign.Center,
-                        lineHeight = if (compact) 16.sp else 18.sp
+                        lineHeight = if (compact) 17.sp else 19.sp
                     )
                 }
 

@@ -9,14 +9,15 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.abs
+import kotlin.random.Random
 
 /**
- * Shared, provider-agnostic lyrics loading messages and calm rotation logic
+ * Shared, provider-agnostic lyrics loading messages and rotation logic
  * used across both LyricsScreen and NowPlayingScreen.
  */
 object LyricsLoadingMessages {
 
-    const val LOADING_MESSAGE_INTERVAL_MS: Long = 2800L
+    const val LOADING_MESSAGE_INTERVAL_MS: Long = 1300L
 
     val messages: List<String> = listOf(
         "Searching for synchronized lyrics…",
@@ -34,8 +35,8 @@ object LyricsLoadingMessages {
     )
 
     /**
-     * Picks a deterministic starting index for [trackKey] so different tracks
-     * start with varied messages without flickering on recomposition.
+     * Picks a deterministic starting index for [trackKey] so callers needing a stable
+     * initial index map consistently across identical track keys.
      */
     fun pickInitialIndex(trackKey: String): Int {
         if (messages.isEmpty()) return 0
@@ -44,12 +45,27 @@ object LyricsLoadingMessages {
     }
 
     /**
-     * Advances to the next message index without repeating the current message.
+     * Picks a random message index from [messages], optionally excluding [excludeIndex]
+     * so the same message is never repeated back-to-back.
      */
-    fun nextIndex(currentIndex: Int): Int {
+    fun pickRandomIndex(
+        excludeIndex: Int? = null,
+        random: Random = Random.Default
+    ): Int {
         if (messages.size <= 1) return 0
-        val normalized = ((currentIndex % messages.size) + messages.size) % messages.size
-        return (normalized + 1) % messages.size
+        if (excludeIndex == null) {
+            return random.nextInt(messages.size)
+        }
+        val normalizedExclude = ((excludeIndex % messages.size) + messages.size) % messages.size
+        val randomStep = random.nextInt(1, messages.size)
+        return (normalizedExclude + randomStep) % messages.size
+    }
+
+    /**
+     * Advances randomly to another message index without repeating [currentIndex].
+     */
+    fun nextIndex(currentIndex: Int, random: Random = Random.Default): Int {
+        return pickRandomIndex(excludeIndex = currentIndex, random = random)
     }
 
     fun messageAt(index: Int): String {
@@ -60,8 +76,9 @@ object LyricsLoadingMessages {
 }
 
 /**
- * Remembers and calmly rotates a loading message every [LyricsLoadingMessages.LOADING_MESSAGE_INTERVAL_MS]
- * while [isLoading] is true. Resets immediately when [trackKey] changes and stops when loading ends.
+ * Remembers and rotates a loading message randomly every [LyricsLoadingMessages.LOADING_MESSAGE_INTERVAL_MS]
+ * while [isLoading] is true, avoiding immediate back-to-back repeats and staying independent
+ * of network request execution.
  */
 @Composable
 fun rememberRotatingLoadingMessage(
@@ -69,16 +86,15 @@ fun rememberRotatingLoadingMessage(
     trackKey: String
 ): String {
     var messageIndex by remember(trackKey) {
-        mutableIntStateOf(LyricsLoadingMessages.pickInitialIndex(trackKey))
+        mutableIntStateOf(LyricsLoadingMessages.pickRandomIndex())
     }
 
     LaunchedEffect(isLoading, trackKey) {
         if (!isLoading) return@LaunchedEffect
-        messageIndex = LyricsLoadingMessages.pickInitialIndex(trackKey)
         while (isActive) {
             delay(LyricsLoadingMessages.LOADING_MESSAGE_INTERVAL_MS)
             if (!isActive) break
-            messageIndex = LyricsLoadingMessages.nextIndex(messageIndex)
+            messageIndex = LyricsLoadingMessages.pickRandomIndex(excludeIndex = messageIndex)
         }
     }
 

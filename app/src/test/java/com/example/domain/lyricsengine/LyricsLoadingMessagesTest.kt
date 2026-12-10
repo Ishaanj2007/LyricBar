@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.random.Random
 
 class LyricsLoadingMessagesTest {
 
@@ -28,26 +29,41 @@ class LyricsLoadingMessagesTest {
     }
 
     @Test
-    fun `rotation interval is calm around 2_8 seconds`() {
-        assertEquals(2800L, LyricsLoadingMessages.LOADING_MESSAGE_INTERVAL_MS)
+    fun `rotation interval is 1_3 seconds`() {
+        assertEquals(1300L, LyricsLoadingMessages.LOADING_MESSAGE_INTERVAL_MS)
     }
 
     @Test
-    fun `pickInitialIndex is deterministic per trackKey and nextIndex never repeats immediately`() {
+    fun `random nextIndex and pickRandomIndex never repeat immediately and explore pool`() {
+        val seeded = Random(seed = 42L)
+        var current = LyricsLoadingMessages.pickRandomIndex(random = seeded)
+        assertTrue(current in LyricsLoadingMessages.messages.indices)
+
+        val visited = mutableSetOf(current)
+        val steps = mutableListOf<Int>()
+        repeat(60) {
+            val next = LyricsLoadingMessages.nextIndex(current, random = seeded)
+            assertNotEquals("nextIndex must never immediately repeat current index", current, next)
+            assertTrue(next in LyricsLoadingMessages.messages.indices)
+            visited.add(next)
+            steps.add(next)
+            current = next
+        }
+
+        // Across 60 draws over 12 entries, random selection should visit most of the pool
+        // and not simply step sequentially (+1) every time.
+        assertTrue("Expected varied exploration across pool, visited ${visited.size}", visited.size >= 8)
+        val allSequential = steps.zipWithNext().all { (a, b) -> b == (a + 1) % LyricsLoadingMessages.messages.size }
+        assertFalse("Message selection should be randomized, not purely sequential", allSequential)
+    }
+
+    @Test
+    fun `pickInitialIndex remains deterministic per trackKey`() {
         val keyA = "laufey - from the start"
         val firstA = LyricsLoadingMessages.pickInitialIndex(keyA)
         val secondA = LyricsLoadingMessages.pickInitialIndex(keyA)
         assertEquals(firstA, secondA)
         assertTrue(firstA in LyricsLoadingMessages.messages.indices)
-
-        var current = firstA
-        repeat(LyricsLoadingMessages.messages.size) {
-            val next = LyricsLoadingMessages.nextIndex(current)
-            assertNotEquals("nextIndex must not repeat current index", current, next)
-            assertTrue(next in LyricsLoadingMessages.messages.indices)
-            current = next
-        }
-        assertEquals("Full cycle should return to initial index", firstA, current)
     }
 
     @Test
