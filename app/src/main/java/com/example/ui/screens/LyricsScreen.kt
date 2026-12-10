@@ -1906,27 +1906,28 @@ private fun LyricsLinesLazyColumn(
                         ),
                     horizontalAlignment = lineAlignment
                 ) {
+                    val timestampPosition = if (lyrics.isSynced && isActive) {
+                        resolveActiveTimestampPosition(textAlign)
+                    } else {
+                        ActiveTimestampPosition.HIDDEN
+                    }
+                    val lyricModifier = if (timestampPosition != ActiveTimestampPosition.HIDDEN) {
+                        Modifier.weight(1f)
+                    } else {
+                        Modifier.weight(1f, fill = false)
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = rowArrangement
                     ) {
-                        if (lyrics.isSynced && isActive) {
-                            val minutes = (line.timeMs / 1000) / 60
-                            val seconds = (line.timeMs / 1000) % 60
-                            Surface(
-                                color = themePrimary.copy(alpha = 0.20f),
-                                shape = RoundedCornerShape(8.dp),
+                        if (timestampPosition == ActiveTimestampPosition.LEFT) {
+                            ActiveLyricTimestampPill(
+                                timeMs = line.timeMs,
+                                themePrimary = themePrimary,
                                 modifier = Modifier.padding(end = 10.dp)
-                            ) {
-                                Text(
-                                    text = "%02d:%02d".format(minutes, seconds),
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = themePrimary,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
+                            )
                         }
 
                         if (isActive && line.isWordSynced && line.words.isNotEmpty()) {
@@ -1941,7 +1942,7 @@ private fun LyricsLinesLazyColumn(
                                 onSurfaceColor = Color.White,
                                 themePrimary = themePrimary,
                                 textAlign = textAlign,
-                                modifier = Modifier.weight(1f, fill = false)
+                                modifier = lyricModifier
                             )
                         } else {
                             Text(
@@ -1952,7 +1953,15 @@ private fun LyricsLinesLazyColumn(
                                 lineHeight = if (isActive) 34.sp else 26.sp,
                                 fontFamily = resolvedFontFamily,
                                 textAlign = textAlign,
-                                modifier = Modifier.weight(1f, fill = false)
+                                modifier = lyricModifier
+                            )
+                        }
+
+                        if (timestampPosition == ActiveTimestampPosition.RIGHT) {
+                            ActiveLyricTimestampPill(
+                                timeMs = line.timeMs,
+                                themePrimary = themePrimary,
+                                modifier = Modifier.padding(start = 10.dp)
                             )
                         }
                     }
@@ -2957,6 +2966,54 @@ internal fun shouldShowResumeLiveLyricsButton(
     lineCount: Int
 ): Boolean {
     return userScrolledAway && isSynced && activeIndex in 0 until lineCount
+}
+
+internal enum class ActiveTimestampPosition {
+    LEFT,
+    RIGHT,
+    HIDDEN
+}
+
+internal fun resolveActiveTimestampPosition(alignment: LyricsAlignment): ActiveTimestampPosition {
+    return when (alignment) {
+        LyricsAlignment.LEFT -> ActiveTimestampPosition.RIGHT
+        LyricsAlignment.RIGHT -> ActiveTimestampPosition.LEFT
+        LyricsAlignment.CENTER -> ActiveTimestampPosition.HIDDEN
+    }
+}
+
+internal fun resolveActiveTimestampPosition(textAlign: TextAlign): ActiveTimestampPosition {
+    return when (textAlign) {
+        TextAlign.Start, TextAlign.Left -> ActiveTimestampPosition.RIGHT
+        TextAlign.End, TextAlign.Right -> ActiveTimestampPosition.LEFT
+        else -> ActiveTimestampPosition.HIDDEN
+    }
+}
+
+@Composable
+private fun ActiveLyricTimestampPill(
+    timeMs: Long,
+    themePrimary: Color,
+    modifier: Modifier = Modifier
+) {
+    val safeMs = timeMs.coerceAtLeast(0L)
+    val minutes = (safeMs / 1000L) / 60L
+    val seconds = (safeMs / 1000L) % 60L
+    Surface(
+        color = themePrimary.copy(alpha = 0.20f),
+        shape = RoundedCornerShape(8.dp),
+        modifier = modifier.testTag("active_lyric_timestamp")
+    ) {
+        Text(
+            text = "%02d:%02d".format(minutes, seconds),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            color = themePrimary,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        )
+    }
 }
 
 
