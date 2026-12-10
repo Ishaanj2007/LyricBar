@@ -30,17 +30,20 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Feedback
 import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -317,28 +320,24 @@ fun AboutDeveloperContent(
                 )
 
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.developer_auto_update_frequency_title),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = if (updateCheckInterval == UpdateCheckInterval.DEFAULT) {
-                                "${updateCheckInterval.displayLabel} ${stringResource(R.string.developer_auto_update_default_suffix)}"
-                            } else {
-                                updateCheckInterval.displayLabel
-                            },
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
+                    val defaultSuffix = stringResource(R.string.developer_auto_update_default_suffix)
+                    val selectedIntervalLabel = formatUpdateCheckIntervalLabel(
+                        interval = updateCheckInterval,
+                        defaultSuffix = defaultSuffix
+                    )
+                    var intervalDropdownExpanded by remember { mutableStateOf(false) }
+                    val chevronRotation by animateFloatAsState(
+                        targetValue = if (intervalDropdownExpanded) 180f else 0f,
+                        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
+                        label = "update_interval_chevron"
+                    )
+
+                    Text(
+                        text = stringResource(R.string.developer_auto_update_frequency_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = stringResource(R.string.developer_auto_update_frequency_description),
@@ -348,63 +347,100 @@ fun AboutDeveloperContent(
                     )
                     Spacer(modifier = Modifier.height(10.dp))
 
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        UpdateCheckInterval.entries.forEach { option ->
-                            val isSelected = updateCheckInterval == option
-                            val optionLabel = if (option == UpdateCheckInterval.DEFAULT) {
-                                "${option.displayLabel} ${stringResource(R.string.developer_auto_update_default_suffix)}"
-                            } else {
-                                option.displayLabel
-                            }
-                            Surface(
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(
+                                    role = Role.DropdownList,
+                                    onClick = { intervalDropdownExpanded = true }
+                                )
+                                .testTag("update_check_interval_dropdown"),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                            border = BorderStroke(
+                                width = 0.75.dp,
+                                color = if (intervalDropdownExpanded) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                                }
+                            )
+                        ) {
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .heightIn(min = 48.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable(
-                                        role = Role.RadioButton,
-                                        onClick = { onUpdateCheckIntervalChanged(option) }
-                                    )
-                                    .testTag("update_check_interval_${option.hours}h"),
-                                shape = RoundedCornerShape(10.dp),
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.38f)
-                                },
-                                border = if (isSelected) {
-                                    BorderStroke(1.25.dp, MaterialTheme.colorScheme.primary)
-                                } else {
-                                    BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.25f))
-                                }
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
+                                Text(
+                                    text = selectedIntervalLabel,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (autoUpdateChecksEnabled) {
+                                        MaterialTheme.colorScheme.onSurface
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    RadioButton(
-                                        selected = isSelected,
-                                        onClick = null
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(
-                                        text = optionLabel,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (isSelected) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else if (autoUpdateChecksEnabled) {
-                                            MaterialTheme.colorScheme.onSurface
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        .weight(1f)
+                                        .padding(end = 8.dp)
+                                        .testTag("update_check_interval_selected_value")
+                                )
+                                Icon(
+                                    imageVector = Icons.Default.ArrowDropDown,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.graphicsLayer { rotationZ = chevronRotation }
+                                )
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = intervalDropdownExpanded,
+                            onDismissRequest = { intervalDropdownExpanded = false }
+                        ) {
+                            UpdateCheckInterval.entries.forEach { option ->
+                                val isSelected = updateCheckInterval == option
+                                val optionLabel = formatUpdateCheckIntervalLabel(
+                                    interval = option,
+                                    defaultSuffix = defaultSuffix
+                                )
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = optionLabel,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            }
+                                        )
+                                    },
+                                    trailingIcon = if (isSelected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary
+                                            )
                                         }
-                                    )
-                                }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        intervalDropdownExpanded = false
+                                        onUpdateCheckIntervalChanged(option)
+                                    },
+                                    modifier = Modifier.testTag("update_check_interval_${option.hours}h")
+                                )
                             }
                         }
                     }
@@ -694,5 +730,16 @@ private fun openExternalUrl(context: Context, url: String) {
         context.startActivity(intent)
     } catch (_: ActivityNotFoundException) {
         // Gracefully ignore if no browser or handler is available on device
+    }
+}
+
+internal fun formatUpdateCheckIntervalLabel(
+    interval: UpdateCheckInterval,
+    defaultSuffix: String
+): String {
+    return if (interval == UpdateCheckInterval.DEFAULT) {
+        "${interval.displayLabel} $defaultSuffix"
+    } else {
+        interval.displayLabel
     }
 }
