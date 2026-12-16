@@ -1424,7 +1424,7 @@ private fun NowPlayingArtworkHero(
                         verticalArrangement = Arrangement.Center,
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color(0xFF1A161E).copy(alpha = 0.65f))
+                            .background(MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.65f))
                     ) {
                         Surface(
                             shape = CircleShape,

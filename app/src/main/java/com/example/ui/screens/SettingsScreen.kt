@@ -4664,7 +4664,7 @@ private fun ThemePresetCard(
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = "Selected",
-                            tint = Color.Black,
+                            tint = MaterialTheme.colorScheme.onPrimary,
                             modifier = Modifier.size(13.dp)
                         )
                     }
