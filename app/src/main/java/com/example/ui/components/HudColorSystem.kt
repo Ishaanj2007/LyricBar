@@ -43,6 +43,21 @@ object HudColorSystem {
 
     const val MAX_SAVED_CUSTOM_COLORS: Int = 8
 
+    /**
+     * Documented HUD contrast policy:
+     * - [MIN_ACTIVE_LYRIC_CONTRAST] (3.0:1): WCAG AA large/bold text floor for user-selected active lyrics.
+     * - [MIN_INACTIVE_LYRIC_CONTRAST] (2.2:1): Subordinate/inactive lyric line legibility floor.
+     * - [MIN_DYNAMIC_ACCENT_CONTRAST] (4.5:1): WCAG AA normal text floor for auto-extracted dynamic accents.
+     * - [MIN_ACTIVE_INACTIVE_CONTRAST] (1.15:1) + [MIN_ACTIVE_INACTIVE_RGB_DELTA] (45): Prevents active and
+     *   inactive lines from collapsing into indistinguishable tones.
+     */
+    const val MIN_ACTIVE_LYRIC_CONTRAST: Double = 3.0
+    const val MIN_INACTIVE_LYRIC_CONTRAST: Double = 2.2
+    const val MIN_DYNAMIC_ACCENT_CONTRAST: Double = 4.5
+    const val MIN_ACTIVE_INACTIVE_CONTRAST: Double = 1.15
+    const val MIN_ACTIVE_INACTIVE_RGB_DELTA: Int = 45
+    const val MIN_BACKDROP_EVALUATION_OPACITY: Float = 0.10f
+
     val curatedPresets: List<HudColorPreset> = listOf(
         HudColorPreset(id = "white", label = "White", argb = 0xFFFFFFFF.toInt()),
         HudColorPreset(id = "soft_white", label = "Soft White", argb = 0xFFD4D8E0.toInt()),
@@ -213,8 +228,22 @@ object HudColorSystem {
     }
 
     /**
+     * Computes the effective composited HUD backdrop colour by blending [backdropStyle] at
+     * [backdropOpacity] over [underlyingColor] (defaulting to [BLACK_BACKDROP_COLOR] for dark-mode overlay).
+     */
+    fun effectiveBackdropColor(
+        backdropStyle: HudBackdropStyle,
+        backdropOpacity: Float,
+        underlyingColor: Int = BLACK_BACKDROP_COLOR
+    ): Int {
+        val backdropBg = backdropColorForStyle(backdropStyle)
+        return blendOver(backdropBg, backdropOpacity.coerceIn(0f, 1f), underlyingColor)
+    }
+
+    /**
      * Evaluates readability without altering user selections. Returns a warning and suggested
-     * high-contrast defaults only when the active/inactive colours risk disappearing against the backdrop.
+     * high-contrast defaults only when the active/inactive colours risk disappearing against the
+     * effective composited backdrop.
      */
     fun evaluateReadability(
         backdropEnabled: Boolean,
@@ -235,16 +264,16 @@ object HudColorSystem {
             HudBackdropStyle.GREY -> 0xFF4A4A50.toInt()
         }
 
-        if (backdropEnabled && backdropOpacity >= 0.40f) {
-            val backdropBg = backdropColorForStyle(backdropStyle)
-            val activeContrast = contrastRatio(safeActive, backdropBg)
-            val inactiveContrast = contrastRatio(safeInactive, backdropBg)
+        if (backdropEnabled && backdropOpacity >= MIN_BACKDROP_EVALUATION_OPACITY) {
+            val effectiveBg = effectiveBackdropColor(backdropStyle, backdropOpacity)
+            val activeContrast = contrastRatio(safeActive, effectiveBg)
+            val inactiveContrast = contrastRatio(safeInactive, effectiveBg)
 
-            if (activeContrast < 3.0) {
+            if (activeContrast < MIN_ACTIVE_LYRIC_CONTRAST) {
                 val hint = if (backdropStyle == HudBackdropStyle.BLACK) {
                     "Active lyric colour is too dark against the Black backdrop."
                 } else {
-                    "Active lyric colour is too light or low-contrast against the Grey backdrop."
+                    "Active lyric colour has too little contrast against the Grey backdrop."
                 }
                 return HudContrastWarning(
                     message = "$hint Choose a higher-contrast colour or apply recommended defaults.",
@@ -253,7 +282,7 @@ object HudColorSystem {
                 )
             }
 
-            if (inactiveContrast < 2.2) {
+            if (inactiveContrast < MIN_INACTIVE_LYRIC_CONTRAST) {
                 val hint = if (backdropStyle == HudBackdropStyle.BLACK) {
                     "Inactive lyric colour may blend into the Black backdrop."
                 } else {
@@ -272,7 +301,7 @@ object HudColorSystem {
             abs(((safeActive ushr 8) and 0xFF) - ((safeInactive ushr 8) and 0xFF)) +
             abs((safeActive and 0xFF) - (safeInactive and 0xFF))
 
-        if (activeInactiveContrast < 1.15 && rgbDelta < 45) {
+        if (activeInactiveContrast < MIN_ACTIVE_INACTIVE_CONTRAST && rgbDelta < MIN_ACTIVE_INACTIVE_RGB_DELTA) {
             return HudContrastWarning(
                 message = "Active and inactive lyric colours look very similar, so the active line may not stand out clearly.",
                 suggestedActiveColor = suggestedActive,

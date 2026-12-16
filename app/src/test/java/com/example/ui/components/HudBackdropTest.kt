@@ -649,4 +649,55 @@ class HudBackdropTest {
         assertEquals(0xFF141418.toInt(), whiteOnGreyWarning!!.suggestedActiveColor)
         assertEquals(0xFF4A4A50.toInt(), whiteOnGreyWarning.suggestedInactiveColor)
     }
+
+    @Test
+    fun `effective composited backdrop accounts for opacity across low and high Grey backdrop values`() {
+        val lowOpacityGrey = HudColorSystem.effectiveBackdropColor(
+            backdropStyle = HudBackdropStyle.GREY,
+            backdropOpacity = 0.20f
+        )
+        val highOpacityGrey = HudColorSystem.effectiveBackdropColor(
+            backdropStyle = HudBackdropStyle.GREY,
+            backdropOpacity = 0.90f
+        )
+        assertTrue(
+            "High-opacity Grey backdrop must have higher luminance than low-opacity Grey backdrop",
+            HudColorSystem.relativeLuminance(highOpacityGrey) > HudColorSystem.relativeLuminance(lowOpacityGrey)
+        )
+
+        // At low Grey opacity (0.20f) over dark background, white text is readable while dark text is warned
+        assertNull(
+            HudColorSystem.evaluateReadability(
+                backdropEnabled = true,
+                backdropStyle = HudBackdropStyle.GREY,
+                backdropOpacity = 0.20f,
+                activeColor = 0xFFFFFFFF.toInt(),
+                inactiveColor = 0xFFD4D8E0.toInt()
+            )
+        )
+        assertNotNull(
+            HudColorSystem.evaluateReadability(
+                backdropEnabled = true,
+                backdropStyle = HudBackdropStyle.GREY,
+                backdropOpacity = 0.20f,
+                activeColor = 0xFF141418.toInt(),
+                inactiveColor = 0xFF4A4A50.toInt()
+            )
+        )
+
+        // Inactive low-contrast text on Black backdrop triggers warning even when active text is bright
+        val lowInactiveWarning = HudColorSystem.evaluateReadability(
+            backdropEnabled = true,
+            backdropStyle = HudBackdropStyle.BLACK,
+            backdropOpacity = 0.65f,
+            activeColor = 0xFFFFFFFF.toInt(),
+            inactiveColor = 0xFF141418.toInt()
+        )
+        assertNotNull("Low-contrast inactive text must trigger readability warning", lowInactiveWarning)
+
+        // Documented policy constants remain aligned with ArtworkAccentExtractor
+        assertEquals(3.0, HudColorSystem.MIN_ACTIVE_LYRIC_CONTRAST, 0.001)
+        assertEquals(2.2, HudColorSystem.MIN_INACTIVE_LYRIC_CONTRAST, 0.001)
+        assertEquals(4.5, HudColorSystem.MIN_DYNAMIC_ACCENT_CONTRAST, 0.001)
+    }
 }

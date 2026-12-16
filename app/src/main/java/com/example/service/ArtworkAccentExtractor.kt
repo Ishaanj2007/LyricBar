@@ -60,8 +60,8 @@ object ArtworkAccentExtractor {
     const val TARGET_GLOW_MIN_CHROMA: Float = 0.12f
     const val MIN_GLOW_LUMINANCE: Double = 0.34
 
-    // Active lyric text contrast floor against dark HUD backdrop (#0A0A0A)
-    const val MIN_ACTIVE_TEXT_CONTRAST: Double = 4.5
+    // Active lyric text contrast floor against active HUD backdrop (aligned with HudColorSystem policy)
+    const val MIN_ACTIVE_TEXT_CONTRAST: Double = HudColorSystem.MIN_DYNAMIC_ACCENT_CONTRAST
 
     private sealed interface CacheEntry {
         data class Accent(val result: DynamicAccentResult) : CacheEntry
