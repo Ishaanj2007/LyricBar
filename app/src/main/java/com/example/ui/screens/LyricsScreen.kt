@@ -180,12 +180,14 @@ fun LyricsScreen(
 
                     playbackManager.saveImportedLyrics(track, text, "Local Import")
                     Toast.makeText(context, "Lyrics imported successfully", Toast.LENGTH_SHORT).show()
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: com.example.domain.parser.LrcImportException) {
                     Toast.makeText(context, e.message, Toast.LENGTH_SHORT).show()
                 } catch (e: SecurityException) {
                     Toast.makeText(context, "File access permission denied", Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
-                    e.printStackTrace()
+                    android.util.Log.w("LyricsScreen", "Failed to import lyric file: ${e.message}")
                     val errorMsg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Failed to import lyric file"
                     Toast.makeText(context, errorMsg, Toast.LENGTH_SHORT).show()
                 }

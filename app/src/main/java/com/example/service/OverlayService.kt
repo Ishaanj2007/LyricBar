@@ -255,7 +255,7 @@ class OverlayService : Service() {
         try {
             wm.addView(view, params)
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.e("OverlayService", "Failed to add overlay view: ${e.message}")
         }
     }
 
