@@ -229,12 +229,12 @@ object HudColorSystem {
 
     /**
      * Computes the effective composited HUD backdrop colour by blending [backdropStyle] at
-     * [backdropOpacity] over [underlyingColor] (defaulting to [BLACK_BACKDROP_COLOR] for dark-mode overlay).
+     * [backdropOpacity] over [underlyingColor] (defaulting to the dark-mode surface baseline `0xFF18181C`).
      */
     fun effectiveBackdropColor(
         backdropStyle: HudBackdropStyle,
         backdropOpacity: Float,
-        underlyingColor: Int = BLACK_BACKDROP_COLOR
+        underlyingColor: Int = 0xFF18181C.toInt()
     ): Int {
         val backdropBg = backdropColorForStyle(backdropStyle)
         return blendOver(backdropBg, backdropOpacity.coerceIn(0f, 1f), underlyingColor)
