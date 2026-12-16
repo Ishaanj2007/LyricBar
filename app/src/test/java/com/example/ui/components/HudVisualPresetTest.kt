@@ -9,6 +9,7 @@ import com.example.data.preferences.HudVisualPreset
 import com.example.data.preferences.UserPreferencesRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -147,6 +148,7 @@ class HudVisualPresetTest {
             assertEquals(HudVisualPreset.FROSTED, HudVisualPreset.resolveMatchingPreset(secondPass))
         } finally {
             scope1.cancel()
+            scope1.coroutineContext[Job]?.join()
         }
 
         // Reopen DataStore in a new repository instance to simulate app/service restart
@@ -158,6 +160,7 @@ class HudVisualPresetTest {
             assertEquals(HudVisualPreset.FROSTED, HudVisualPreset.resolveMatchingPreset(restored))
         } finally {
             scope2.cancel()
+            scope2.coroutineContext[Job]?.join()
         }
     }
 
