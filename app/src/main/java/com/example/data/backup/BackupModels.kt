@@ -169,6 +169,7 @@ data class BackupHudConfigData(
     val hudBackdropHorizontalPaddingDp: Int = 16,
     val hudBackdropVerticalPaddingDp: Int = 10,
     val hudDynamicAccentEnabled: Boolean = false,
+    val hudInteractionLocked: Boolean = false,
     val hudActiveLyricColor: Int = HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR,
     val hudInactiveLyricColor: Int = HudColorSystem.DEFAULT_INACTIVE_LYRIC_COLOR,
     val hudCustomColors: List<Int> = emptyList(),

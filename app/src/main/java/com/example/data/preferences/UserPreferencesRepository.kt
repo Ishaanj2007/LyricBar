@@ -295,6 +295,7 @@ data class UserPreferences(
     val animationStyle: String = OverlayAnimationStyle.KARAOKE.name,
     val isDragRepositionMode: Boolean = false,
     val clickThroughOverlay: Boolean = false,
+    val hudInteractionLocked: Boolean = false,
     val autoShowOnPlayback: Boolean = true,
     val autoFetchLyrics: Boolean = true,
     val playbackHistoryEnabled: Boolean = true,
@@ -412,6 +413,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         val APPLE_MUSIC_MESH_BLUR = booleanPreferencesKey("apple_music_mesh_blur")
         val IS_DRAG_MODE = booleanPreferencesKey("is_drag_mode")
         val CLICK_THROUGH_OVERLAY = booleanPreferencesKey("click_through_overlay")
+        val HUD_INTERACTION_LOCKED = booleanPreferencesKey("hud_interaction_locked")
         val AUTO_SHOW_ON_PLAYBACK = booleanPreferencesKey("auto_show_on_playback")
         val AUTO_FETCH_LYRICS = booleanPreferencesKey("auto_fetch_lyrics")
         val PLAYBACK_HISTORY_ENABLED = booleanPreferencesKey("playback_history_enabled")
@@ -563,6 +565,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                 animationStyle = animStyle,
                 isDragRepositionMode = preferences[PreferencesKeys.IS_DRAG_MODE] ?: false,
                 clickThroughOverlay = preferences[PreferencesKeys.CLICK_THROUGH_OVERLAY] ?: false,
+                hudInteractionLocked = preferences[PreferencesKeys.HUD_INTERACTION_LOCKED] ?: false,
                 autoShowOnPlayback = preferences[PreferencesKeys.AUTO_SHOW_ON_PLAYBACK] ?: true,
                 autoFetchLyrics = preferences[PreferencesKeys.AUTO_FETCH_LYRICS] ?: true,
                 playbackHistoryEnabled = preferences[PreferencesKeys.PLAYBACK_HISTORY_ENABLED] ?: true,
@@ -1033,11 +1036,23 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     suspend fun setDragRepositionMode(dragMode: Boolean) {
-        dataStore.edit { it[PreferencesKeys.IS_DRAG_MODE] = dragMode }
+        dataStore.edit { prefs ->
+            val isLocked = prefs[PreferencesKeys.HUD_INTERACTION_LOCKED] ?: false
+            prefs[PreferencesKeys.IS_DRAG_MODE] = if (isLocked) false else dragMode
+        }
     }
 
     suspend fun setClickThroughOverlay(enabled: Boolean) {
         dataStore.edit { it[PreferencesKeys.CLICK_THROUGH_OVERLAY] = enabled }
+    }
+
+    suspend fun setHudInteractionLocked(locked: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[PreferencesKeys.HUD_INTERACTION_LOCKED] = locked
+            if (locked) {
+                prefs[PreferencesKeys.IS_DRAG_MODE] = false
+            }
+        }
     }
 
     suspend fun setAutoShowOnPlayback(enabled: Boolean) {
@@ -1362,6 +1377,10 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                 prefs[PreferencesKeys.OVERLAY_TEXT_SHADOW] = hudConfig.textShadowEnabled
                 prefs[PreferencesKeys.OVERLAY_TEXT_ALIGN] = safeAlign
                 prefs[PreferencesKeys.CLICK_THROUGH_OVERLAY] = hudConfig.clickThroughOverlay
+                prefs[PreferencesKeys.HUD_INTERACTION_LOCKED] = hudConfig.hudInteractionLocked
+                if (hudConfig.hudInteractionLocked) {
+                    prefs[PreferencesKeys.IS_DRAG_MODE] = false
+                }
                 prefs[PreferencesKeys.HUD_BACKDROP_ENABLED] = hudConfig.hudBackdropEnabled
                 prefs[PreferencesKeys.HUD_BACKDROP_STYLE] = safeBackdropStyle.name
                 prefs[PreferencesKeys.HUD_BACKDROP_OPACITY] = hudConfig.hudBackdropOpacity.coerceIn(0.0f, 1.0f)
@@ -1525,6 +1544,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
             textShadowEnabled = raw[PreferencesKeys.OVERLAY_TEXT_SHADOW] ?: true,
             overlayTextAlign = raw[PreferencesKeys.OVERLAY_TEXT_ALIGN] ?: "CENTER",
             clickThroughOverlay = raw[PreferencesKeys.CLICK_THROUGH_OVERLAY] ?: false,
+            hudInteractionLocked = raw[PreferencesKeys.HUD_INTERACTION_LOCKED] ?: false,
             hudBackdropEnabled = raw[PreferencesKeys.HUD_BACKDROP_ENABLED] ?: false,
             hudBackdropStyle = HudBackdropStyle.fromName(raw[PreferencesKeys.HUD_BACKDROP_STYLE]).name,
             hudBackdropOpacity = (raw[PreferencesKeys.HUD_BACKDROP_OPACITY] ?: 0.65f).coerceIn(0.0f, 1.0f),

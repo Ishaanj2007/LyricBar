@@ -161,6 +161,8 @@ class HudDragTransactionCoordinator(
         private set
     var isClickThroughEnabled: Boolean = false
         private set
+    var isInteractionLocked: Boolean = false
+        private set
     var initialTouchX: Float = 0f
         private set
     var initialTouchY: Float = 0f
@@ -173,6 +175,11 @@ class HudDragTransactionCoordinator(
     fun setClickThroughEnabled(enabled: Boolean): Boolean {
         isClickThroughEnabled = enabled
         return if (enabled) cancelActiveDrag() else false
+    }
+
+    fun setInteractionLocked(locked: Boolean): Boolean {
+        isInteractionLocked = locked
+        return if (locked) cancelActiveDrag() else false
     }
 
     fun onNormalDown(
@@ -214,6 +221,11 @@ class HudDragTransactionCoordinator(
             cancelActiveDrag()
             return false
         }
+        if (isInteractionLocked) {
+            // Interaction lock blocks hold-to-reposition while preserving short-tap resync / triple-tap
+            holdController.onCancel()
+            return false
+        }
         if (!holdController.onHoldTimeout(elapsedMs)) {
             return false
         }
@@ -231,7 +243,7 @@ class HudDragTransactionCoordinator(
         rawY: Float,
         computeTarget: (initialBounds: HudWindowBounds, dx: Int, dy: Int) -> HudWindowBounds
     ): Boolean {
-        if (isClickThroughEnabled || holdController.state != HudHoldGestureController.State.ACTIVE_REPOSITION) {
+        if (isClickThroughEnabled || isInteractionLocked || holdController.state != HudHoldGestureController.State.ACTIVE_REPOSITION) {
             return false
         }
         val snapshot = activeSnapshot ?: return false
@@ -267,7 +279,7 @@ class HudDragTransactionCoordinator(
     }
 
     fun onEditDown(orientation: HudOrientation, rawX: Float, rawY: Float): HudDragSnapshot? {
-        if (isClickThroughEnabled) {
+        if (isClickThroughEnabled || isInteractionLocked) {
             cancelActiveDrag()
             return null
         }
@@ -290,7 +302,7 @@ class HudDragTransactionCoordinator(
         rawY: Float,
         computeTarget: (initialBounds: HudWindowBounds, dx: Int, dy: Int) -> HudWindowBounds
     ): Boolean {
-        if (!isEditDragActive) return false
+        if (!isEditDragActive || isClickThroughEnabled || isInteractionLocked) return false
         val snapshot = activeSnapshot ?: return false
         val dx = (rawX - initialTouchX).toInt()
         val dy = (rawY - initialTouchY).toInt()

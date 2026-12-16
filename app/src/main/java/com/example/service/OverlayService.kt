@@ -47,6 +47,7 @@ class OverlayService : Service() {
     private var currentY = 180
     private var isDragMode = false
     private var isClickThroughMode = false
+    private var isInteractionLocked = false
     private var hasAppliedInitialPrefs = false
     private var isInitializingLandscapeProfile = false
     private var currentPrefs = com.example.data.preferences.UserPreferences()
@@ -152,7 +153,7 @@ class OverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_TOGGLE_DRAG_MODE -> {
-                if (isClickThroughMode) {
+                if (isClickThroughMode || isInteractionLocked) {
                     updateOverlayFlags()
                     updateNotification()
                     return START_STICKY
@@ -425,12 +426,14 @@ class OverlayService : Service() {
 
         val effectiveDragMode = resolveEffectiveDragMode(
             dragModeRequested = isDragMode,
-            clickThroughEnabled = isClickThroughMode
+            clickThroughEnabled = isClickThroughMode,
+            interactionLocked = isInteractionLocked
         )
-        if (isClickThroughMode) {
+        if (isClickThroughMode || isInteractionLocked) {
             view.cancelActiveDrag()
         }
         view.isClickThroughEnabled = isClickThroughMode
+        view.isInteractionLocked = isInteractionLocked
         view.isDragMode = effectiveDragMode
 
         val flags = computeOverlayWindowFlags(clickThroughEnabled = isClickThroughMode)
@@ -769,16 +772,20 @@ class OverlayService : Service() {
                         // Synchronize click-through and drag modes when preferences load or change
                         val effectiveDrag = resolveEffectiveDragMode(
                             dragModeRequested = prefs.isDragRepositionMode,
-                            clickThroughEnabled = prefs.clickThroughOverlay
+                            clickThroughEnabled = prefs.clickThroughOverlay,
+                            interactionLocked = prefs.hudInteractionLocked
                         )
                         if (!hasAppliedInitialPrefs ||
                             isClickThroughMode != prefs.clickThroughOverlay ||
+                            isInteractionLocked != prefs.hudInteractionLocked ||
                             isDragMode != prefs.isDragRepositionMode ||
                             view.isDragMode != effectiveDrag ||
+                            view.isInteractionLocked != prefs.hudInteractionLocked ||
                             view.isClickThroughEnabled != prefs.clickThroughOverlay
                         ) {
                             isClickThroughMode = prefs.clickThroughOverlay
-                            isDragMode = prefs.isDragRepositionMode
+                            isInteractionLocked = prefs.hudInteractionLocked
+                            isDragMode = if (prefs.hudInteractionLocked) false else prefs.isDragRepositionMode
                             updateOverlayFlags()
                             updateNotification()
                         }
@@ -924,7 +931,8 @@ class OverlayService : Service() {
 
         val effectiveDrag = resolveEffectiveDragMode(
             dragModeRequested = isDragMode,
-            clickThroughEnabled = isClickThroughMode
+            clickThroughEnabled = isClickThroughMode,
+            interactionLocked = isInteractionLocked
         )
         val dragTitle = if (effectiveDrag) "Save Position (Lock)" else getString(R.string.notification_reposition)
 
@@ -944,7 +952,8 @@ class OverlayService : Service() {
         val notificationManager = getSystemService(NotificationManager::class.java)
         val status = when {
             isClickThroughMode -> "Click-through active — touches pass through HUD"
-            resolveEffectiveDragMode(isDragMode, isClickThroughMode) -> "Repositioning active — drag lyrics on screen"
+            resolveEffectiveDragMode(isDragMode, isClickThroughMode, isInteractionLocked) -> "Repositioning active — drag lyrics on screen"
+            isInteractionLocked -> "HUD locked — position & size protected"
             else -> "Minimal Floating Lyrics active"
         }
         notificationManager.notify(NOTIFICATION_ID, buildNotification(status))
@@ -1008,9 +1017,10 @@ class OverlayService : Service() {
 
         fun resolveEffectiveDragMode(
             dragModeRequested: Boolean,
-            clickThroughEnabled: Boolean
+            clickThroughEnabled: Boolean,
+            interactionLocked: Boolean = false
         ): Boolean {
-            return dragModeRequested && !clickThroughEnabled
+            return dragModeRequested && !clickThroughEnabled && !interactionLocked
         }
 
         internal fun resolveOverlayCutoutMode(sdkInt: Int): Int? {

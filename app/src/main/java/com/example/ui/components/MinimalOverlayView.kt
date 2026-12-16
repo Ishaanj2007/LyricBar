@@ -787,9 +787,10 @@ class MinimalOverlayView(
 
     var isDragMode: Boolean = false
         set(value) {
-            if (field != value) {
+            val effective = value && !isClickThroughEnabled && !isInteractionLocked
+            if (field != effective) {
                 cancelActiveDrag()
-                field = value
+                field = effective
                 syncTripleTapDetectorEnabled()
                 invalidate()
             }
@@ -801,8 +802,27 @@ class MinimalOverlayView(
                 field = value
                 if (value) {
                     cancelActiveDrag()
+                    if (isDragMode) {
+                        isDragMode = false
+                    }
                 }
                 dragCoordinator.setClickThroughEnabled(value)
+                syncTripleTapDetectorEnabled()
+                invalidate()
+            }
+        }
+
+    var isInteractionLocked: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                if (value) {
+                    cancelActiveDrag()
+                    if (isDragMode) {
+                        isDragMode = false
+                    }
+                }
+                dragCoordinator.setInteractionLocked(value)
                 syncTripleTapDetectorEnabled()
                 invalidate()
             }
@@ -826,6 +846,7 @@ class MinimalOverlayView(
 
     // Touch and drag/resize tracking (TouchTarget defined in HudGestureControllers.kt)
     private var activeTouchTarget = TouchTarget.NONE
+    private var editActivePointerId = HudHoldGestureController.INVALID_POINTER_ID
 
     // One-second hold-to-reposition controller & subtle neutral visual/haptic feedback
     // Use generous stationary tolerance for a 1000ms finger hold while still cancelling deliberate slides
@@ -894,7 +915,7 @@ class MinimalOverlayView(
         if (scheduledHoldToken != holdAttemptToken) {
             return@Runnable
         }
-        if (!isAttachedToWindow || visibility != VISIBLE || isDragMode || isClickThroughEnabled) {
+        if (!isAttachedToWindow || visibility != VISIBLE || isDragMode || isClickThroughEnabled || isInteractionLocked) {
             dragCoordinator.cancelActiveDrag()
             tripleTapDetector.reset()
             return@Runnable
@@ -2204,7 +2225,7 @@ class MinimalOverlayView(
             cancelActiveDrag()
             return false
         }
-        if (!isDragMode) {
+        if (!isDragMode || isInteractionLocked) {
             return handleNormalTouchEvent(event)
         }
 
@@ -2215,11 +2236,14 @@ class MinimalOverlayView(
             MotionEvent.ACTION_DOWN -> {
                 cancelScheduledHoldCallback()
                 tripleTapDetector.reset()
+                editActivePointerId = event.getPointerId(0)
                 val orientation = displayGeometry?.orientation ?: activeOrientation
+                val rawX = getPointerRawX(event, 0)
+                val rawY = getPointerRawY(event, 0)
                 dragCoordinator.onEditDown(
                     orientation = orientation,
-                    rawX = event.rawX,
-                    rawY = event.rawY
+                    rawX = rawX,
+                    rawY = rawY
                 )
 
                 activeTouchTarget = resolveEditTouchTarget(
@@ -2232,12 +2256,36 @@ class MinimalOverlayView(
                 return true
             }
 
+            MotionEvent.ACTION_POINTER_DOWN -> {
+                // Ignore secondary pointers during edit drag/resize to prevent coordinate jumps
+                return activeTouchTarget != TouchTarget.NONE
+            }
+
             MotionEvent.ACTION_MOVE -> {
                 val target = activeTouchTarget
-                if (target == TouchTarget.NONE) return false
-                return dragCoordinator.onEditMove(event.rawX, event.rawY) { initialBounds, dx, dy ->
+                if (target == TouchTarget.NONE || editActivePointerId == HudHoldGestureController.INVALID_POINTER_ID) {
+                    return false
+                }
+                val ptrIndex = event.findPointerIndex(editActivePointerId)
+                if (ptrIndex < 0) return false
+                val rawX = getPointerRawX(event, ptrIndex)
+                val rawY = getPointerRawY(event, ptrIndex)
+                return dragCoordinator.onEditMove(rawX, rawY) { initialBounds, dx, dy ->
                     computeEditMoveBounds(initialBounds, dx, dy, target)
                 }
+            }
+
+            MotionEvent.ACTION_POINTER_UP -> {
+                val liftedIndex = event.actionIndex
+                val liftedId = event.getPointerId(liftedIndex)
+                if (liftedId == editActivePointerId) {
+                    if (activeTouchTarget != TouchTarget.NONE) {
+                        dragCoordinator.onEditUp()
+                    }
+                    activeTouchTarget = TouchTarget.NONE
+                    editActivePointerId = HudHoldGestureController.INVALID_POINTER_ID
+                }
+                return true
             }
 
             MotionEvent.ACTION_UP -> {
@@ -2245,11 +2293,13 @@ class MinimalOverlayView(
                     dragCoordinator.onEditUp()
                 }
                 activeTouchTarget = TouchTarget.NONE
+                editActivePointerId = HudHoldGestureController.INVALID_POINTER_ID
                 return true
             }
 
             MotionEvent.ACTION_CANCEL -> {
                 cancelActiveDrag()
+                editActivePointerId = HudHoldGestureController.INVALID_POINTER_ID
                 return true
             }
         }
@@ -2313,8 +2363,10 @@ class MinimalOverlayView(
                         timestampMs = event.eventTime,
                         isOnInteractiveControl = false
                     )
-                    scheduledHoldToken = holdAttemptToken
-                    holdHandler.postDelayed(holdTimeoutRunnable, holdGestureController.holdDurationMs)
+                    if (!isInteractionLocked) {
+                        scheduledHoldToken = holdAttemptToken
+                        holdHandler.postDelayed(holdTimeoutRunnable, holdGestureController.holdDurationMs)
+                    }
                 } else {
                     tripleTapDetector.reset()
                 }

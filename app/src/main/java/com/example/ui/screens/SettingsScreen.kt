@@ -353,7 +353,9 @@ fun SettingsScreen(
 
     val sectionOverlay: @Composable () -> Unit = {
         // SECTION 1: FLOATING OVERLAY & TIMELINE (Behaviour, lyric colours & timeline sync)
-        val effectiveDragMode = livePreferences.isDragRepositionMode && !livePreferences.clickThroughOverlay
+        val effectiveDragMode = livePreferences.isDragRepositionMode &&
+            !livePreferences.clickThroughOverlay &&
+            !livePreferences.hudInteractionLocked
         val overlayBehaviorSummary = buildList {
             if (livePreferences.clickThroughOverlay) {
                 add("Click-through on")
@@ -395,6 +397,8 @@ fun SettingsScreen(
                             text = when {
                                 livePreferences.clickThroughOverlay ->
                                     "Paused while Click-through Overlay is enabled"
+                                livePreferences.hudInteractionLocked ->
+                                    "Disabled while HUD Interaction Lock is enabled"
                                 effectiveDragMode ->
                                     "Touch enabled: drag & resize overlay anywhere on screen"
                                 else ->
@@ -402,7 +406,7 @@ fun SettingsScreen(
                             },
                             fontSize = 12.sp,
                             color = when {
-                                livePreferences.clickThroughOverlay ->
+                                livePreferences.clickThroughOverlay || livePreferences.hudInteractionLocked ->
                                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
                                 effectiveDragMode ->
                                     MaterialTheme.colorScheme.primary
@@ -413,13 +417,50 @@ fun SettingsScreen(
                     }
                     Switch(
                         checked = effectiveDragMode,
-                        enabled = !livePreferences.clickThroughOverlay,
+                        enabled = !livePreferences.clickThroughOverlay && !livePreferences.hudInteractionLocked,
                         onCheckedChange = { isDrag ->
                             coroutineScope.launch {
                                 playbackManager.preferencesRepository.setDragRepositionMode(isDrag)
                             }
                         },
                         modifier = Modifier.testTag("settings_drag_mode_switch")
+                    )
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+
+                // Toggle: HUD Interaction Lock
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_interaction_lock_row"),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
+                    ) {
+                        Text(
+                            text = "Lock HUD Position & Size",
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Prevent accidental dragging and resizing while keeping tap-to-resync and triple-tap launch active.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = livePreferences.hudInteractionLocked,
+                        onCheckedChange = { locked ->
+                            coroutineScope.launch {
+                                playbackManager.preferencesRepository.setHudInteractionLocked(locked)
+                            }
+                        },
+                        modifier = Modifier.testTag("settings_interaction_lock_switch")
                     )
                 }
 
