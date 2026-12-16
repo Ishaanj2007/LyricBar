@@ -563,8 +563,9 @@ class OverlayService : Service() {
                     lastEmbeddedArtIdentity = null
                     if (dynamicAccentResult != null) {
                         dynamicAccentResult = null
-                        view.activeLyricColor = prefs.hudActiveLyricColor
-                        view.dynamicGlowColor = null
+                        val resolved = resolveHudAccentColors(prefs, null)
+                        view.activeLyricColor = resolved.activeLyricColor
+                        view.dynamicGlowColor = resolved.dynamicGlowColor
                     }
                 } else {
                     val track = playbackState.track
@@ -578,8 +579,9 @@ class OverlayService : Service() {
                         lastEmbeddedArtIdentity = null
                         if (dynamicAccentResult != null) {
                             dynamicAccentResult = null
-                            view.activeLyricColor = prefs.hudActiveLyricColor
-                            view.dynamicGlowColor = null
+                            val resolved = resolveHudAccentColors(prefs, null)
+                            view.activeLyricColor = resolved.activeLyricColor
+                            view.dynamicGlowColor = resolved.dynamicGlowColor
                         }
                     } else {
                         val embeddedBitmap = track.albumArtBitmap
@@ -633,8 +635,9 @@ class OverlayService : Service() {
                                 dynamicAccentExtractionJob = null
                                 accentExtractionState = AccentExtractionState.NotAttempted
                                 dynamicAccentResult = null
-                                view.activeLyricColor = prefs.hudActiveLyricColor
-                                view.dynamicGlowColor = null
+                                val resolved = resolveHudAccentColors(prefs, null)
+                                view.activeLyricColor = resolved.activeLyricColor
+                                view.dynamicGlowColor = resolved.dynamicGlowColor
                             } else {
                                 val cached = ArtworkAccentExtractor.getCachedAccentResult(artworkSignature)
                                 when {
@@ -643,20 +646,18 @@ class OverlayService : Service() {
                                         dynamicAccentExtractionJob = null
                                         accentExtractionState = AccentExtractionState.Succeeded(artworkSignature, cached)
                                         dynamicAccentResult = cached
-                                        view.activeLyricColor = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
-                                            sourceColor = cached.sourceAccentColor,
-                                            backdropEnabled = prefs.hudBackdropEnabled,
-                                            backdropStyle = prefs.hudBackdropStyle
-                                        )
-                                        view.dynamicGlowColor = cached.glowColor
+                                        val resolved = resolveHudAccentColors(prefs, cached)
+                                        view.activeLyricColor = resolved.activeLyricColor
+                                        view.dynamicGlowColor = resolved.dynamicGlowColor
                                     }
                                     ArtworkAccentExtractor.hasKnownNoUsableAccent(artworkSignature) -> {
                                         dynamicAccentExtractionJob?.cancel()
                                         dynamicAccentExtractionJob = null
                                         accentExtractionState = AccentExtractionState.NoUsableAccent(artworkSignature)
                                         dynamicAccentResult = null
-                                        view.activeLyricColor = prefs.hudActiveLyricColor
-                                        view.dynamicGlowColor = null
+                                        val resolved = resolveHudAccentColors(prefs, null)
+                                        view.activeLyricColor = resolved.activeLyricColor
+                                        view.dynamicGlowColor = resolved.dynamicGlowColor
                                     }
                                     accentExtractionState is AccentExtractionState.InProgress &&
                                         (accentExtractionState as AccentExtractionState.InProgress).signature == artworkSignature -> {
@@ -667,8 +668,9 @@ class OverlayService : Service() {
                                         accentExtractionState = AccentExtractionState.InProgress(artworkSignature)
                                         if (trackChanged) {
                                             dynamicAccentResult = null
-                                            view.activeLyricColor = prefs.hudActiveLyricColor
-                                            view.dynamicGlowColor = null
+                                            val resolved = resolveHudAccentColors(prefs, null)
+                                            view.activeLyricColor = resolved.activeLyricColor
+                                            view.dynamicGlowColor = resolved.dynamicGlowColor
                                         }
                                         dynamicAccentExtractionJob = serviceScope.launch(Dispatchers.Default) {
                                             val bitmapToUse: Bitmap? = when {
@@ -695,16 +697,9 @@ class OverlayService : Service() {
                                                         else -> AccentExtractionState.NoUsableAccent(artworkSignature)
                                                     }
                                                     dynamicAccentResult = extracted
-                                                    overlayView?.activeLyricColor = if (extracted != null) {
-                                                        ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
-                                                            sourceColor = extracted.sourceAccentColor,
-                                                            backdropEnabled = currentPrefs.hudBackdropEnabled,
-                                                            backdropStyle = currentPrefs.hudBackdropStyle
-                                                        )
-                                                    } else {
-                                                        currentPrefs.hudActiveLyricColor
-                                                    }
-                                                    overlayView?.dynamicGlowColor = extracted?.glowColor
+                                                    val resolved = resolveHudAccentColors(currentPrefs, extracted)
+                                                    overlayView?.activeLyricColor = resolved.activeLyricColor
+                                                    overlayView?.dynamicGlowColor = resolved.dynamicGlowColor
                                                 }
                                             }
                                         }
@@ -720,13 +715,6 @@ class OverlayService : Service() {
                 val prefsChanged = prefs != lastAppliedPrefs
                 val geometryChanged = geometry != lastAppliedGeometry
                 if (prefsChanged || customFontChanged || geometryChanged || !hasAppliedInitialPrefs) {
-                    if (prefsChanged && prefs.hudDynamicAccentEnabled && dynamicAccentResult != null) {
-                        view.activeLyricColor = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
-                            sourceColor = dynamicAccentResult!!.sourceAccentColor,
-                            backdropEnabled = prefs.hudBackdropEnabled,
-                            backdropStyle = prefs.hudBackdropStyle
-                        )
-                    }
                     if (customFontChanged) {
                         lastAppliedCustomFontPath = resolvedCustomFontPath
                         view.customFontPath = resolvedCustomFontPath
@@ -742,9 +730,9 @@ class OverlayService : Service() {
                         view.hudBackdropCornerRadiusDp = prefs.hudBackdropCornerRadiusDp.toFloat()
                         view.hudBackdropHorizontalPaddingDp = prefs.hudBackdropHorizontalPaddingDp.toFloat()
                         view.hudBackdropVerticalPaddingDp = prefs.hudBackdropVerticalPaddingDp.toFloat()
-                        val activeAccent = if (prefs.hudDynamicAccentEnabled) dynamicAccentResult else null
-                        view.activeLyricColor = activeAccent?.activeTextColor ?: prefs.hudActiveLyricColor
-                        view.dynamicGlowColor = activeAccent?.glowColor
+                        val resolvedAccent = resolveHudAccentColors(prefs, dynamicAccentResult)
+                        view.activeLyricColor = resolvedAccent.activeLyricColor
+                        view.dynamicGlowColor = resolvedAccent.dynamicGlowColor
                         view.inactiveLyricColor = prefs.hudInactiveLyricColor
                         view.typewriterSpeed = prefs.typewriterSpeed
                         view.smoothTransitionSpeed = prefs.smoothTransitionSpeed
@@ -1045,6 +1033,38 @@ class OverlayService : Service() {
                 action = Intent.ACTION_MAIN
                 addCategory(Intent.CATEGORY_LAUNCHER)
                 flags = MAIN_ACTIVITY_LAUNCH_FLAGS
+            }
+        }
+
+        internal data class HudResolvedAccentColors(
+            val activeLyricColor: Int,
+            val dynamicGlowColor: Int?
+        )
+
+        /**
+         * Resolves the final HUD active lyric and glow colours against the current [prefs] backdrop.
+         * Always derives dynamic active text colour from [DynamicAccentResult.sourceAccentColor]
+         * rather than reading the cached dark-backdrop [DynamicAccentResult.activeTextColor].
+         */
+        internal fun resolveHudAccentColors(
+            prefs: com.example.data.preferences.UserPreferences,
+            dynamicAccentResult: DynamicAccentResult?
+        ): HudResolvedAccentColors {
+            val activeAccent = if (prefs.hudDynamicAccentEnabled) dynamicAccentResult else null
+            return if (activeAccent != null) {
+                HudResolvedAccentColors(
+                    activeLyricColor = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
+                        sourceColor = activeAccent.sourceAccentColor,
+                        backdropEnabled = prefs.hudBackdropEnabled,
+                        backdropStyle = prefs.hudBackdropStyle
+                    ),
+                    dynamicGlowColor = activeAccent.glowColor
+                )
+            } else {
+                HudResolvedAccentColors(
+                    activeLyricColor = prefs.hudActiveLyricColor,
+                    dynamicGlowColor = null
+                )
             }
         }
 
