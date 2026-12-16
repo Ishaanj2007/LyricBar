@@ -57,10 +57,20 @@ class CompositeLyricsRepository internal constructor(
 
     // Tracks higher-priority providers already verified to have no usable synced lyrics for a track key in AUTO mode,
     // so unchanged provider orders reuse valid lower-priority cached results without re-querying on every playback.
-    private val triedAutoProviders = ConcurrentHashMap<String, MutableSet<String>>()
+    // Bounded via synchronized access-order LRU to prevent process-lifetime memory growth across unique tracks.
+    private val triedAutoProviders = object : LinkedHashMap<String, MutableSet<String>>(
+        MAX_TRIED_AUTO_PROVIDER_ENTRIES,
+        0.75f,
+        true
+    ) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MutableSet<String>>?): Boolean {
+            return size > maxTriedAutoProviderEntries.coerceAtLeast(1)
+        }
+    }
 
     internal var cooldownDurationMs: Long = DEFAULT_COOLDOWN_DURATION_MS
     internal var providerTimeoutMs: Long = DEFAULT_PROVIDER_TIMEOUT_MS
+    internal var maxTriedAutoProviderEntries: Int = MAX_TRIED_AUTO_PROVIDER_ENTRIES
 
     internal fun isProviderInCooldown(
         providerName: String,
@@ -501,7 +511,9 @@ class CompositeLyricsRepository internal constructor(
     }
 
     suspend fun clearCache() = withContext(Dispatchers.IO) {
-        triedAutoProviders.clear()
+        synchronized(triedAutoProviders) {
+            triedAutoProviders.clear()
+        }
         lyricsDao.clearAllLyrics()
     }
 
@@ -604,8 +616,13 @@ class CompositeLyricsRepository internal constructor(
         providerName: String
     ): Boolean {
         val normalized = providerName.trim().lowercase(Locale.US)
-        if (triedAutoProviders[identityKey]?.contains(normalized) == true) return true
-        return baseKey != identityKey && triedAutoProviders[baseKey]?.contains(normalized) == true
+        return synchronized(triedAutoProviders) {
+            if (triedAutoProviders[identityKey]?.contains(normalized) == true) {
+                true
+            } else {
+                baseKey != identityKey && triedAutoProviders[baseKey]?.contains(normalized) == true
+            }
+        }
     }
 
     private fun recordAutoProviderMiss(
@@ -614,17 +631,29 @@ class CompositeLyricsRepository internal constructor(
         providerName: String
     ) {
         val normalized = providerName.trim().lowercase(Locale.US)
-        triedAutoProviders.computeIfAbsent(identityKey) { ConcurrentHashMap.newKeySet() }.add(normalized)
-        if (baseKey != identityKey) {
-            triedAutoProviders.computeIfAbsent(baseKey) { ConcurrentHashMap.newKeySet() }.add(normalized)
+        synchronized(triedAutoProviders) {
+            triedAutoProviders.getOrPut(identityKey) { LinkedHashSet() }.add(normalized)
+            if (baseKey != identityKey) {
+                triedAutoProviders.getOrPut(baseKey) { LinkedHashSet() }.add(normalized)
+            }
         }
     }
 
     private fun clearTriedAutoProviders(identityKey: String, baseKey: String) {
-        triedAutoProviders.remove(identityKey)
-        if (baseKey != identityKey) {
-            triedAutoProviders.remove(baseKey)
+        synchronized(triedAutoProviders) {
+            triedAutoProviders.remove(identityKey)
+            if (baseKey != identityKey) {
+                triedAutoProviders.remove(baseKey)
+            }
         }
+    }
+
+    internal fun getTriedAutoProvidersCount(): Int = synchronized(triedAutoProviders) {
+        triedAutoProviders.size
+    }
+
+    internal fun getTrackedAutoProvidersForKey(key: String): Set<String> = synchronized(triedAutoProviders) {
+        triedAutoProviders[key]?.toSet().orEmpty()
     }
 
     suspend fun clearHistory() = withContext(Dispatchers.IO) {
@@ -667,6 +696,7 @@ class CompositeLyricsRepository internal constructor(
 
     companion object {
         const val DEFAULT_COOLDOWN_DURATION_MS = 30_000L
+        const val MAX_TRIED_AUTO_PROVIDER_ENTRIES = 256
         const val DEFAULT_PROVIDER_TIMEOUT_MS = 8_000L
 
         private fun isCertificateOrSecurityFailure(throwable: Throwable): Boolean {
