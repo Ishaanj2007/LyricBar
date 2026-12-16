@@ -336,14 +336,16 @@ open class UpdateRepository(
         val tag = release.tagName.trim()
         if (tag.isEmpty() || tag.none { it.isDigit() }) return false
         val asset = release.apkAsset ?: return false
-        val url = asset.downloadUrl.trim()
-        return url.startsWith("https://", ignoreCase = true) || url.startsWith("http://", ignoreCase = true)
+        return ApkDownloader.isValidHttpsUrl(asset.downloadUrl)
     }
 
     suspend fun fetchCompanionChecksum(companionAsset: ReleaseAsset, targetApkName: String? = null): String? = withContext(Dispatchers.IO) {
         try {
+            if (!ApkDownloader.isValidHttpsUrl(companionAsset.downloadUrl)) {
+                return@withContext null
+            }
             val request = Request.Builder()
-                .url(companionAsset.downloadUrl)
+                .url(companionAsset.downloadUrl.trim())
                 .header("User-Agent", "LyricBar-Updater/${com.example.BuildConfig.VERSION_NAME}")
                 .build()
             client.newCall(request).execute().use { response ->
