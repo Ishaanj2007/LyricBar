@@ -210,6 +210,103 @@ enum class HudBackdropStyle(val title: String, val description: String) {
     }
 }
 
+enum class HudVisualPreset(
+    val title: String,
+    val description: String,
+    val hudBackdropEnabled: Boolean,
+    val hudBackdropStyle: HudBackdropStyle,
+    val hudBackdropOpacity: Float,
+    val overlayTextSizeSp: Float,
+    val overlayTextOpacity: Float,
+    val hudBoldLyrics: Boolean,
+    val textShadowEnabled: Boolean,
+    val hudDynamicAccentEnabled: Boolean,
+    val hudActiveLyricColor: Int,
+    val hudInactiveLyricColor: Int,
+    val karaokeEnhancedGlow: Boolean
+) {
+    MINIMAL(
+        title = "Minimal",
+        description = "Clean, distraction-free lyrics with restrained styling",
+        hudBackdropEnabled = false,
+        hudBackdropStyle = HudBackdropStyle.BLACK,
+        hudBackdropOpacity = 0.65f,
+        overlayTextSizeSp = 14f,
+        overlayTextOpacity = 1.0f,
+        hudBoldLyrics = false,
+        textShadowEnabled = true,
+        hudDynamicAccentEnabled = false,
+        hudActiveLyricColor = HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR,
+        hudInactiveLyricColor = HudColorSystem.DEFAULT_INACTIVE_LYRIC_COLOR,
+        karaokeEnhancedGlow = false
+    ),
+    FROSTED(
+        title = "Frosted",
+        description = "Muted grey pill with crisp dark typography",
+        hudBackdropEnabled = true,
+        hudBackdropStyle = HudBackdropStyle.GREY,
+        hudBackdropOpacity = 0.70f,
+        overlayTextSizeSp = 15f,
+        overlayTextOpacity = 1.0f,
+        hudBoldLyrics = false,
+        textShadowEnabled = false,
+        hudDynamicAccentEnabled = false,
+        hudActiveLyricColor = 0xFF141418.toInt(),
+        hudInactiveLyricColor = 0xFF4A4A50.toInt(),
+        karaokeEnhancedGlow = false
+    ),
+    MIDNIGHT(
+        title = "Midnight",
+        description = "Dark, cinematic lyrics with stronger visual emphasis",
+        hudBackdropEnabled = true,
+        hudBackdropStyle = HudBackdropStyle.BLACK,
+        hudBackdropOpacity = 0.85f,
+        overlayTextSizeSp = 16f,
+        overlayTextOpacity = 1.0f,
+        hudBoldLyrics = true,
+        textShadowEnabled = true,
+        hudDynamicAccentEnabled = false,
+        hudActiveLyricColor = 0xFFC4B5FD.toInt(),
+        hudInactiveLyricColor = 0xFFA1A6B0.toInt(),
+        karaokeEnhancedGlow = true
+    ),
+    KARAOKE(
+        title = "Karaoke",
+        description = "High-visibility active lyrics with dynamic artwork accent",
+        hudBackdropEnabled = true,
+        hudBackdropStyle = HudBackdropStyle.BLACK,
+        hudBackdropOpacity = 0.75f,
+        overlayTextSizeSp = 17f,
+        overlayTextOpacity = 1.0f,
+        hudBoldLyrics = true,
+        textShadowEnabled = true,
+        hudDynamicAccentEnabled = true,
+        hudActiveLyricColor = 0xFFFCD34D.toInt(),
+        hudInactiveLyricColor = 0xFFA1A6B0.toInt(),
+        karaokeEnhancedGlow = true
+    );
+
+    fun matches(prefs: UserPreferences): Boolean {
+        return prefs.hudBackdropEnabled == hudBackdropEnabled &&
+            prefs.hudBackdropStyle == hudBackdropStyle &&
+            kotlin.math.abs(prefs.hudBackdropOpacity - hudBackdropOpacity) < 0.005f &&
+            kotlin.math.abs(prefs.overlayTextSizeSp - overlayTextSizeSp) < 0.05f &&
+            kotlin.math.abs(prefs.overlayTextOpacity - overlayTextOpacity) < 0.005f &&
+            prefs.hudBoldLyrics == hudBoldLyrics &&
+            prefs.textShadowEnabled == textShadowEnabled &&
+            prefs.hudDynamicAccentEnabled == hudDynamicAccentEnabled &&
+            prefs.hudActiveLyricColor == hudActiveLyricColor &&
+            prefs.hudInactiveLyricColor == hudInactiveLyricColor &&
+            prefs.karaokeEnhancedGlow == karaokeEnhancedGlow
+    }
+
+    companion object {
+        fun resolveMatchingPreset(prefs: UserPreferences): HudVisualPreset? {
+            return entries.firstOrNull { it.matches(prefs) }
+        }
+    }
+}
+
 enum class LyricsAlignment(val code: String, val displayName: String) {
     LEFT("LEFT", "Left"),
     CENTER("CENTER", "Center"),
@@ -738,6 +835,22 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit {
             it[PreferencesKeys.HUD_ACTIVE_LYRIC_COLOR] = safeActive
             it[PreferencesKeys.HUD_INACTIVE_LYRIC_COLOR] = safeInactive
+        }
+    }
+
+    suspend fun applyHudVisualPreset(preset: HudVisualPreset) {
+        dataStore.edit { prefs ->
+            prefs[PreferencesKeys.HUD_BACKDROP_ENABLED] = preset.hudBackdropEnabled
+            prefs[PreferencesKeys.HUD_BACKDROP_STYLE] = preset.hudBackdropStyle.name
+            prefs[PreferencesKeys.HUD_BACKDROP_OPACITY] = preset.hudBackdropOpacity
+            prefs[PreferencesKeys.OVERLAY_TEXT_SIZE] = preset.overlayTextSizeSp
+            prefs[PreferencesKeys.OVERLAY_TEXT_OPACITY] = preset.overlayTextOpacity
+            prefs[PreferencesKeys.HUD_BOLD_LYRICS] = preset.hudBoldLyrics
+            prefs[PreferencesKeys.OVERLAY_TEXT_SHADOW] = preset.textShadowEnabled
+            prefs[PreferencesKeys.HUD_DYNAMIC_ACCENT_ENABLED] = preset.hudDynamicAccentEnabled
+            prefs[PreferencesKeys.HUD_ACTIVE_LYRIC_COLOR] = preset.hudActiveLyricColor
+            prefs[PreferencesKeys.HUD_INACTIVE_LYRIC_COLOR] = preset.hudInactiveLyricColor
+            prefs[PreferencesKeys.KARAOKE_ENHANCED_GLOW] = preset.karaokeEnhancedGlow
         }
     }
 
