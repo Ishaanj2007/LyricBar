@@ -514,7 +514,8 @@ class DynamicHudAccentTest {
             ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
                 sourceColor = brightSource,
                 backdropEnabled = true,
-                backdropStyle = com.example.data.preferences.HudBackdropStyle.GREY
+                backdropStyle = com.example.data.preferences.HudBackdropStyle.GREY,
+                backdropOpacity = greyPrefs.hudBackdropOpacity
             ),
             greyResolved.activeLyricColor
         )
@@ -534,23 +535,25 @@ class DynamicHudAccentTest {
     fun `switching Black to Grey and Grey to Black updates dynamic active text colour without stale overwrite`() {
         val brightSource = 0xFFFFE066.toInt()
         val dynamicResult = ArtworkAccentExtractor.buildAccentResult(brightSource)
-        val expectedBlackColor = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
-            sourceColor = brightSource,
-            backdropEnabled = true,
-            backdropStyle = com.example.data.preferences.HudBackdropStyle.BLACK
-        )
-        val expectedGreyColor = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
-            sourceColor = brightSource,
-            backdropEnabled = true,
-            backdropStyle = com.example.data.preferences.HudBackdropStyle.GREY
-        )
-        assertNotEquals(expectedBlackColor, expectedGreyColor)
-
         val step1Black = UserPreferences(
             hudDynamicAccentEnabled = true,
             hudBackdropEnabled = true,
             hudBackdropStyle = com.example.data.preferences.HudBackdropStyle.BLACK
         )
+        val expectedBlackColor = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
+            sourceColor = brightSource,
+            backdropEnabled = true,
+            backdropStyle = com.example.data.preferences.HudBackdropStyle.BLACK,
+            backdropOpacity = step1Black.hudBackdropOpacity
+        )
+        val expectedGreyColor = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
+            sourceColor = brightSource,
+            backdropEnabled = true,
+            backdropStyle = com.example.data.preferences.HudBackdropStyle.GREY,
+            backdropOpacity = step1Black.hudBackdropOpacity
+        )
+        assertNotEquals(expectedBlackColor, expectedGreyColor)
+
         assertEquals(expectedBlackColor, OverlayService.resolveHudAccentColors(step1Black, dynamicResult).activeLyricColor)
 
         val step2Grey = step1Black.copy(hudBackdropStyle = com.example.data.preferences.HudBackdropStyle.GREY)
@@ -574,24 +577,24 @@ class DynamicHudAccentTest {
     fun `changing unrelated HUD preferences while Grey backdrop is active preserves Grey-backdrop accent contrast`() {
         val brightSource = 0xFF00E5FF.toInt()
         val dynamicResult = ArtworkAccentExtractor.buildAccentResult(brightSource)
-        val expectedGreyColor = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
-            sourceColor = brightSource,
-            backdropEnabled = true,
-            backdropStyle = com.example.data.preferences.HudBackdropStyle.GREY
-        )
-
         val initialGreyPrefs = UserPreferences(
             hudDynamicAccentEnabled = true,
             hudBackdropEnabled = true,
             hudBackdropStyle = com.example.data.preferences.HudBackdropStyle.GREY
         )
+        val expectedGreyColor = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
+            sourceColor = brightSource,
+            backdropEnabled = true,
+            backdropStyle = com.example.data.preferences.HudBackdropStyle.GREY,
+            backdropOpacity = initialGreyPrefs.hudBackdropOpacity
+        )
         assertEquals(expectedGreyColor, OverlayService.resolveHudAccentColors(initialGreyPrefs, dynamicResult).activeLyricColor)
 
         val afterUnrelatedUpdates = initialGreyPrefs.copy(
             overlayTextSizeSp = 24f,
-            hudBackdropOpacity = 0.85f,
             hudBoldLyrics = true,
-            textShadowEnabled = false
+            textShadowEnabled = false,
+            singleLineLyrics = true
         )
         val resolvedAfterUpdate = OverlayService.resolveHudAccentColors(afterUnrelatedUpdates, dynamicResult)
         assertEquals(expectedGreyColor, resolvedAfterUpdate.activeLyricColor)
@@ -604,17 +607,17 @@ class DynamicHudAccentTest {
         val manualColor = 0xFF141418.toInt()
         val brightSource = 0xFF00E5FF.toInt()
         val dynamicResult = ArtworkAccentExtractor.buildAccentResult(brightSource)
-        val expectedGreyDynamic = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
-            sourceColor = brightSource,
-            backdropEnabled = true,
-            backdropStyle = com.example.data.preferences.HudBackdropStyle.GREY
-        )
-
         val dynamicPrefs = UserPreferences(
             hudDynamicAccentEnabled = true,
             hudActiveLyricColor = manualColor,
             hudBackdropEnabled = true,
             hudBackdropStyle = com.example.data.preferences.HudBackdropStyle.GREY
+        )
+        val expectedGreyDynamic = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
+            sourceColor = brightSource,
+            backdropEnabled = true,
+            backdropStyle = com.example.data.preferences.HudBackdropStyle.GREY,
+            backdropOpacity = dynamicPrefs.hudBackdropOpacity
         )
         val dynamicResolved = OverlayService.resolveHudAccentColors(dynamicPrefs, dynamicResult)
         assertEquals(expectedGreyDynamic, dynamicResolved.activeLyricColor)
