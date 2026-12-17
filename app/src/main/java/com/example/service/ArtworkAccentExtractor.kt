@@ -357,58 +357,66 @@ object ArtworkAccentExtractor {
      */
     @ColorInt
     fun resolveActiveTextColor(@ColorInt sourceColor: Int): Int {
-        val opaque = ensureOpaque(sourceColor)
-        if (HudColorSystem.contrastRatio(opaque, HudColorSystem.BLACK_BACKDROP_COLOR) >= MIN_ACTIVE_TEXT_CONTRAST) {
-            return opaque
-        }
-        val (srcL, srcC, srcH) = srgbToOklch(opaque)
-        var low = srcL.coerceIn(0f, 0.95f)
-        var high = 0.95f
-        var best = oklchToSrgbGamutMapped(high, srcC, srcH)
-        repeat(16) {
-            val mid = (low + high) * 0.5f
-            val probe = oklchToSrgbGamutMapped(mid, srcC, srcH)
-            if (HudColorSystem.contrastRatio(probe, HudColorSystem.BLACK_BACKDROP_COLOR) >= MIN_ACTIVE_TEXT_CONTRAST) {
-                best = probe
-                high = mid
-            } else {
-                low = mid
-            }
-        }
-        return ensureOpaque(best)
+        return adjustOklchLightnessForContrast(
+            sourceColor = sourceColor,
+            backgroundArgb = HudColorSystem.BLACK_BACKDROP_COLOR,
+            liftLightness = true
+        )
     }
 
     /**
-     * Resolves an accessible active lyric colour for the given [sourceColor] against the active
-     * HUD backdrop style. On [com.example.data.preferences.HudBackdropStyle.GREY] when enabled,
-     * darkens OKLCH lightness (preserving hue) until >= 4.5:1 contrast is achieved; otherwise
-     * preserves [resolveActiveTextColor] behaviour.
+     * Resolves an accessible active lyric colour for the given [sourceColor] against the effective
+     * HUD backdrop (accounting for [backdropEnabled], [backdropStyle], and [backdropOpacity]).
+     * On [com.example.data.preferences.HudBackdropStyle.GREY] when enabled and sufficiently opaque,
+     * darkens OKLCH lightness (preserving hue) until >= 4.5:1 contrast against the effective
+     * backdrop is achieved; when the effective backdrop is dark or disabled, lifts lightness
+     * minimally as needed to preserve >= 4.5:1 contrast.
      */
     @ColorInt
     fun resolveActiveTextColorForBackdrop(
         @ColorInt sourceColor: Int,
         backdropEnabled: Boolean,
-        backdropStyle: com.example.data.preferences.HudBackdropStyle
+        backdropStyle: com.example.data.preferences.HudBackdropStyle,
+        backdropOpacity: Float = 1.0f
     ): Int {
-        if (!backdropEnabled || backdropStyle != com.example.data.preferences.HudBackdropStyle.GREY) {
+        if (!backdropEnabled ||
+            backdropStyle != com.example.data.preferences.HudBackdropStyle.GREY ||
+            backdropOpacity < HudColorSystem.MIN_BACKDROP_EVALUATION_OPACITY
+        ) {
             return resolveActiveTextColor(sourceColor)
         }
+        val effectiveBg = HudColorSystem.effectiveBackdropColor(backdropStyle, backdropOpacity)
+        // Below ~0.18 relative luminance, light ink has greater contrast headroom than dark ink.
+        val liftLightness = HudColorSystem.relativeLuminance(effectiveBg) < 0.18
+        return adjustOklchLightnessForContrast(
+            sourceColor = sourceColor,
+            backgroundArgb = effectiveBg,
+            liftLightness = liftLightness
+        )
+    }
+
+    @ColorInt
+    private fun adjustOklchLightnessForContrast(
+        @ColorInt sourceColor: Int,
+        @ColorInt backgroundArgb: Int,
+        liftLightness: Boolean
+    ): Int {
         val opaque = ensureOpaque(sourceColor)
-        if (HudColorSystem.contrastRatio(opaque, HudColorSystem.GREY_BACKDROP_COLOR) >= MIN_ACTIVE_TEXT_CONTRAST) {
+        if (HudColorSystem.contrastRatio(opaque, backgroundArgb) >= MIN_ACTIVE_TEXT_CONTRAST) {
             return opaque
         }
         val (srcL, srcC, srcH) = srgbToOklch(opaque)
-        var low = 0.05f
-        var high = srcL.coerceIn(0.05f, 1.0f)
-        var best = oklchToSrgbGamutMapped(low, srcC, srcH)
+        var low = if (liftLightness) srcL.coerceIn(0f, 0.95f) else 0.05f
+        var high = if (liftLightness) 0.95f else srcL.coerceIn(0.05f, 1.0f)
+        var best = oklchToSrgbGamutMapped(if (liftLightness) high else low, srcC, srcH)
         repeat(16) {
             val mid = (low + high) * 0.5f
             val probe = oklchToSrgbGamutMapped(mid, srcC, srcH)
-            if (HudColorSystem.contrastRatio(probe, HudColorSystem.GREY_BACKDROP_COLOR) >= MIN_ACTIVE_TEXT_CONTRAST) {
+            if (HudColorSystem.contrastRatio(probe, backgroundArgb) >= MIN_ACTIVE_TEXT_CONTRAST) {
                 best = probe
-                low = mid
+                if (liftLightness) high = mid else low = mid
             } else {
-                high = mid
+                if (liftLightness) low = mid else high = mid
             }
         }
         return ensureOpaque(best)

@@ -650,4 +650,86 @@ class DynamicHudAccentTest {
         assertEquals(manualColor, fallbackBlack.activeLyricColor)
         assertNull(fallbackBlack.dynamicGlowColor)
     }
+
+    @Test
+    fun `backdrop opacity changes recompute dynamic active text against effective composited background`() {
+        val brightCyan = 0xFF00E5FF.toInt()
+        val dynamicResult = ArtworkAccentExtractor.buildAccentResult(brightCyan)
+
+        // Low-opacity Grey backdrop over dark baseline behaves as dark effective background (bright text)
+        val lowOpacityGrey = UserPreferences(
+            hudDynamicAccentEnabled = true,
+            hudBackdropEnabled = true,
+            hudBackdropStyle = com.example.data.preferences.HudBackdropStyle.GREY,
+            hudBackdropOpacity = 0.20f
+        )
+        val lowEffectiveBg = HudColorSystem.effectiveBackdropColor(
+            com.example.data.preferences.HudBackdropStyle.GREY,
+            0.20f
+        )
+        val lowResolved = OverlayService.resolveHudAccentColors(lowOpacityGrey, dynamicResult)
+        assertTrue(
+            "Low-opacity Grey backdrop must maintain >= 4.5:1 contrast against effective bg",
+            HudColorSystem.contrastRatio(lowResolved.activeLyricColor, lowEffectiveBg) >=
+                ArtworkAccentExtractor.MIN_ACTIVE_TEXT_CONTRAST - 0.05
+        )
+        assertFalse(
+            "Low-opacity Grey backdrop should keep luminous text rather than darkening for solid grey",
+            HudColorSystem.isDarkColor(lowResolved.activeLyricColor)
+        )
+
+        // Raising opacity to 0.75f shifts effective background to light grey -> active text darkens
+        val highOpacityGrey = lowOpacityGrey.copy(hudBackdropOpacity = 0.75f)
+        val highEffectiveBg = HudColorSystem.effectiveBackdropColor(
+            com.example.data.preferences.HudBackdropStyle.GREY,
+            0.75f
+        )
+        val highResolved = OverlayService.resolveHudAccentColors(highOpacityGrey, dynamicResult)
+        assertNotEquals(lowResolved.activeLyricColor, highResolved.activeLyricColor)
+        assertTrue(
+            "High-opacity Grey backdrop must maintain >= 4.5:1 contrast against effective bg",
+            HudColorSystem.contrastRatio(highResolved.activeLyricColor, highEffectiveBg) >=
+                ArtworkAccentExtractor.MIN_ACTIVE_TEXT_CONTRAST - 0.05
+        )
+        assertTrue(
+            "High-opacity Grey backdrop should darken bright cyan for legibility",
+            HudColorSystem.isDarkColor(highResolved.activeLyricColor)
+        )
+    }
+
+    @Test
+    fun `manual accent changes and unsuitable neutral artwork fallback behave consistently across visible HUD updates`() {
+        val unsuitableNeutral = ArtworkAccentExtractor.pickSuitableAccentFromCandidates(
+            dominant = AccentSwatchCandidate(0xFF808080.toInt(), 9000),
+            allSwatches = listOf(AccentSwatchCandidate(0xFF808080.toInt(), 9000))
+        )
+        assertNull(unsuitableNeutral)
+
+        val firstManual = 0xFF7DD3FC.toInt()
+        val secondManual = 0xFF141418.toInt()
+        val manualPrefs = UserPreferences(
+            hudDynamicAccentEnabled = false,
+            hudActiveLyricColor = firstManual,
+            hudInactiveLyricColor = 0xFFD4D8E0.toInt(),
+            hudBackdropEnabled = true,
+            hudBackdropStyle = com.example.data.preferences.HudBackdropStyle.BLACK
+        )
+        val resolvedFirst = OverlayService.resolveHudAccentColors(manualPrefs, null)
+        assertEquals(firstManual, resolvedFirst.activeLyricColor)
+        assertNull(resolvedFirst.dynamicGlowColor)
+
+        val updatedManualPrefs = manualPrefs.copy(
+            hudActiveLyricColor = secondManual,
+            hudBackdropStyle = com.example.data.preferences.HudBackdropStyle.GREY
+        )
+        val resolvedSecond = OverlayService.resolveHudAccentColors(updatedManualPrefs, null)
+        assertEquals(secondManual, resolvedSecond.activeLyricColor)
+        assertNull(resolvedSecond.dynamicGlowColor)
+
+        // Enabling dynamic accent with unsuitable neutral artwork keeps manual fallback cleanly
+        val dynamicFallbackPrefs = updatedManualPrefs.copy(hudDynamicAccentEnabled = true)
+        val resolvedFallback = OverlayService.resolveHudAccentColors(dynamicFallbackPrefs, null)
+        assertEquals(secondManual, resolvedFallback.activeLyricColor)
+        assertNull(resolvedFallback.dynamicGlowColor)
+    }
 }

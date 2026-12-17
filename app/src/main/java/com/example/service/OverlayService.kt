@@ -1061,7 +1061,8 @@ class OverlayService : Service() {
                     activeLyricColor = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
                         sourceColor = activeAccent.sourceAccentColor,
                         backdropEnabled = prefs.hudBackdropEnabled,
-                        backdropStyle = prefs.hudBackdropStyle
+                        backdropStyle = prefs.hudBackdropStyle,
+                        backdropOpacity = prefs.hudBackdropOpacity
                     ),
                     dynamicGlowColor = activeAccent.glowColor
                 )
