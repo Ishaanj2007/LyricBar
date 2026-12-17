@@ -1037,7 +1037,6 @@ fun SettingsScreen(
                                     ) {
                                         rowPresets.forEach { preset ->
                                             val isSelected = currentTargetColor == preset.argb
-                                            val isDarkSwatch = HudColorSystem.isDarkColor(preset.argb)
                                             Box(
                                                 modifier = Modifier
                                                     .weight(1f)
@@ -1079,7 +1078,7 @@ fun SettingsScreen(
                                                         Icon(
                                                             imageVector = Icons.Default.Check,
                                                             contentDescription = null,
-                                                            tint = if (isDarkSwatch) Color.White else Color(0xFF141418),
+                                                            tint = Color(HudColorSystem.contrastingSwatchInk(preset.argb)),
                                                             modifier = Modifier.size(16.dp)
                                                         )
                                                     }
@@ -1121,7 +1120,6 @@ fun SettingsScreen(
                                             rowColors.forEachIndexed { colIdx, colorArgb ->
                                                 val globalIdx = rowIdx * columns + colIdx
                                                 val isSelected = currentTargetColor == colorArgb
-                                                val isDarkSwatch = HudColorSystem.isDarkColor(colorArgb)
                                                 Box(
                                                     modifier = Modifier
                                                         .weight(1f)
@@ -1163,7 +1161,7 @@ fun SettingsScreen(
                                                             Icon(
                                                                 imageVector = Icons.Default.Check,
                                                                 contentDescription = null,
-                                                                tint = if (isDarkSwatch) Color.White else Color(0xFF141418),
+                                                                tint = Color(HudColorSystem.contrastingSwatchInk(colorArgb)),
                                                                 modifier = Modifier.size(16.dp)
                                                             )
                                                         }
@@ -2783,6 +2781,10 @@ fun SettingsScreen(
                 val arePalettesEnabled = !livePreferences.useWallpaperDynamicColor
 
                 // 2-Column Curated Themes Swatch Grid
+                val roseScheme = remember { resolveThemeScheme(ThemePreset.ROSE_QUARTZ) }
+                val lavenderScheme = remember { resolveThemeScheme(ThemePreset.LAVENDER_MIST) }
+                val peachScheme = remember { resolveThemeScheme(ThemePreset.PEACH_EMBER) }
+                val sageScheme = remember { resolveThemeScheme(ThemePreset.SAGE_SERENITY) }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -2790,9 +2792,9 @@ fun SettingsScreen(
                     ThemePresetCard(
                         title = "Rose Quartz",
                         subtitle = "Signature Theme",
-                        primaryColor = RoseQuartzPrimary,
-                        secondaryColor = RoseQuartzSecondary,
-                        surfaceColor = RoseQuartzDarkSurface,
+                        primaryColor = roseScheme.primary,
+                        secondaryColor = roseScheme.secondary,
+                        surfaceColor = roseScheme.surface,
                         isSelected = arePalettesEnabled && (livePreferences.themePreset == ThemePreset.ROSE_QUARTZ || livePreferences.themePreset == ThemePreset.OBSIDIAN_MINT),
                         isEnabled = arePalettesEnabled,
                         modifier = Modifier.weight(1f),
@@ -2806,9 +2808,9 @@ fun SettingsScreen(
                     ThemePresetCard(
                         title = "Lavender Mist",
                         subtitle = "Dreamy & Elegant",
-                        primaryColor = LavenderMistPrimary,
-                        secondaryColor = LavenderMistSecondary,
-                        surfaceColor = LavenderMistDarkSurface,
+                        primaryColor = lavenderScheme.primary,
+                        secondaryColor = lavenderScheme.secondary,
+                        surfaceColor = lavenderScheme.surface,
                         isSelected = arePalettesEnabled && (livePreferences.themePreset == ThemePreset.LAVENDER_MIST || livePreferences.themePreset == ThemePreset.MIDNIGHT_AZURE),
                         isEnabled = arePalettesEnabled,
                         modifier = Modifier.weight(1f),
@@ -2830,9 +2832,9 @@ fun SettingsScreen(
                     ThemePresetCard(
                         title = "Peach Ember",
                         subtitle = "Warm Cinematic",
-                        primaryColor = PeachEmberPrimary,
-                        secondaryColor = PeachEmberSecondary,
-                        surfaceColor = PeachEmberDarkSurface,
+                        primaryColor = peachScheme.primary,
+                        secondaryColor = peachScheme.secondary,
+                        surfaceColor = peachScheme.surface,
                         isSelected = arePalettesEnabled && (livePreferences.themePreset == ThemePreset.PEACH_EMBER || livePreferences.themePreset == ThemePreset.SUNSET_AMBER),
                         isEnabled = arePalettesEnabled,
                         modifier = Modifier.weight(1f),
@@ -2846,9 +2848,9 @@ fun SettingsScreen(
                     ThemePresetCard(
                         title = "Sage Serenity",
                         subtitle = "Calm Understated",
-                        primaryColor = SageSerenityPrimary,
-                        secondaryColor = SageSerenitySecondary,
-                        surfaceColor = SageSerenityDarkSurface,
+                        primaryColor = sageScheme.primary,
+                        secondaryColor = sageScheme.secondary,
+                        surfaceColor = sageScheme.surface,
                         isSelected = arePalettesEnabled && (livePreferences.themePreset == ThemePreset.SAGE_SERENITY || livePreferences.themePreset == ThemePreset.CYBER_VIOLET),
                         isEnabled = arePalettesEnabled,
                         modifier = Modifier.weight(1f),

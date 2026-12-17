@@ -40,6 +40,8 @@ object HudColorSystem {
 
     const val DEFAULT_ACTIVE_LYRIC_COLOR: Int = 0xFFFFFFFF.toInt()
     const val DEFAULT_INACTIVE_LYRIC_COLOR: Int = 0xFFD4D8E0.toInt()
+    const val GREY_BACKDROP_ACTIVE_LYRIC_COLOR: Int = 0xFF141418.toInt()
+    const val GREY_BACKDROP_INACTIVE_LYRIC_COLOR: Int = 0xFF4A4A50.toInt()
 
     const val MAX_SAVED_CUSTOM_COLORS: Int = 8
 
@@ -135,6 +137,17 @@ object HudColorSystem {
             .mapNotNull { token -> parseHexColorOrNull(token) }
             .distinct()
             .take(MAX_SAVED_CUSTOM_COLORS)
+    }
+
+    fun recommendedColorsForBackdrop(backdropStyle: HudBackdropStyle): Pair<Int, Int> {
+        return when (backdropStyle) {
+            HudBackdropStyle.BLACK -> DEFAULT_ACTIVE_LYRIC_COLOR to DEFAULT_INACTIVE_LYRIC_COLOR
+            HudBackdropStyle.GREY -> GREY_BACKDROP_ACTIVE_LYRIC_COLOR to GREY_BACKDROP_INACTIVE_LYRIC_COLOR
+        }
+    }
+
+    fun contrastingSwatchInk(swatchArgb: Int): Int {
+        return if (isDarkColor(swatchArgb)) DEFAULT_ACTIVE_LYRIC_COLOR else GREY_BACKDROP_ACTIVE_LYRIC_COLOR
     }
 
     fun backdropColorForStyle(style: HudBackdropStyle): Int {
@@ -255,14 +268,7 @@ object HudColorSystem {
         val safeActive = sanitizeOpaqueColor(activeColor, DEFAULT_ACTIVE_LYRIC_COLOR)
         val safeInactive = sanitizeOpaqueColor(inactiveColor, DEFAULT_INACTIVE_LYRIC_COLOR)
 
-        val suggestedActive = when (backdropStyle) {
-            HudBackdropStyle.BLACK -> DEFAULT_ACTIVE_LYRIC_COLOR
-            HudBackdropStyle.GREY -> 0xFF141418.toInt()
-        }
-        val suggestedInactive = when (backdropStyle) {
-            HudBackdropStyle.BLACK -> DEFAULT_INACTIVE_LYRIC_COLOR
-            HudBackdropStyle.GREY -> 0xFF4A4A50.toInt()
-        }
+        val (suggestedActive, suggestedInactive) = recommendedColorsForBackdrop(backdropStyle)
 
         if (backdropEnabled && backdropOpacity >= MIN_BACKDROP_EVALUATION_OPACITY) {
             val effectiveBg = effectiveBackdropColor(backdropStyle, backdropOpacity)

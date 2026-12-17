@@ -251,8 +251,8 @@ enum class HudVisualPreset(
         hudBoldLyrics = false,
         textShadowEnabled = false,
         hudDynamicAccentEnabled = false,
-        hudActiveLyricColor = 0xFF141418.toInt(),
-        hudInactiveLyricColor = 0xFF4A4A50.toInt(),
+        hudActiveLyricColor = HudColorSystem.GREY_BACKDROP_ACTIVE_LYRIC_COLOR,
+        hudInactiveLyricColor = HudColorSystem.GREY_BACKDROP_INACTIVE_LYRIC_COLOR,
         karaokeEnhancedGlow = false
     ),
     MIDNIGHT(

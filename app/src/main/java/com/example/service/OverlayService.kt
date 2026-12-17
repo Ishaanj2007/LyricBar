@@ -757,15 +757,10 @@ class OverlayService : Service() {
                             try {
                                 dynamicDarkColorScheme(this@OverlayService).primary.toArgb()
                             } catch (_: Exception) {
-                                android.graphics.Color.WHITE
+                                resolveThemePrimaryColor(prefs.themePreset).toArgb()
                             }
                         } else {
-                            when (prefs.themePreset) {
-                                ThemePreset.ROSE_QUARTZ, ThemePreset.OBSIDIAN_MINT -> RoseQuartzPrimary.toArgb()
-                                ThemePreset.LAVENDER_MIST, ThemePreset.MIDNIGHT_AZURE -> LavenderMistPrimary.toArgb()
-                                ThemePreset.PEACH_EMBER, ThemePreset.SUNSET_AMBER -> PeachEmberPrimary.toArgb()
-                                ThemePreset.SAGE_SERENITY, ThemePreset.CYBER_VIOLET -> SageSerenityPrimary.toArgb()
-                            }
+                            resolveThemePrimaryColor(prefs.themePreset).toArgb()
                         }
                         view.primaryColor = resolvedPrimary
 

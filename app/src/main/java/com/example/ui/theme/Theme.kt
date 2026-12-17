@@ -240,6 +240,21 @@ fun getPreviewColorScheme(
     }
 }
 
+/**
+ * Resolves the active dark-only [ColorScheme] for [themePreset], ensuring all screens and services
+ * derive semantic roles from a single source of truth.
+ */
+fun resolveThemeScheme(themePreset: ThemePreset): ColorScheme {
+    return getPreviewColorScheme(themePreset, isDark = true)
+}
+
+/**
+ * Resolves the primary accent [Color] for [themePreset] in the active dark-only theme.
+ */
+fun resolveThemePrimaryColor(themePreset: ThemePreset): Color {
+    return resolveThemeScheme(themePreset).primary
+}
+
 @Composable
 fun MyApplicationTheme(
     useWallpaperDynamicColor: Boolean = false,
