@@ -1047,28 +1047,78 @@ class OverlayService : Service() {
         )
 
         /**
+         * Resolves the neutral fallback text colour for Dynamic Accent mode when artwork is missing,
+         * unsuitable, or fails contrast validation against the effective backdrop.
+         * Never falls back to manual [UserPreferences.hudActiveLyricColor].
+         */
+        internal fun resolveDynamicFallbackTextColor(
+            prefs: com.example.data.preferences.UserPreferences
+        ): Int {
+            if (!prefs.hudBackdropEnabled ||
+                prefs.hudBackdropStyle != com.example.data.preferences.HudBackdropStyle.GREY ||
+                prefs.hudBackdropOpacity < com.example.ui.components.HudColorSystem.MIN_BACKDROP_EVALUATION_OPACITY
+            ) {
+                return com.example.ui.components.HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR
+            }
+            val effectiveBg = com.example.ui.components.HudColorSystem.effectiveBackdropColor(
+                backdropStyle = prefs.hudBackdropStyle,
+                backdropOpacity = prefs.hudBackdropOpacity
+            )
+            return if (com.example.ui.components.HudColorSystem.relativeLuminance(effectiveBg) >= 0.18) {
+                com.example.ui.components.HudColorSystem.GREY_BACKDROP_ACTIVE_LYRIC_COLOR
+            } else {
+                com.example.ui.components.HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR
+            }
+        }
+
+        /**
          * Resolves the final HUD active lyric and glow colours against the current [prefs] backdrop.
          * Always derives dynamic active text colour from [DynamicAccentResult.sourceAccentColor]
-         * rather than reading the cached dark-backdrop [DynamicAccentResult.activeTextColor].
+         * rather than reading the cached dark-backdrop [DynamicAccentResult.activeTextColor],
+         * and falls back to neutral backdrop-appropriate defaults (never manual/yellow) in dynamic mode.
          */
         internal fun resolveHudAccentColors(
             prefs: com.example.data.preferences.UserPreferences,
             dynamicAccentResult: DynamicAccentResult?
         ): HudResolvedAccentColors {
-            val activeAccent = if (prefs.hudDynamicAccentEnabled) dynamicAccentResult else null
-            return if (activeAccent != null) {
+            if (!prefs.hudDynamicAccentEnabled) {
+                return HudResolvedAccentColors(
+                    activeLyricColor = prefs.hudActiveLyricColor,
+                    dynamicGlowColor = null
+                )
+            }
+            if (dynamicAccentResult == null) {
+                return HudResolvedAccentColors(
+                    activeLyricColor = resolveDynamicFallbackTextColor(prefs),
+                    dynamicGlowColor = null
+                )
+            }
+            val resolvedTextColor = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
+                sourceColor = dynamicAccentResult.sourceAccentColor,
+                backdropEnabled = prefs.hudBackdropEnabled,
+                backdropStyle = prefs.hudBackdropStyle,
+                backdropOpacity = prefs.hudBackdropOpacity
+            )
+            val effectiveBg = if (prefs.hudBackdropEnabled &&
+                prefs.hudBackdropStyle == com.example.data.preferences.HudBackdropStyle.GREY &&
+                prefs.hudBackdropOpacity >= com.example.ui.components.HudColorSystem.MIN_BACKDROP_EVALUATION_OPACITY
+            ) {
+                com.example.ui.components.HudColorSystem.effectiveBackdropColor(
+                    backdropStyle = prefs.hudBackdropStyle,
+                    backdropOpacity = prefs.hudBackdropOpacity
+                )
+            } else {
+                com.example.ui.components.HudColorSystem.BLACK_BACKDROP_COLOR
+            }
+            val contrast = com.example.ui.components.HudColorSystem.contrastRatio(resolvedTextColor, effectiveBg)
+            return if (contrast >= ArtworkAccentExtractor.MIN_ACTIVE_TEXT_CONTRAST - 0.05) {
                 HudResolvedAccentColors(
-                    activeLyricColor = ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
-                        sourceColor = activeAccent.sourceAccentColor,
-                        backdropEnabled = prefs.hudBackdropEnabled,
-                        backdropStyle = prefs.hudBackdropStyle,
-                        backdropOpacity = prefs.hudBackdropOpacity
-                    ),
-                    dynamicGlowColor = activeAccent.glowColor
+                    activeLyricColor = resolvedTextColor,
+                    dynamicGlowColor = dynamicAccentResult.glowColor
                 )
             } else {
                 HudResolvedAccentColors(
-                    activeLyricColor = prefs.hudActiveLyricColor,
+                    activeLyricColor = resolveDynamicFallbackTextColor(prefs),
                     dynamicGlowColor = null
                 )
             }

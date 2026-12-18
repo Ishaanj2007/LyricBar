@@ -635,23 +635,31 @@ class DynamicHudAccentTest {
     }
 
     @Test
-    fun `missing or unsuitable artwork falls back to manual hudActiveLyricColor and clears glow across backdrop updates`() {
-        val manualColor = 0xFF1E40AF.toInt()
+    fun `missing or unsuitable artwork falls back to neutral backdrop default and clears glow without leaking manual colour`() {
+        val manualYellow = 0xFFFCD34D.toInt()
         val greyPrefs = UserPreferences(
             hudDynamicAccentEnabled = true,
-            hudActiveLyricColor = manualColor,
+            hudActiveLyricColor = manualYellow,
             hudBackdropEnabled = true,
             hudBackdropStyle = com.example.data.preferences.HudBackdropStyle.GREY
         )
 
         val fallbackGrey = OverlayService.resolveHudAccentColors(greyPrefs, null)
-        assertEquals(manualColor, fallbackGrey.activeLyricColor)
+        assertEquals(HudColorSystem.GREY_BACKDROP_ACTIVE_LYRIC_COLOR, fallbackGrey.activeLyricColor)
+        assertNotEquals(manualYellow, fallbackGrey.activeLyricColor)
         assertNull(fallbackGrey.dynamicGlowColor)
 
         val blackPrefs = greyPrefs.copy(hudBackdropStyle = com.example.data.preferences.HudBackdropStyle.BLACK)
         val fallbackBlack = OverlayService.resolveHudAccentColors(blackPrefs, null)
-        assertEquals(manualColor, fallbackBlack.activeLyricColor)
+        assertEquals(HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR, fallbackBlack.activeLyricColor)
+        assertNotEquals(manualYellow, fallbackBlack.activeLyricColor)
         assertNull(fallbackBlack.dynamicGlowColor)
+
+        val disabledBackdropPrefs = greyPrefs.copy(hudBackdropEnabled = false)
+        val fallbackDisabled = OverlayService.resolveHudAccentColors(disabledBackdropPrefs, null)
+        assertEquals(HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR, fallbackDisabled.activeLyricColor)
+        assertNotEquals(manualYellow, fallbackDisabled.activeLyricColor)
+        assertNull(fallbackDisabled.dynamicGlowColor)
     }
 
     @Test
@@ -729,10 +737,106 @@ class DynamicHudAccentTest {
         assertEquals(secondManual, resolvedSecond.activeLyricColor)
         assertNull(resolvedSecond.dynamicGlowColor)
 
-        // Enabling dynamic accent with unsuitable neutral artwork keeps manual fallback cleanly
-        val dynamicFallbackPrefs = updatedManualPrefs.copy(hudDynamicAccentEnabled = true)
+        // Enabling dynamic accent with unsuitable neutral artwork uses neutral backdrop default instead of manual colour
+        val dynamicFallbackPrefs = updatedManualPrefs.copy(
+            hudDynamicAccentEnabled = true,
+            hudActiveLyricColor = 0xFFFCD34D.toInt()
+        )
         val resolvedFallback = OverlayService.resolveHudAccentColors(dynamicFallbackPrefs, null)
-        assertEquals(secondManual, resolvedFallback.activeLyricColor)
+        assertEquals(HudColorSystem.GREY_BACKDROP_ACTIVE_LYRIC_COLOR, resolvedFallback.activeLyricColor)
+        assertNotEquals(0xFFFCD34D.toInt(), resolvedFallback.activeLyricColor)
         assertNull(resolvedFallback.dynamicGlowColor)
+    }
+
+    @Test
+    fun `switching from manual Yellow or Blue to Dynamic never leaks manual accent on fallback and restores manual on toggle off`() {
+        val yellowManual = 0xFFFCD34D.toInt()
+        val blueManual = 0xFF1E40AF.toInt()
+        val artworkGreen = ArtworkAccentExtractor.buildAccentResult(0xFF4CAF50.toInt())
+
+        // 1. Yellow -> Dynamic (missing artwork -> neutral white, never yellow; valid artwork -> green)
+        val yellowManualPrefs = UserPreferences(
+            hudDynamicAccentEnabled = false,
+            hudActiveLyricColor = yellowManual,
+            hudBackdropEnabled = true,
+            hudBackdropStyle = com.example.data.preferences.HudBackdropStyle.BLACK
+        )
+        assertEquals(yellowManual, OverlayService.resolveHudAccentColors(yellowManualPrefs, null).activeLyricColor)
+
+        val yellowToDynamic = yellowManualPrefs.copy(hudDynamicAccentEnabled = true)
+        val dynamicNoArt = OverlayService.resolveHudAccentColors(yellowToDynamic, null)
+        assertEquals(HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR, dynamicNoArt.activeLyricColor)
+        assertNotEquals(yellowManual, dynamicNoArt.activeLyricColor)
+        assertNull(dynamicNoArt.dynamicGlowColor)
+
+        val dynamicWithArt = OverlayService.resolveHudAccentColors(yellowToDynamic, artworkGreen)
+        assertEquals(
+            ArtworkAccentExtractor.resolveActiveTextColorForBackdrop(
+                sourceColor = artworkGreen.sourceAccentColor,
+                backdropEnabled = true,
+                backdropStyle = com.example.data.preferences.HudBackdropStyle.BLACK,
+                backdropOpacity = yellowToDynamic.hudBackdropOpacity
+            ),
+            dynamicWithArt.activeLyricColor
+        )
+        assertEquals(artworkGreen.glowColor, dynamicWithArt.dynamicGlowColor)
+
+        // 2. Blue -> Dynamic (missing artwork -> neutral white, never blue)
+        val blueManualPrefs = yellowManualPrefs.copy(hudActiveLyricColor = blueManual)
+        assertEquals(blueManual, OverlayService.resolveHudAccentColors(blueManualPrefs, null).activeLyricColor)
+        val blueToDynamic = blueManualPrefs.copy(hudDynamicAccentEnabled = true)
+        val blueDynamicNoArt = OverlayService.resolveHudAccentColors(blueToDynamic, null)
+        assertEquals(HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR, blueDynamicNoArt.activeLyricColor)
+        assertNotEquals(blueManual, blueDynamicNoArt.activeLyricColor)
+
+        // 3. Dynamic -> Manual restores manual accent and clears glow
+        val backToManual = blueToDynamic.copy(hudDynamicAccentEnabled = false)
+        val restoredManual = OverlayService.resolveHudAccentColors(backToManual, artworkGreen)
+        assertEquals(blueManual, restoredManual.activeLyricColor)
+        assertNull(restoredManual.dynamicGlowColor)
+    }
+
+    @Test
+    fun `karaoke preset with yellow fallback colour resolves neutral white when dynamic artwork is unavailable`() {
+        val karaoke = com.example.data.preferences.HudVisualPreset.KARAOKE
+        val karaokePrefs = UserPreferences(
+            hudBackdropEnabled = karaoke.hudBackdropEnabled,
+            hudBackdropStyle = karaoke.hudBackdropStyle,
+            hudBackdropOpacity = karaoke.hudBackdropOpacity,
+            hudDynamicAccentEnabled = karaoke.hudDynamicAccentEnabled,
+            hudActiveLyricColor = karaoke.hudActiveLyricColor
+        )
+        val resolvedNoArt = OverlayService.resolveHudAccentColors(karaokePrefs, null)
+        assertEquals(HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR, resolvedNoArt.activeLyricColor)
+        assertNotEquals(karaoke.hudActiveLyricColor, resolvedNoArt.activeLyricColor)
+        assertNull(resolvedNoArt.dynamicGlowColor)
+    }
+
+    @Test
+    fun `dynamic mode falls back to neutral default if contrast validation cannot meet minimum floor`() {
+        // Construct a synthetic mid-grey effective backdrop case where 0xFF808080 cannot reach 4.5:1
+        val midGreyPrefs = UserPreferences(
+            hudDynamicAccentEnabled = true,
+            hudActiveLyricColor = 0xFFFCD34D.toInt(),
+            hudBackdropEnabled = true,
+            hudBackdropStyle = com.example.data.preferences.HudBackdropStyle.GREY,
+            hudBackdropOpacity = 0.48f
+        )
+        val midGreyAccent = DynamicAccentResult(
+            sourceAccentColor = 0xFF808080.toInt(),
+            activeTextColor = 0xFF808080.toInt(),
+            glowColor = 0xFFCCCCCC.toInt()
+        )
+        val resolved = OverlayService.resolveHudAccentColors(midGreyPrefs, midGreyAccent)
+        val effectiveBg = HudColorSystem.effectiveBackdropColor(
+            com.example.data.preferences.HudBackdropStyle.GREY,
+            0.48f
+        )
+        assertTrue(
+            "Final dynamic accent must always achieve >= 4.5:1 contrast or fall back to neutral default",
+            HudColorSystem.contrastRatio(resolved.activeLyricColor, effectiveBg) >=
+                ArtworkAccentExtractor.MIN_ACTIVE_TEXT_CONTRAST - 0.05
+        )
+        assertNotEquals(0xFFFCD34D.toInt(), resolved.activeLyricColor)
     }
 }
