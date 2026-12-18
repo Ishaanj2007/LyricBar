@@ -110,7 +110,7 @@ class SettingsScreenStateTest {
 
         val prefs = repo.userPreferencesFlow.first()
         assertTrue(prefs.hudBackdropEnabled)
-        assertEquals(HudBackdropStyle.GREY, prefs.hudBackdropStyle)
+        assertEquals(HudBackdropStyle.WHITE, prefs.hudBackdropStyle)
         assertEquals(0.50f, prefs.hudBackdropOpacity, 0.001f)
         assertEquals(24, prefs.hudBackdropCornerRadiusDp)
         assertEquals(20, prefs.hudBackdropHorizontalPaddingDp)

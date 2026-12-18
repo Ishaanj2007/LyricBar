@@ -107,33 +107,21 @@ object HudPositioningEngine {
     const val DEFAULT_PORTRAIT_HEIGHT_PX = 130
 
     private const val MIN_WIDTH_DP = 100f
-    private const val MIN_HEIGHT_DP = 24f
+    private const val MIN_HEIGHT_DP = 10f
     private const val DEFAULT_LANDSCAPE_MIN_WIDTH_DP = 240f
     private const val DEFAULT_LANDSCAPE_MAX_WIDTH_DP = 440f
     private const val DEFAULT_LANDSCAPE_HEIGHT_DP = 52f
     private const val DEFAULT_LANDSCAPE_TOP_MARGIN_DP = 12f
 
     fun computeMinBackdropHeightPx(prefs: UserPreferences, density: Float): Int {
-        if (!prefs.hudBackdropEnabled) return 0
-        val safeDensity = density.coerceAtLeast(0.75f)
-        val textPx = prefs.overlayTextSizeSp.coerceIn(6f, 36f) * safeDensity
-        val vertPadPx = prefs.hudBackdropVerticalPaddingDp.coerceIn(0, 24) * safeDensity * 2f
-        return kotlin.math.round(textPx * 2.2f + vertPadPx + 16f * safeDensity).toInt().coerceAtLeast(0)
+        return 0
     }
 
     fun computeMinBackdropHeightPx(
         prefs: UserPreferences,
         displayMetrics: android.util.DisplayMetrics
     ): Int {
-        if (!prefs.hudBackdropEnabled) return 0
-        val safeDensity = displayMetrics.density.coerceAtLeast(0.75f)
-        val textPx = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_SP,
-            prefs.overlayTextSizeSp,
-            displayMetrics
-        )
-        val vertPadPx = prefs.hudBackdropVerticalPaddingDp.coerceIn(0, 24) * safeDensity * 2f
-        return kotlin.math.round(textPx * 2.2f + vertPadPx + 16f * safeDensity).toInt().coerceAtLeast(0)
+        return 0
     }
 
     fun computeConstraints(
@@ -144,16 +132,10 @@ object HudPositioningEngine {
     ): HudBoundsConstraints {
         val safeDensity = geometry.density.coerceAtLeast(0.75f)
         val maxWidthPx = geometry.safeWidthPx.coerceAtLeast(1)
-        val minWidthPx = minOf(
-            kotlin.math.round(MIN_WIDTH_DP * safeDensity).toInt().coerceAtLeast(120),
-            maxWidthPx
-        )
+        val minWidthPx = minOf(kotlin.math.round(MIN_WIDTH_DP * safeDensity).toInt().coerceAtLeast(1), maxWidthPx)
 
         val maxHeightPx = geometry.usableHeightForClampingPx.coerceAtLeast(1)
-        val baseMinHeightPx = minOf(
-            kotlin.math.round(MIN_HEIGHT_DP * safeDensity).toInt().coerceAtLeast(40),
-            maxHeightPx
-        )
+        val baseMinHeightPx = minOf(kotlin.math.round(MIN_HEIGHT_DP * safeDensity).toInt().coerceAtLeast(1), maxHeightPx)
         val minHeightPx = maxOf(baseMinHeightPx, minBackdropHeightPx).coerceAtMost(maxHeightPx)
 
         val clampedW = currentWidthPx.coerceIn(minWidthPx, maxWidthPx)
@@ -185,17 +167,11 @@ object HudPositioningEngine {
     ): HudResolvedBounds {
         val safeDensity = geometry.density.coerceAtLeast(0.75f)
         val maxWidthPx = geometry.safeWidthPx.coerceAtLeast(1)
-        val minWidthPx = minOf(
-            kotlin.math.round(MIN_WIDTH_DP * safeDensity).toInt().coerceAtLeast(120),
-            maxWidthPx
-        )
+        val minWidthPx = minOf(kotlin.math.round(MIN_WIDTH_DP * safeDensity).toInt().coerceAtLeast(1), maxWidthPx)
         val resolvedWidth = profile.widthPx.coerceIn(minWidthPx, maxWidthPx)
 
         val maxHeightPx = geometry.usableHeightForClampingPx.coerceAtLeast(1)
-        val baseMinHeightPx = minOf(
-            kotlin.math.round(MIN_HEIGHT_DP * safeDensity).toInt().coerceAtLeast(40),
-            maxHeightPx
-        )
+        val baseMinHeightPx = minOf(kotlin.math.round(MIN_HEIGHT_DP * safeDensity).toInt().coerceAtLeast(1), maxHeightPx)
         val resolvedHeight = profile.heightPx.coerceIn(baseMinHeightPx, maxHeightPx)
         val effectiveHeight = maxOf(resolvedHeight, minBackdropHeightPx)
             .coerceIn(baseMinHeightPx, maxHeightPx)
@@ -233,7 +209,7 @@ object HudPositioningEngine {
 
         val maxWidthPx = geometry.safeWidthPx.coerceAtLeast(1)
         val minWidthPx = minOf(
-            kotlin.math.round(MIN_WIDTH_DP * safeDensity).toInt().coerceAtLeast(120),
+            kotlin.math.round(MIN_WIDTH_DP * safeDensity).toInt().coerceAtLeast(1),
             maxWidthPx
         )
         val widthPx = kotlin.math.round(targetWidthDp * safeDensity).toInt()
@@ -246,7 +222,7 @@ object HudPositioningEngine {
 
         val maxAllowedHeightPx = geometry.usableHeightForClampingPx.coerceAtLeast(1)
         val minHeightPx = minOf(
-            kotlin.math.round(MIN_HEIGHT_DP * safeDensity).toInt().coerceAtLeast(40),
+            kotlin.math.round(MIN_HEIGHT_DP * safeDensity).toInt().coerceAtLeast(1),
             maxAllowedHeightPx
         )
         val heightPx = maxOf(rawHeightPx, minBackdropHeightPx).coerceIn(minHeightPx, maxAllowedHeightPx)

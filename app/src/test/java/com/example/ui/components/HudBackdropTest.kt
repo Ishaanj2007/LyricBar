@@ -254,7 +254,7 @@ class HudBackdropTest {
 
         val saved = repository.userPreferencesFlow.first()
         assertTrue(saved.hudBackdropEnabled)
-        assertEquals(HudBackdropStyle.GREY, saved.hudBackdropStyle)
+        assertEquals(HudBackdropStyle.WHITE, saved.hudBackdropStyle)
         assertEquals(0.40f, saved.hudBackdropOpacity, 0.001f)
         assertEquals(26, saved.hudBackdropCornerRadiusDp)
         assertEquals(24, saved.hudBackdropHorizontalPaddingDp)

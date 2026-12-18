@@ -142,7 +142,8 @@ object HudColorSystem {
     fun recommendedColorsForBackdrop(backdropStyle: HudBackdropStyle): Pair<Int, Int> {
         return when (backdropStyle) {
             HudBackdropStyle.BLACK -> DEFAULT_ACTIVE_LYRIC_COLOR to DEFAULT_INACTIVE_LYRIC_COLOR
-            HudBackdropStyle.GREY -> GREY_BACKDROP_ACTIVE_LYRIC_COLOR to GREY_BACKDROP_INACTIVE_LYRIC_COLOR
+            HudBackdropStyle.GREY, HudBackdropStyle.WHITE -> GREY_BACKDROP_ACTIVE_LYRIC_COLOR to GREY_BACKDROP_INACTIVE_LYRIC_COLOR
+            HudBackdropStyle.FROSTED -> GREY_BACKDROP_ACTIVE_LYRIC_COLOR to GREY_BACKDROP_INACTIVE_LYRIC_COLOR
         }
     }
 
@@ -154,6 +155,7 @@ object HudColorSystem {
         return when (style) {
             HudBackdropStyle.BLACK -> BLACK_BACKDROP_COLOR
             HudBackdropStyle.GREY -> GREY_BACKDROP_COLOR
+            HudBackdropStyle.WHITE, HudBackdropStyle.FROSTED -> android.graphics.Color.WHITE
         }
     }
 

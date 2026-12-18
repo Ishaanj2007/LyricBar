@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
@@ -36,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -148,6 +150,35 @@ internal object SettingsAccordionState {
     fun toggleAllSections(current: Set<String>): Set<String> {
         return if (isAllExpanded(current)) emptySet() else ALL_SECTION_KEYS.toSet()
     }
+}
+
+@Composable
+private fun rememberCrossWindowBlurAvailability(context: Context): Boolean {
+    var available by remember(context) {
+        mutableStateOf(
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                (context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)?.isCrossWindowBlurEnabled == true
+        )
+    }
+    DisposableEffect(context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            available = false
+            onDispose { }
+        } else {
+            val manager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+            val listener = java.util.function.Consumer<Boolean> { enabled -> available = enabled }
+            try {
+                available = manager?.isCrossWindowBlurEnabled == true
+                manager?.addCrossWindowBlurEnabledListener(context.mainExecutor, listener)
+            } catch (_: RuntimeException) {
+                available = false
+            }
+            onDispose {
+                try { manager?.removeCrossWindowBlurEnabledListener(listener) } catch (_: RuntimeException) { }
+            }
+        }
+    }
+    return available
 }
 
 @Composable
@@ -1309,11 +1340,11 @@ fun SettingsScreen(
 
     val sectionHudBackdrop: @Composable () -> Unit = {
         // SECTION 2: HUD BACKDROP
-        val isBackdropEnabled = livePreferences.hudBackdropEnabled
-        val backdropSubtitle = if (isBackdropEnabled) {
-            "${livePreferences.hudBackdropStyle.title} • ${(livePreferences.hudBackdropOpacity * 100).roundToInt()}% opacity"
+        val isBackdropEnabled = true
+        val backdropSubtitle = if (livePreferences.hudBackdropStyle == HudBackdropStyle.FROSTED) {
+            "Frosted • ${livePreferences.hudBlurIntensityDp} dp live blur"
         } else {
-            "Off • Transparent text-only HUD"
+            "${livePreferences.hudBackdropStyle.title} • ${(livePreferences.hudBackdropOpacity * 100).roundToInt()}% opacity"
         }
 
         SettingsAccordionCard(
@@ -1324,415 +1355,232 @@ fun SettingsScreen(
             onToggle = { toggleSection(SettingsAccordionState.SECTION_HUD_BACKDROP) },
             modifier = Modifier.testTag("settings_hud_backdrop_section")
         ) {
-            var localBackdropOpacity by remember(livePreferences.hudBackdropOpacity) {
-                mutableFloatStateOf(livePreferences.hudBackdropOpacity)
-            }
-            var localCornerRadiusDp by remember(livePreferences.hudBackdropCornerRadiusDp) {
-                mutableFloatStateOf(livePreferences.hudBackdropCornerRadiusDp.toFloat())
-            }
-            var localHorizontalPaddingDp by remember(livePreferences.hudBackdropHorizontalPaddingDp) {
-                mutableFloatStateOf(livePreferences.hudBackdropHorizontalPaddingDp.toFloat())
-            }
-            var localVerticalPaddingDp by remember(livePreferences.hudBackdropVerticalPaddingDp) {
-                mutableFloatStateOf(livePreferences.hudBackdropVerticalPaddingDp.toFloat())
-            }
-            val controlsAlpha = if (isBackdropEnabled) 1f else 0.48f
-
-            Column(modifier = Modifier.padding(18.dp)) {
-                // Toggle: Enable HUD Backdrop
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(end = 12.dp)
-                    ) {
-                        Text(
-                            text = "Enable Backdrop",
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Add a clean background surface behind floating lyrics for better readability.",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = isBackdropEnabled,
-                        onCheckedChange = { enabled ->
-                            coroutineScope.launch {
-                                playbackManager.preferencesRepository.setHudBackdropEnabled(enabled)
-                            }
-                        },
-                        modifier = Modifier.testTag("settings_hud_backdrop_switch")
-                    )
+            val context = LocalContext.current
+            val blurAvailable = rememberCrossWindowBlurAvailability(context)
+            var showBlurUnavailableDialog by remember { mutableStateOf(false) }
+            var hasShownUnavailableDialog by rememberSaveable { mutableStateOf(false) }
+            val isFrostedMode = livePreferences.hudBackdropStyle == HudBackdropStyle.FROSTED
+            LaunchedEffect(isFrostedMode, blurAvailable) {
+                if (!isFrostedMode) hasShownUnavailableDialog = false
+                else if (!blurAvailable && !hasShownUnavailableDialog) {
+                    showBlurUnavailableDialog = true
+                    hasShownUnavailableDialog = true
                 }
+            }
+            var advancedExpanded by rememberSaveable { mutableStateOf(false) }
+            var glassExpanded by rememberSaveable { mutableStateOf(true) }
+            var localBackdropOpacity by remember(livePreferences.hudBackdropOpacity) { mutableFloatStateOf(livePreferences.hudBackdropOpacity) }
+            var localBlurIntensity by remember(livePreferences.hudBlurIntensityDp) { mutableFloatStateOf(livePreferences.hudBlurIntensityDp.toFloat()) }
+            var blurIntensitySaveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+            var localCornerRadiusDp by remember(livePreferences.hudBackdropCornerRadiusDp) { mutableFloatStateOf(livePreferences.hudBackdropCornerRadiusDp.toFloat()) }
+            var localHorizontalPaddingDp by remember(livePreferences.hudBackdropHorizontalPaddingDp) { mutableFloatStateOf(livePreferences.hudBackdropHorizontalPaddingDp.toFloat()) }
+            var localVerticalPaddingDp by remember(livePreferences.hudBackdropVerticalPaddingDp) { mutableFloatStateOf(livePreferences.hudBackdropVerticalPaddingDp.toFloat()) }
+            var localLeftPaddingDp by remember(livePreferences.hudBackdropLeftPaddingDp) { mutableFloatStateOf(livePreferences.hudBackdropLeftPaddingDp.toFloat()) }
+            var localRightPaddingDp by remember(livePreferences.hudBackdropRightPaddingDp) { mutableFloatStateOf(livePreferences.hudBackdropRightPaddingDp.toFloat()) }
+            var localTopPaddingDp by remember(livePreferences.hudBackdropTopPaddingDp) { mutableFloatStateOf(livePreferences.hudBackdropTopPaddingDp.toFloat()) }
+            var localBottomPaddingDp by remember(livePreferences.hudBackdropBottomPaddingDp) { mutableFloatStateOf(livePreferences.hudBackdropBottomPaddingDp.toFloat()) }
 
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Live Preview Box
-                Text(
-                    text = "Live Preview",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+            @Composable
+            fun adjustmentSlider(label: String, value: Float, valueRange: ClosedFloatingPointRange<Float>, testTag: String, unit: String = " dp", onValue: (Float) -> Unit) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text("${value.roundToInt()}$unit", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                }
+                Slider(
+                    value = value,
+                    onValueChange = onValue,
+                    valueRange = valueRange,
+                    steps = 0,
+                    modifier = Modifier.fillMaxWidth().testTag(testTag)
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+            }
 
+            Column(
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp).animateContentSize(),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // A single shaped sample: Frosted uses an explicitly illustrative gradient because
+                // app settings cannot sample the actual cross-window compositor backdrop.
+                val previewRadius = localCornerRadiusDp.roundToInt().coerceIn(0, 32).dp
+                val previewShape = RoundedCornerShape(previewRadius)
+                val previewShadow = if (isFrostedMode && livePreferences.glassFinishEnabled && livePreferences.glassShadowEnabled) {
+                    (livePreferences.glassShadowIntensity / 100f * 12f).dp
+                } else 0.dp
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 82.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            brush = androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color(0xFF1E242E),
-                                    Color(0xFF5D6573),
-                                    Color(0xFFD5DCE6)
+                    modifier = Modifier.fillMaxWidth().shadow(previewShadow, previewShape)
+                        .clip(previewShape)
+                        .then(
+                            if (livePreferences.hudBackdropStyle == HudBackdropStyle.FROSTED) {
+                                Modifier.background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color(0xFF252A33), Color(0xFF697382), Color(0xFFC7D0DC))))
+                            } else {
+                                Modifier.background(
+                                    (if (livePreferences.hudBackdropStyle == HudBackdropStyle.BLACK) Color.Black else Color.White)
+                                        .copy(alpha = localBackdropOpacity.coerceIn(0f, 1f))
                                 )
-                            )
+                            }
                         )
-                        .border(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-                            shape = RoundedCornerShape(14.dp)
-                        )
-                        .padding(horizontal = 12.dp, vertical = 12.dp)
                         .testTag("hud_backdrop_live_preview"),
                     contentAlignment = Alignment.Center
                 ) {
-                    val cornerDp = localCornerRadiusDp.roundToInt().coerceIn(0, 32)
-                    val previewShape = RoundedCornerShape(cornerDp.dp)
-                    val clampedPreviewOpacity = localBackdropOpacity.coerceIn(0f, 1f)
-                    val appearance = remember(livePreferences.hudBackdropStyle, clampedPreviewOpacity) {
-                        MinimalOverlayView.computeBackdropAppearance(
-                            style = livePreferences.hudBackdropStyle.name,
-                            opacity = clampedPreviewOpacity
-                        )
+                    if (isFrostedMode && livePreferences.glassFinishEnabled && livePreferences.glassRefractionEnabled) {
+                        Box(Modifier.fillMaxWidth().height((3 + livePreferences.glassRefractionIntensity / 15).dp).align(Alignment.TopCenter)
+                            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.White.copy(alpha = livePreferences.glassRefractionIntensity / 350f), Color.Transparent))))
                     }
-                    val lyricColors = remember(
-                        livePreferences.hudActiveLyricColor,
-                        livePreferences.hudInactiveLyricColor,
-                        livePreferences.overlayTextOpacity
+                    Column(
+                        modifier = Modifier.padding(
+                            horizontal = if (livePreferences.hudBackdropAdvancedPadding) ((livePreferences.hudBackdropLeftPaddingDp + livePreferences.hudBackdropRightPaddingDp) / 2).dp else localHorizontalPaddingDp.roundToInt().coerceIn(0, 32).dp,
+                            vertical = if (livePreferences.hudBackdropAdvancedPadding) ((livePreferences.hudBackdropTopPaddingDp + livePreferences.hudBackdropBottomPaddingDp) / 2).dp else localVerticalPaddingDp.roundToInt().coerceIn(0, 24).dp
+                        ).padding(vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        MinimalOverlayView.computeLyricColorHierarchy(
-                            activeColor = livePreferences.hudActiveLyricColor,
-                            inactiveColor = livePreferences.hudInactiveLyricColor,
-                            textOpacity = livePreferences.overlayTextOpacity
-                        )
+                        Text("I thought I saw your face today", color = if (livePreferences.hudBackdropStyle == HudBackdropStyle.WHITE) Color(0xFF20242A) else Color.White, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                        Text("Appearance preview · illustrative, not live blur", style = MaterialTheme.typography.labelSmall, color = if (livePreferences.hudBackdropStyle == HudBackdropStyle.WHITE) Color.DarkGray else Color.White.copy(alpha = 0.72f))
                     }
-                    val baseFillColor = Color(appearance.fillColor).copy(
-                        alpha = (appearance.fillAlpha / 255f).coerceIn(0f, 1f)
-                    )
-                    val isShowingBackdrop = isBackdropEnabled && clampedPreviewOpacity > 0f
-                    val previewOuterModifier = if (isShowingBackdrop) {
-                        Modifier
-                            .clip(previewShape)
-                            .background(baseFillColor, previewShape)
-                    } else {
-                        Modifier
-                    }
-
-                    val contentPaddingModifier = if (isShowingBackdrop) {
-                        Modifier.padding(
-                            horizontal = localHorizontalPaddingDp.roundToInt().coerceIn(0, 32).dp,
-                            vertical = localVerticalPaddingDp.roundToInt().coerceIn(0, 24).dp
-                        )
-                    } else {
-                        Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                    }
-
-                    val activePreviewColor = Color(lyricColors.activeColor).copy(
-                        alpha = (lyricColors.activeAlpha / 255f).coerceIn(0f, 1f)
-                    )
-                    val inactivePreviewColor = Color(lyricColors.inactiveColor).copy(
-                        alpha = (lyricColors.inactiveAlpha / 255f).coerceIn(0f, 1f)
-                    )
-                    val activeShadow = if (livePreferences.textShadowEnabled) {
-                        if (HudColorSystem.isDarkColor(lyricColors.activeColor)) {
-                            androidx.compose.ui.graphics.Shadow(
-                                color = Color.White.copy(alpha = 0.25f),
-                                offset = androidx.compose.ui.geometry.Offset(0f, 1f),
-                                blurRadius = 2.5f
-                            )
-                        } else {
-                            androidx.compose.ui.graphics.Shadow(
-                                color = Color.Black.copy(
-                                    alpha = MinimalOverlayView.ACTIVE_SHADOW_ALPHA / 255f
-                                ),
-                                offset = androidx.compose.ui.geometry.Offset(0f, 1.5f),
-                                blurRadius = 5.5f
-                            )
-                        }
-                    } else {
-                        null
-                    }
-
-                    Box(
-                        modifier = previewOuterModifier,
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            modifier = contentPaddingModifier,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = buildAnnotatedString {
-                                    withStyle(
-                                        SpanStyle(
-                                            color = activePreviewColor,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    ) {
-                                        append("I thought I saw ")
-                                    }
-                                    withStyle(
-                                        SpanStyle(
-                                            color = inactivePreviewColor,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    ) {
-                                        append("your face today")
-                                    }
-                                },
-                                fontSize = 14.sp,
-                                textAlign = TextAlign.Center,
-                                style = LocalTextStyle.current.copy(shadow = activeShadow)
-                            )
-                        }
+                    if (isFrostedMode && livePreferences.glassFinishEnabled && livePreferences.glassRimEnabled) {
+                        Box(Modifier.matchParentSize().border(1.dp, androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = livePreferences.glassRimIntensity / 300f), Color.Transparent, Color.White.copy(alpha = livePreferences.glassRimIntensity / 500f))), previewShape))
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Backdrop Style", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        listOf(HudBackdropStyle.FROSTED, HudBackdropStyle.BLACK, HudBackdropStyle.WHITE).forEachIndexed { index, mode ->
+                            SegmentedButton(
+                                selected = livePreferences.hudBackdropStyle == mode,
+                                onClick = { coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropStyle(mode) } },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = 3),
+                                modifier = Modifier.testTag("hud_backdrop_style_${mode.name.lowercase()}")
+                            ) { Text(mode.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        }
+                    }
+                    Text(livePreferences.hudBackdropStyle.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
 
-                // Segmented Backdrop Style Selector: [ Black | Grey ]
-                Text(
-                    text = "Backdrop Style",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = controlsAlpha)
-                )
-                Text(
-                    text = livePreferences.hudBackdropStyle.description,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = controlsAlpha)
-                )
+                if (isFrostedMode) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Blur Intensity", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                            Text("${localBlurIntensity.roundToInt()} dp", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                        }
+                        Slider(
+                            value = localBlurIntensity,
+                            onValueChange = { raw ->
+                                localBlurIntensity = raw
+                                blurIntensitySaveJob?.cancel()
+                                blurIntensitySaveJob = coroutineScope.launch {
+                                    kotlinx.coroutines.delay(70)
+                                    playbackManager.preferencesRepository.setHudBlurIntensityDp(localBlurIntensity.roundToInt())
+                                }
+                            },
+                            valueRange = 0f..48f,
+                            steps = 0,
+                            modifier = Modifier.fillMaxWidth().testTag("settings_hud_blur_intensity_slider")
+                        )
+                        if (!blurAvailable) {
+                            Text("Blur unavailable · Android will restore live blur when available.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
 
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.50f),
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                    )
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        HudBackdropStyle.entries.forEach { styleOption ->
-                            val isSelected = livePreferences.hudBackdropStyle == styleOption
-                            Surface(
-                                onClick = {
-                                    coroutineScope.launch {
-                                        playbackManager.preferencesRepository.setHudBackdropStyle(styleOption)
+                        Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)) {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).animateContentSize()) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Glass Finish", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                                        Text("Subtle edge light and depth", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                },
-                                enabled = isBackdropEnabled,
-                                shape = RoundedCornerShape(9.dp),
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = controlsAlpha)
-                                } else {
-                                    Color.Transparent
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("hud_backdrop_style_${styleOption.name.lowercase()}")
-                            ) {
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                ) {
-                                    Text(
-                                        text = styleOption.title,
-                                        fontSize = 13.sp,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        color = (if (isSelected) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        }).copy(alpha = controlsAlpha)
-                                    )
+                                    Switch(checked = livePreferences.glassFinishEnabled, onCheckedChange = { enabled -> coroutineScope.launch { playbackManager.preferencesRepository.setGlassFinishEnabled(enabled) } })
+                                    IconButton(onClick = { glassExpanded = !glassExpanded }, modifier = Modifier.size(48.dp)) {
+                                        Icon(if (glassExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (glassExpanded) "Collapse Glass Finish" else "Expand Glass Finish", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                if (glassExpanded && livePreferences.glassFinishEnabled) {
+                                    @Composable
+                                    fun glassEffect(label: String, checked: Boolean, value: Float, updateEnabled: (Boolean) -> Unit, updateIntensity: (Int) -> Unit, tag: String) {
+                                        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                                Text("${value.roundToInt()}%", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                                Switch(checked = checked, onCheckedChange = updateEnabled, modifier = Modifier.padding(start = 4.dp))
+                                            }
+                                            Slider(value = value, onValueChange = { updateIntensity(it.roundToInt()) }, valueRange = 0f..100f, steps = 0, enabled = checked, modifier = Modifier.fillMaxWidth().testTag(tag))
+                                        }
+                                    }
+                                    glassEffect("Glass Rim", livePreferences.glassRimEnabled, livePreferences.glassRimIntensity.toFloat(), { v -> coroutineScope.launch { playbackManager.preferencesRepository.setGlassRim(enabled = v) } }, { v -> coroutineScope.launch { playbackManager.preferencesRepository.setGlassRim(intensity = v) } }, "hud_glass_rim_slider")
+                                    glassEffect("Refraction", livePreferences.glassRefractionEnabled, livePreferences.glassRefractionIntensity.toFloat(), { v -> coroutineScope.launch { playbackManager.preferencesRepository.setGlassRefraction(enabled = v) } }, { v -> coroutineScope.launch { playbackManager.preferencesRepository.setGlassRefraction(intensity = v) } }, "hud_glass_refraction_slider")
+                                    glassEffect("Soft Shadow", livePreferences.glassShadowEnabled, livePreferences.glassShadowIntensity.toFloat(), { v -> coroutineScope.launch { playbackManager.preferencesRepository.setGlassShadow(enabled = v) } }, { v -> coroutineScope.launch { playbackManager.preferencesRepository.setGlassShadow(intensity = v) } }, "hud_glass_shadow_slider")
                                 }
                             }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Opacity Slider (0% - 100%, step 5%, default 65%)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Opacity",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = controlsAlpha)
-                    )
-                    Text(
-                        text = "${(localBackdropOpacity * 100).roundToInt()}%",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = controlsAlpha)
-                    )
-                }
-                Slider(
-                    value = localBackdropOpacity,
-                    onValueChange = { raw ->
-                        val snapped = ((raw * 20f).roundToInt() / 20f).coerceIn(0f, 1f)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Adjustments", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    if (!isFrostedMode) adjustmentSlider("Opacity", localBackdropOpacity * 100f, 0f..100f, "hud_backdrop_opacity_slider", "%") { value ->
+                        val snapped = (value.roundToInt() / 5 * 5).coerceIn(0, 100) / 100f
                         localBackdropOpacity = snapped
-                        coroutineScope.launch {
-                            playbackManager.preferencesRepository.setHudBackdropOpacity(snapped)
+                        coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropOpacity(snapped) }
+                    }
+                    adjustmentSlider("Corner Radius", localCornerRadiusDp, 0f..32f, "hud_backdrop_corner_radius_slider") { value ->
+                        localCornerRadiusDp = value
+                        coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropCornerRadiusDp(value.roundToInt()) }
+                    }
+                    if (!livePreferences.hudBackdropAdvancedPadding) {
+                        adjustmentSlider("Horizontal Padding", localHorizontalPaddingDp, 0f..32f, "hud_backdrop_horizontal_padding_slider") { value ->
+                            localHorizontalPaddingDp = value
+                            coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropHorizontalPaddingDp(value.roundToInt()) }
                         }
-                    },
-                    enabled = isBackdropEnabled,
-                    valueRange = 0f..1f,
-                    steps = 19,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("hud_backdrop_opacity_slider")
-                )
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-
-                // Corner Radius Slider (0dp - 32dp, step 2dp, default 18dp)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Corner Radius",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = controlsAlpha)
-                    )
-                    Text(
-                        text = "${localCornerRadiusDp.roundToInt()}dp",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = controlsAlpha)
-                    )
+                        adjustmentSlider("Vertical Padding", localVerticalPaddingDp, 0f..24f, "hud_backdrop_vertical_padding_slider") { value ->
+                            localVerticalPaddingDp = value
+                            coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropVerticalPaddingDp(value.roundToInt()) }
+                        }
+                    }
                 }
-                Slider(
-                    value = localCornerRadiusDp,
-                    onValueChange = { raw ->
-                        val snapped = ((raw / 2f).roundToInt() * 2).coerceIn(0, 32)
-                        localCornerRadiusDp = snapped.toFloat()
-                        coroutineScope.launch {
-                            playbackManager.preferencesRepository.setHudBackdropCornerRadiusDp(snapped)
+
+                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).animateContentSize()) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Advanced Adjustments", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                                Text("Adjust each backdrop edge independently", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            IconButton(onClick = { advancedExpanded = !advancedExpanded }, modifier = Modifier.size(48.dp)) {
+                                Icon(if (advancedExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (advancedExpanded) "Collapse Advanced Adjustments" else "Expand Advanced Adjustments", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
                         }
-                    },
-                    enabled = isBackdropEnabled,
-                    valueRange = 0f..32f,
-                    steps = 15,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("hud_backdrop_corner_radius_slider")
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // Horizontal Padding Slider (0dp - 32dp, step 2dp, default 16dp)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Horizontal Padding",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = controlsAlpha)
-                    )
-                    Text(
-                        text = "${localHorizontalPaddingDp.roundToInt()}dp",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = controlsAlpha)
-                    )
+                        if (advancedExpanded) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("Individual-side padding", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                Switch(
+                                    checked = livePreferences.hudBackdropAdvancedPadding,
+                                    onCheckedChange = { enabled -> coroutineScope.launch {
+                                        if (enabled) playbackManager.preferencesRepository.setHudBackdropSidePadding(
+                                            left = localHorizontalPaddingDp.roundToInt(), right = localHorizontalPaddingDp.roundToInt(),
+                                            top = localVerticalPaddingDp.roundToInt(), bottom = localVerticalPaddingDp.roundToInt()
+                                        )
+                                        playbackManager.preferencesRepository.setHudBackdropAdvancedPadding(enabled)
+                                    } },
+                                    modifier = Modifier.testTag("hud_advanced_padding_switch")
+                                )
+                            }
+                            if (livePreferences.hudBackdropAdvancedPadding) {
+                                adjustmentSlider("Left Padding", localLeftPaddingDp, 0f..32f, "hud_left_padding_slider") { v -> localLeftPaddingDp = v; coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropSidePadding(left = v.roundToInt()) } }
+                                adjustmentSlider("Right Padding", localRightPaddingDp, 0f..32f, "hud_right_padding_slider") { v -> localRightPaddingDp = v; coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropSidePadding(right = v.roundToInt()) } }
+                                adjustmentSlider("Top Padding", localTopPaddingDp, 0f..24f, "hud_top_padding_slider") { v -> localTopPaddingDp = v; coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropSidePadding(top = v.roundToInt()) } }
+                                adjustmentSlider("Bottom Padding", localBottomPaddingDp, 0f..24f, "hud_bottom_padding_slider") { v -> localBottomPaddingDp = v; coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropSidePadding(bottom = v.roundToInt()) } }
+                            }
+                        }
+                    }
                 }
-                Slider(
-                    value = localHorizontalPaddingDp,
-                    onValueChange = { raw ->
-                        val snapped = ((raw / 2f).roundToInt() * 2).coerceIn(0, 32)
-                        localHorizontalPaddingDp = snapped.toFloat()
-                        coroutineScope.launch {
-                            playbackManager.preferencesRepository.setHudBackdropHorizontalPaddingDp(snapped)
-                        }
-                    },
-                    enabled = isBackdropEnabled,
-                    valueRange = 0f..32f,
-                    steps = 15,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("hud_backdrop_horizontal_padding_slider")
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // Vertical Padding Slider (0dp - 24dp, step 2dp, default 10dp)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Vertical Padding",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = controlsAlpha)
-                    )
-                    Text(
-                        text = "${localVerticalPaddingDp.roundToInt()}dp",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.primary.copy(alpha = controlsAlpha)
-                    )
-                }
-                Slider(
-                    value = localVerticalPaddingDp,
-                    onValueChange = { raw ->
-                        val snapped = ((raw / 2f).roundToInt() * 2).coerceIn(0, 24)
-                        localVerticalPaddingDp = snapped.toFloat()
-                        coroutineScope.launch {
-                            playbackManager.preferencesRepository.setHudBackdropVerticalPaddingDp(snapped)
-                        }
-                    },
-                    enabled = isBackdropEnabled,
-                    valueRange = 0f..24f,
-                    steps = 11,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("hud_backdrop_vertical_padding_slider")
+            }
+            if (showBlurUnavailableDialog) {
+                AlertDialog(
+                    onDismissRequest = { showBlurUnavailableDialog = false },
+                    title = { Text("Live blur unavailable") },
+                    text = { Text("Android or this device currently has cross-window blur disabled. LyricBar will keep Frosted selected and restore live blur automatically when Android makes it available. No solid fill or simulated blur is substituted.") },
+                    confirmButton = {
+                        TextButton(onClick = { showBlurUnavailableDialog = false }) { Text("OK") }
+                    }
                 )
             }
         }
@@ -2271,14 +2119,13 @@ fun SettingsScreen(
             onToggle = { toggleSection("size_align") }
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
-                val maxWidthDp = (resolvedBounds.constraints.maxWidthPx / density).coerceAtLeast(181f)
-                val engineMinWidthDp = (resolvedBounds.constraints.minWidthPx / density).coerceAtLeast(100f)
-                val minWidthDp = minOf(180f, (maxWidthDp - 16f).coerceAtLeast(engineMinWidthDp))
-                    .coerceAtMost(maxWidthDp - 1f)
+                val engineMinWidthDp = (resolvedBounds.constraints.minWidthPx / density).coerceAtLeast(1f)
+                val maxWidthDp = (resolvedBounds.constraints.maxWidthPx / density).coerceAtLeast(engineMinWidthDp)
+                val minWidthDp = engineMinWidthDp.coerceAtLeast(100f).coerceAtMost(maxWidthDp)
                 val minHeightDp = (resolvedBounds.constraints.minHeightPx / density)
-                    .coerceIn(40f, 200f)
+                    .coerceIn(10f, 200f)
                 val maxHeightDp = minOf(220f, resolvedBounds.constraints.maxHeightPx / density)
-                    .coerceAtLeast(minHeightDp + 1f)
+                    .coerceAtLeast(minHeightDp)
 
                 val currentWidthDp = (resolvedBounds.widthPx / density).roundToInt().toFloat()
                     .coerceIn(minWidthDp, maxWidthDp)

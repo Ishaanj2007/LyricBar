@@ -2,9 +2,12 @@ package com.example.ui.components
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.example.data.preferences.FontOption
 import com.example.data.preferences.HudBackdropStyle
+import com.example.data.preferences.HudBlurSettings
 import com.example.data.preferences.HudVisualPreset
 import com.example.data.preferences.UserPreferencesRepository
 import kotlinx.coroutines.CoroutineScope
@@ -28,6 +31,45 @@ class HudVisualPresetTest {
     val tempFolder = TemporaryFolder()
 
     @Test
+    fun `blur intensity is bounded persisted and converted from dp to pixel radius`() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        try {
+            val dataStore = PreferenceDataStoreFactory.create(scope = scope) { tempFolder.newFile("blur_intensity.preferences_pb") }
+            val repo = UserPreferencesRepository(dataStore)
+            assertEquals(HudBlurSettings.DEFAULT_INTENSITY_DP, repo.userPreferencesFlow.first().hudBlurIntensityDp)
+            repo.setHudBlurIntensityDp(-10)
+            assertEquals(HudBlurSettings.MIN_INTENSITY_DP, repo.userPreferencesFlow.first().hudBlurIntensityDp)
+            repo.setHudBlurIntensityDp(90)
+            assertEquals(HudBlurSettings.MAX_INTENSITY_DP, repo.userPreferencesFlow.first().hudBlurIntensityDp)
+            assertEquals(48, HudBlurSettings.toRadiusPx(24, 2f))
+            assertEquals(96, HudBlurSettings.toRadiusPx(100, 2f))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `legacy Grey maps to White while the complete legacy Frosted preset maps to live Frosted`() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        try {
+            val file = tempFolder.newFile("legacy_modes.preferences_pb")
+            val store = PreferenceDataStoreFactory.create(scope = scope) { file }
+            store.edit { p ->
+                p[booleanPreferencesKey("hud_backdrop_enabled")] = true
+                p[stringPreferencesKey("hud_backdrop_style")] = "GREY"
+            }
+            val repo = UserPreferencesRepository(store)
+            assertEquals(HudBackdropStyle.WHITE, repo.userPreferencesFlow.first().hudBackdropStyle)
+            store.edit { p ->
+                p[floatPreferencesKey("hud_backdrop_opacity")] = 0.70f
+                p[floatPreferencesKey("overlay_text_size")] = 15f
+                p[booleanPreferencesKey("overlay_text_shadow")] = false
+            }
+            assertEquals(HudBackdropStyle.FROSTED, repo.userPreferencesFlow.first().hudBackdropStyle)
+        } finally { scope.cancel() }
+    }
+
+    @Test
     fun `each preset applies documented properties and satisfies HUD contrast policy`() = runBlocking {
         val storeFile = tempFolder.newFile("presets_all.preferences_pb")
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -41,6 +83,10 @@ class HudVisualPresetTest {
 
                 assertEquals(preset, HudVisualPreset.resolveMatchingPreset(prefs))
                 assertEquals(preset.hudBackdropEnabled, prefs.hudBackdropEnabled)
+                assertEquals(preset == HudVisualPreset.FROSTED, prefs.hudFrostedBackdropEnabled)
+                if (preset == HudVisualPreset.FROSTED) {
+                    assertEquals(com.example.data.preferences.HudBlurSettings.DEFAULT_INTENSITY_DP, prefs.hudBlurIntensityDp)
+                }
                 assertEquals(preset.hudBackdropStyle, prefs.hudBackdropStyle)
                 assertEquals(preset.hudBackdropOpacity, prefs.hudBackdropOpacity, 0.001f)
                 assertEquals(preset.overlayTextSizeSp, prefs.overlayTextSizeSp, 0.01f)
@@ -85,6 +131,7 @@ class HudVisualPresetTest {
             repo.setSelectedFont(FontOption.INTER)
 
             repo.applyHudVisualPreset(HudVisualPreset.MIDNIGHT)
+            repo.setHudBlurIntensityDp(37)
             val afterMidnight = repo.userPreferencesFlow.first()
             assertEquals(26, afterMidnight.hudBackdropCornerRadiusDp)
             assertEquals(24, afterMidnight.hudBackdropHorizontalPaddingDp)
@@ -93,6 +140,8 @@ class HudVisualPresetTest {
             assertTrue(afterMidnight.singleLineLyrics)
             assertTrue(afterMidnight.hudInteractionLocked)
             assertEquals(FontOption.INTER, afterMidnight.selectedFont)
+            assertEquals(37, afterMidnight.hudBlurIntensityDp)
+            assertFalse(afterMidnight.hudFrostedBackdropEnabled)
 
             repo.applyHudVisualPreset(HudVisualPreset.FROSTED)
             val afterFrosted = repo.userPreferencesFlow.first()
@@ -100,6 +149,7 @@ class HudVisualPresetTest {
             assertEquals("LEFT", afterFrosted.overlayTextAlign)
             assertTrue(afterFrosted.hudInteractionLocked)
             assertEquals(FontOption.INTER, afterFrosted.selectedFont)
+            assertEquals(com.example.data.preferences.HudBlurSettings.DEFAULT_INTENSITY_DP, afterFrosted.hudBlurIntensityDp)
         } finally {
             scope.cancel()
         }
@@ -115,6 +165,15 @@ class HudVisualPresetTest {
 
             repo.applyHudVisualPreset(HudVisualPreset.KARAOKE)
             assertEquals(HudVisualPreset.KARAOKE, HudVisualPreset.resolveMatchingPreset(repo.userPreferencesFlow.first()))
+
+            repo.setHudBlurIntensityDp(31)
+            assertEquals(
+                "Retained intensity must not invalidate non-Frosted presets",
+                HudVisualPreset.KARAOKE,
+                HudVisualPreset.resolveMatchingPreset(repo.userPreferencesFlow.first())
+            )
+            repo.setHudBackdropStyle(HudBackdropStyle.FROSTED)
+            assertNull(HudVisualPreset.resolveMatchingPreset(repo.userPreferencesFlow.first()))
 
             // User manually customizes backdrop opacity
             repo.setHudBackdropOpacity(0.50f)
@@ -165,7 +224,7 @@ class HudVisualPresetTest {
     }
 
     @Test
-    fun `legacy Black and Grey backdrop migration remains intact and Frosted uses neutral Grey fill only`() = runBlocking {
+    fun `legacy Black and Grey backdrop migration remains intact and Frosted selects native blur mode`() = runBlocking {
         val storeFile = tempFolder.newFile("presets_legacy_backdrop.preferences_pb")
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         try {
@@ -176,18 +235,20 @@ class HudVisualPresetTest {
             val migrated = repo.userPreferencesFlow.first()
             assertEquals(HudBackdropStyle.BLACK, migrated.hudBackdropStyle)
 
-            // Frosted preset maps strictly to supported GREY backdrop (no blur rendering)
+            // Frosted uses a transparent native blur surface, without a solid fill.
             repo.applyHudVisualPreset(HudVisualPreset.FROSTED)
             val frosted = repo.userPreferencesFlow.first()
-            assertEquals(HudBackdropStyle.GREY, frosted.hudBackdropStyle)
+            assertEquals(HudBackdropStyle.FROSTED, frosted.hudBackdropStyle)
+            assertTrue(frosted.hudFrostedBackdropEnabled)
             assertFalse(frosted.hudDynamicAccentEnabled)
 
             val appearance = MinimalOverlayView.computeBackdropAppearance(
                 style = frosted.hudBackdropStyle.name,
                 opacity = frosted.hudBackdropOpacity
             )
-            assertEquals("GREY", appearance.style)
-            assertEquals(HudColorSystem.GREY_BACKDROP_COLOR, appearance.fillColor)
+            assertEquals("FROSTED", appearance.style)
+            assertEquals(android.graphics.Color.TRANSPARENT, appearance.fillColor)
+            assertEquals(0, appearance.fillAlpha)
         } finally {
             scope.cancel()
         }
