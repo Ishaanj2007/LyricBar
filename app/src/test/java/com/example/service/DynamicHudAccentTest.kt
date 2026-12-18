@@ -381,6 +381,35 @@ class DynamicHudAccentTest {
     fun `dynamic accent info dialog message explains artwork extraction and default fallback`() {
         assertTrue(com.example.ui.screens.DYNAMIC_ACCENT_INFO_MESSAGE.contains("album artwork", ignoreCase = true))
         assertTrue(com.example.ui.screens.DYNAMIC_ACCENT_INFO_MESSAGE.contains("default color", ignoreCase = true))
+        assertTrue(com.example.ui.screens.DYNAMIC_ACCENT_INFO_MESSAGE.contains("Enhanced Glow", ignoreCase = true))
+    }
+
+    @Test
+    fun `enabling dynamic accent disables enhanced glow and blocks re-enabling until dynamic is off`() = runBlocking {
+        val storeFile = tempFolder.newFile("test_dynamic_glow_disable.preferences_pb")
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        try {
+            val dataStore = PreferenceDataStoreFactory.create(scope = scope) { storeFile }
+            val repository = UserPreferencesRepository(dataStore)
+
+            repository.setKaraokeEnhancedGlow(true)
+            assertTrue(repository.userPreferencesFlow.first().karaokeEnhancedGlow)
+
+            repository.setHudDynamicAccentEnabled(true)
+            val dynamicPrefs = repository.userPreferencesFlow.first()
+            assertTrue(dynamicPrefs.hudDynamicAccentEnabled)
+            assertFalse("Enhanced Glow must turn off when Dynamic Accent is enabled", dynamicPrefs.karaokeEnhancedGlow)
+
+            repository.setKaraokeEnhancedGlow(true)
+            assertFalse("Enhanced Glow must remain off while Dynamic Accent is enabled", repository.userPreferencesFlow.first().karaokeEnhancedGlow)
+
+            repository.setHudDynamicAccentEnabled(false)
+            repository.setKaraokeEnhancedGlow(true)
+            assertTrue(repository.userPreferencesFlow.first().karaokeEnhancedGlow)
+        } finally {
+            scope.cancel()
+            scope.coroutineContext[kotlinx.coroutines.Job]?.join()
+        }
     }
 
     private fun resolveEffectiveState(

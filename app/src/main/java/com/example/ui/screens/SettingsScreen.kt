@@ -1906,13 +1906,18 @@ fun SettingsScreen(
                                         color = MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "Add a stronger luminous halo around active karaoke words.",
+                                        text = if (livePreferences.hudDynamicAccentEnabled) {
+                                            "Turned off while Dynamic Accent Color is enabled to keep accent colors crisp."
+                                        } else {
+                                            "Add a stronger luminous halo around active karaoke words."
+                                        },
                                         fontSize = 11.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                                 Switch(
-                                    checked = livePreferences.karaokeEnhancedGlow,
+                                    checked = livePreferences.karaokeEnhancedGlow && !livePreferences.hudDynamicAccentEnabled,
+                                    enabled = !livePreferences.hudDynamicAccentEnabled,
                                     onCheckedChange = { enabled ->
                                         coroutineScope.launch {
                                             playbackManager.preferencesRepository.setKaraokeEnhancedGlow(enabled)
@@ -4430,7 +4435,7 @@ fun SettingsScreen(
 }
 
 internal const val DYNAMIC_ACCENT_INFO_MESSAGE: String =
-    "LyricBar automatically picks an accent color from your current album artwork. If the accent color cannot be extracted or applied, LyricBar will automatically use the default color instead."
+    "LyricBar automatically picks an accent color from your current album artwork. If the accent color cannot be extracted or applied, LyricBar will automatically use the default color instead.\n\nEnhanced Glow is automatically turned off while Dynamic Accent Color is enabled so the accent color stays crisp and legible."
 
 @Composable
 private fun AnimationStylePreview(

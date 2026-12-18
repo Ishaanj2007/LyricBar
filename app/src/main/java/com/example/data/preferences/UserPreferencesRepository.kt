@@ -755,7 +755,10 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     suspend fun setKaraokeEnhancedGlow(enabled: Boolean) {
-        dataStore.edit { it[PreferencesKeys.KARAOKE_ENHANCED_GLOW] = enabled }
+        dataStore.edit { prefs ->
+            val dynamicEnabled = prefs[PreferencesKeys.HUD_DYNAMIC_ACCENT_ENABLED] ?: false
+            prefs[PreferencesKeys.KARAOKE_ENHANCED_GLOW] = if (dynamicEnabled) false else enabled
+        }
     }
 
     suspend fun setAppleMusicStyle(enabled: Boolean) {
@@ -816,7 +819,12 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     suspend fun setHudDynamicAccentEnabled(enabled: Boolean) {
-        dataStore.edit { it[PreferencesKeys.HUD_DYNAMIC_ACCENT_ENABLED] = enabled }
+        dataStore.edit { prefs ->
+            prefs[PreferencesKeys.HUD_DYNAMIC_ACCENT_ENABLED] = enabled
+            if (enabled) {
+                prefs[PreferencesKeys.KARAOKE_ENHANCED_GLOW] = false
+            }
+        }
     }
 
     suspend fun setHudActiveLyricColor(colorArgb: Int) {
