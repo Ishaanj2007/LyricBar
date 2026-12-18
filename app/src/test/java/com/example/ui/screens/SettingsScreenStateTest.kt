@@ -33,74 +33,32 @@ class SettingsScreenStateTest {
         expanded = SettingsCategoryState.toggle(expanded, "floating")
         assertFalse("Collapsing one category leaves others open", "floating" in expanded)
         assertTrue("All six category keys are unique", SettingsCategoryState.allKeys.distinct().size == 6)
+        assertEquals("floating,appearance", SettingsCategoryState.encode(SettingsCategoryState.newUserDefaults))
     }
 
     @Test
-    fun `all settings accordion sections start closed on initial open and reopen`() {
-        val initialOpen = SettingsAccordionState.initialExpandedSections()
-        assertTrue("Every Settings section must start closed", initialOpen.isEmpty())
-        assertFalse(SettingsAccordionState.SECTION_OVERLAY in initialOpen)
-        assertFalse(SettingsAccordionState.SECTION_HUD_BACKDROP in initialOpen)
-        assertFalse(SettingsAccordionState.SECTION_THEME in initialOpen)
-        assertFalse(SettingsAccordionState.SECTION_TYPOGRAPHY in initialOpen)
-        assertFalse(SettingsAccordionState.SECTION_LYRICS_PROVIDER in initialOpen)
+    fun `category expansion state survives tab recreation and rejects unknown category keys`() {
+        val selected = setOf("appearance", "providers", "advanced")
+        val savedState = SettingsCategoryState.encode(selected)
 
-        // Simulating user opening sections then leaving Settings and reopening Settings:
-        var activeSession = initialOpen
-        activeSession = SettingsAccordionState.toggleSection(activeSession, SettingsAccordionState.SECTION_HUD_BACKDROP)
-        assertEquals(setOf(SettingsAccordionState.SECTION_HUD_BACKDROP), activeSession)
+        // SettingsScreen receives this state from the stable MainActivity owner after tab changes.
+        val restoredOnReturn = SettingsCategoryState.decode(savedState)
 
-        val reopenedSession = SettingsAccordionState.initialExpandedSections()
-        assertTrue("Reopening Settings must not restore prior expanded sections", reopenedSession.isEmpty())
+        assertEquals(setOf("appearance", "providers", "advanced"), restoredOnReturn)
+        assertEquals(setOf("floating", "appearance", "colors", "lyrics", "providers", "advanced"), SettingsCategoryState.decode("floating,appearance,colors,lyrics,providers,advanced,unknown"))
+        assertTrue(SettingsCategoryState.decode("").isEmpty())
     }
 
     @Test
-    fun `hud backdrop is registered as a dedicated settings section key`() {
-        val keys = SettingsAccordionState.ALL_SECTION_KEYS
-        assertEquals(12, keys.size)
-        assertEquals(keys.size, keys.distinct().size)
-        assertTrue(SettingsAccordionState.SECTION_OVERLAY in keys)
-        assertTrue(SettingsAccordionState.SECTION_HUD_BACKDROP in keys)
-        assertTrue(SettingsAccordionState.SECTION_BACKUP_RESTORE in keys)
-        assertTrue(SettingsAccordionState.SECTION_FEEDBACK in keys)
-        assertEquals(
-            "HUD Backdrop section should sit right after Floating Overlay & Timeline",
-            keys.indexOf(SettingsAccordionState.SECTION_OVERLAY) + 1,
-            keys.indexOf(SettingsAccordionState.SECTION_HUD_BACKDROP)
-        )
-    }
-
-    @Test
-    fun `toggling any accordion section is strictly independent`() {
-        var expanded = SettingsAccordionState.initialExpandedSections()
-
-        expanded = SettingsAccordionState.toggleSection(expanded, SettingsAccordionState.SECTION_HUD_BACKDROP)
-        assertEquals(setOf(SettingsAccordionState.SECTION_HUD_BACKDROP), expanded)
-        assertFalse(SettingsAccordionState.SECTION_OVERLAY in expanded)
-        assertFalse(SettingsAccordionState.SECTION_TYPOGRAPHY in expanded)
-
-        expanded = SettingsAccordionState.toggleSection(expanded, SettingsAccordionState.SECTION_TYPOGRAPHY)
-        assertEquals(
-            setOf(SettingsAccordionState.SECTION_HUD_BACKDROP, SettingsAccordionState.SECTION_TYPOGRAPHY),
-            expanded
-        )
-
-        expanded = SettingsAccordionState.toggleSection(expanded, SettingsAccordionState.SECTION_HUD_BACKDROP)
-        assertEquals(setOf(SettingsAccordionState.SECTION_TYPOGRAPHY), expanded)
-    }
-
-    @Test
-    fun `expand all and collapse all toggle cleanly across all sections including hud backdrop`() {
-        var expanded = SettingsAccordionState.initialExpandedSections()
-        assertFalse(SettingsAccordionState.isAllExpanded(expanded))
-
-        expanded = SettingsAccordionState.toggleAllSections(expanded)
-        assertTrue(SettingsAccordionState.isAllExpanded(expanded))
-        assertEquals(SettingsAccordionState.ALL_SECTION_KEYS.toSet(), expanded)
-
-        expanded = SettingsAccordionState.toggleAllSections(expanded)
-        assertFalse(SettingsAccordionState.isAllExpanded(expanded))
-        assertTrue(expanded.isEmpty())
+    fun `all categories expand together and collapse without changing defaults`() {
+        val allExpandedSet = SettingsCategoryState.toggleAll(SettingsCategoryState.newUserDefaults)
+        assertTrue(SettingsCategoryState.isAllExpanded(allExpandedSet))
+        val allExpanded = SettingsCategoryState.encode(allExpandedSet)
+        assertEquals(SettingsCategoryState.allKeys.toSet(), SettingsCategoryState.decode(allExpanded))
+        val collapsed = SettingsCategoryState.toggleAll(SettingsCategoryState.decode(allExpanded))
+        assertTrue(collapsed.isEmpty())
+        assertFalse(SettingsCategoryState.isAllExpanded(collapsed))
+        assertEquals(SettingsCategoryState.newUserDefaults, SettingsCategoryState.decode(SettingsCategoryState.encode(SettingsCategoryState.newUserDefaults)))
     }
 
     @Test

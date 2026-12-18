@@ -168,6 +168,9 @@ fun MainAppScaffold(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     var currentTab by rememberSaveable { mutableStateOf(AppTab.NOW_PLAYING) }
+    var settingsCategoryExpansionState by rememberSaveable {
+        mutableStateOf(SettingsCategoryState.encode(SettingsCategoryState.newUserDefaults))
+    }
     val navHazeState = remember { HazeState() }
     val playbackState by playbackManager.playbackState.collectAsStateWithLifecycle()
     val artworkBitmap = com.example.ui.components.rememberArtworkBitmap(playbackState.track)
@@ -257,7 +260,9 @@ fun MainAppScaffold(
                             hasBottomNavPill = false,
                             onNavigateToLyrics = { currentTab = AppTab.LYRICS },
                             openUpdaterSignal = openUpdaterSignal,
-                            onOpenUpdaterConsumed = onOpenUpdaterConsumed
+                            onOpenUpdaterConsumed = onOpenUpdaterConsumed,
+                            settingsCategoryExpansionState = settingsCategoryExpansionState,
+                            onSettingsCategoryExpansionStateChange = { settingsCategoryExpansionState = it }
                         )
                     }
                 }
@@ -286,7 +291,9 @@ fun MainAppScaffold(
                             hasBottomNavPill = true,
                             onNavigateToLyrics = { currentTab = AppTab.LYRICS },
                             openUpdaterSignal = openUpdaterSignal,
-                            onOpenUpdaterConsumed = onOpenUpdaterConsumed
+                            onOpenUpdaterConsumed = onOpenUpdaterConsumed,
+                            settingsCategoryExpansionState = settingsCategoryExpansionState,
+                            onSettingsCategoryExpansionStateChange = { settingsCategoryExpansionState = it }
                         )
                     }
 
@@ -317,7 +324,9 @@ private fun TabContent(
     hasBottomNavPill: Boolean,
     onNavigateToLyrics: () -> Unit,
     openUpdaterSignal: Int = 0,
-    onOpenUpdaterConsumed: () -> Unit = {}
+    onOpenUpdaterConsumed: () -> Unit = {},
+    settingsCategoryExpansionState: String,
+    onSettingsCategoryExpansionStateChange: (String) -> Unit
 ) {
     AnimatedContent(targetState = currentTab, label = "tab_animation") { target ->
         when (target) {
@@ -337,7 +346,9 @@ private fun TabContent(
                 userPreferences = userPreferences,
                 hasBottomNavPill = hasBottomNavPill,
                 openUpdaterSignal = openUpdaterSignal,
-                onOpenUpdaterConsumed = onOpenUpdaterConsumed
+                onOpenUpdaterConsumed = onOpenUpdaterConsumed,
+                categoryExpansionState = settingsCategoryExpansionState,
+                onCategoryExpansionStateChange = onSettingsCategoryExpansionStateChange
             )
             AppTab.HISTORY -> HistoryScreen(
                 hasBottomNavPill = hasBottomNavPill
