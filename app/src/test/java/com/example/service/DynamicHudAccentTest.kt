@@ -378,9 +378,9 @@ class DynamicHudAccentTest {
     }
 
     @Test
-    fun `dynamic accent snackbar message and 3-second duration are configured`() {
-        assertEquals(3000L, com.example.ui.screens.DYNAMIC_ACCENT_SNACKBAR_DURATION_MS)
+    fun `dynamic accent info dialog message explains artwork extraction and default fallback`() {
         assertTrue(com.example.ui.screens.DYNAMIC_ACCENT_INFO_MESSAGE.contains("album artwork", ignoreCase = true))
+        assertTrue(com.example.ui.screens.DYNAMIC_ACCENT_INFO_MESSAGE.contains("default color", ignoreCase = true))
     }
 
     private fun resolveEffectiveState(
