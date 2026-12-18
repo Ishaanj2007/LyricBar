@@ -152,6 +152,13 @@ internal object SettingsAccordionState {
     }
 }
 
+internal object SettingsCategoryState {
+    val allKeys = listOf("floating", "appearance", "colors", "lyrics", "providers", "advanced")
+    val newUserDefaults = setOf("floating", "appearance")
+    fun toggle(current: Set<String>, key: String): Set<String> =
+        if (key in current) current - key else current + key
+}
+
 @Composable
 private fun rememberCrossWindowBlurAvailability(context: Context): Boolean {
     var available by remember(context) {
@@ -312,9 +319,17 @@ fun SettingsScreen(
         }
     }
 
-    val allSectionKeys = SettingsAccordionState.ALL_SECTION_KEYS
-    var expandedSections by remember {
+    var expandedSections by rememberSaveable {
         mutableStateOf(SettingsAccordionState.initialExpandedSections())
+    }
+    var expandedCategoryState by rememberSaveable {
+        mutableStateOf(SettingsCategoryState.newUserDefaults.joinToString(","))
+    }
+    val expandedCategories = remember(expandedCategoryState) {
+        expandedCategoryState.split(',').filter(String::isNotBlank).toSet()
+    }
+    val toggleCategory: (String) -> Unit = { key ->
+        expandedCategoryState = SettingsCategoryState.toggle(expandedCategories, key).joinToString(",")
     }
 
     LaunchedEffect(openUpdaterSignal) {
@@ -708,115 +723,6 @@ fun SettingsScreen(
                                     .fillMaxWidth()
                                     .testTag("settings_scroll_speed_slider")
                             )
-                        }
-                    }
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-
-                // HUD VISUAL PRESETS (Curated combinations of existing HUD preferences)
-                val activeVisualPreset = remember(livePreferences) {
-                    HudVisualPreset.resolveMatchingPreset(livePreferences)
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "HUD Visual Presets",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = if (activeVisualPreset != null) {
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-                        }
-                    ) {
-                        Text(
-                            text = activeVisualPreset?.title ?: "Custom",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (activeVisualPreset != null) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
-                                .testTag("hud_visual_preset_status")
-                        )
-                    }
-                }
-                Text(
-                    text = "Apply a curated look, or customize any control below.",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    HudVisualPreset.entries.chunked(2).forEach { rowPresets ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            rowPresets.forEach { preset ->
-                                val isSelected = activeVisualPreset == preset
-                                Surface(
-                                    onClick = {
-                                        coroutineScope.launch {
-                                            playbackManager.preferencesRepository.applyHudVisualPreset(preset)
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-                                    },
-                                    border = BorderStroke(
-                                        width = if (isSelected) 1.5.dp else 1.dp,
-                                        color = if (isSelected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-                                        }
-                                    ),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("hud_visual_preset_${preset.name.lowercase(java.util.Locale.US)}")
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                                    ) {
-                                        Text(
-                                            text = preset.title,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (isSelected) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurface
-                                            }
-                                        )
-                                        Spacer(modifier = Modifier.height(2.dp))
-                                        Text(
-                                            text = preset.description,
-                                            fontSize = 11.sp,
-                                            lineHeight = 14.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
                         }
                     }
                 }
@@ -3864,11 +3770,13 @@ fun SettingsScreen(
 
                         TextButton(
                             onClick = {
-                                expandedSections = SettingsAccordionState.toggleAllSections(expandedSections)
+                                expandedCategoryState = if (expandedCategories.containsAll(SettingsCategoryState.allKeys)) {
+                                    ""
+                                } else SettingsCategoryState.allKeys.joinToString(",")
                             }
                         ) {
                             Text(
-                                text = if (SettingsAccordionState.isAllExpanded(expandedSections)) "Collapse All" else "Expand All",
+                                text = if (expandedCategories.containsAll(SettingsCategoryState.allKeys)) "Collapse All" else "Expand All",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -3890,59 +3798,96 @@ fun SettingsScreen(
                     }
                 }
 
-                if (isTwoColumn) {
-                    // Two-column landscape/tablet composition (single shared vertical scroll)
-                    val columnSpacing = if (isCompactLandscapeHeight) 10.dp else 14.dp
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(if (isWideTwoColumn) 16.dp else 12.dp),
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(columnSpacing)
-                        ) {
-                            sectionOverlay()
-                            sectionHudBackdrop()
-                            sectionAnimation()
-                            sectionSizeAlign()
-                            sectionPosition()
-                        }
-
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(columnSpacing)
-                        ) {
-                            sectionLyricsProvider()
-                            sectionTheme()
-                            sectionTypography()
-                            sectionData()
-                            sectionBackupRestore()
-                            sectionFeedback()
-                            sectionAbout()
-                        }
-                    }
-                } else {
-                    // Single-column composition (Portrait & compact landscape < 660dp)
-                    Column(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        sectionOverlay()
-                        sectionHudBackdrop()
-                        sectionAnimation()
-                        sectionSizeAlign()
-                        sectionPosition()
-                        sectionTheme()
-                        sectionTypography()
-                        sectionLyricsProvider()
-                        sectionData()
-                        sectionBackupRestore()
-                        sectionFeedback()
-                        sectionAbout()
+                val selectedPreset = HudVisualPreset.resolveMatchingPreset(livePreferences)
+                val previewShape = RoundedCornerShape(livePreferences.hudBackdropCornerRadiusDp.dp)
+                Surface(
+                    modifier = Modifier.fillMaxWidth().testTag("settings_hud_preview"),
+                    shape = previewShape,
+                    color = when (livePreferences.hudBackdropStyle) {
+                        HudBackdropStyle.BLACK -> Color.Black.copy(alpha = livePreferences.hudBackdropOpacity)
+                        HudBackdropStyle.WHITE -> Color.White.copy(alpha = livePreferences.hudBackdropOpacity)
+                        else -> MaterialTheme.colorScheme.surfaceVariant
+                    },
+                    tonalElevation = 2.dp
+                ) {
+                    Column(Modifier.padding(horizontal = livePreferences.hudBackdropHorizontalPaddingDp.dp, vertical = livePreferences.hudBackdropVerticalPaddingDp.dp + 10.dp)) {
+                        Text("I thought I saw your face today", style = MaterialTheme.typography.titleSmall.copy(fontSize = livePreferences.overlayTextSizeSp.sp), fontWeight = if (livePreferences.hudBoldLyrics) FontWeight.Bold else FontWeight.Medium, color = Color(livePreferences.hudActiveLyricColor), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text("A fixed sample lyric preview · illustrative only", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
 
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("HUD Presets", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                    HudVisualPreset.entries.chunked(2).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            row.forEach { preset ->
+                                val selected = selectedPreset == preset
+                                Surface(
+                                    onClick = { coroutineScope.launch { playbackManager.preferencesRepository.applyHudVisualPreset(preset) } },
+                                    modifier = Modifier.weight(1f).testTag("hud_visual_preset_${preset.name.lowercase(java.util.Locale.US)}"),
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
+                                ) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Surface(shape = RoundedCornerShape(8.dp), color = if (preset == HudVisualPreset.FROSTED) MaterialTheme.colorScheme.surfaceVariant else Color(preset.hudActiveLyricColor).copy(alpha = 0.14f)) {
+                                            Text("Lyrics move with the music", Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), style = MaterialTheme.typography.labelSmall, color = Color(preset.hudActiveLyricColor), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        Text(preset.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                        Text(preset.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text(selectedPreset?.title ?: "Custom appearance", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("hud_visual_preset_status"))
+                }
+
+                Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Quick Controls", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) { Text("HUD Visibility", style = MaterialTheme.typography.bodyMedium); Text("Show floating lyrics", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            Switch(livePreferences.overlayEnabled, { enabled -> coroutineScope.launch { playbackManager.preferencesRepository.setOverlayEnabled(enabled) } }, modifier = Modifier.testTag("settings_hud_visibility_quick_switch"))
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) { Text("HUD Position", style = MaterialTheme.typography.bodyMedium); Text("Edit portrait and landscape placement", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            TextButton(onClick = { expandedCategoryState = SettingsCategoryState.toggle(expandedCategories, "floating").plus("floating").joinToString(","); expandedSections = expandedSections + "position" }) { Text("Adjust") }
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) { Text("HUD Size", style = MaterialTheme.typography.bodyMedium); Text("Set width and height", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            TextButton(onClick = { expandedCategoryState = expandedCategories.plus("floating").joinToString(","); expandedSections = expandedSections + "size_align" }) { Text("Adjust") }
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) { Text("HUD Interaction Lock", style = MaterialTheme.typography.bodyMedium); Text("Prevent accidental move and resize", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            Switch(livePreferences.hudInteractionLocked, { locked -> coroutineScope.launch { playbackManager.preferencesRepository.setHudInteractionLocked(locked) } }, modifier = Modifier.testTag("settings_hud_lock_quick_switch"))
+                        }
+                    }
+                }
+
+                @Composable
+                fun category(key: String, title: String, icon: androidx.compose.ui.graphics.vector.ImageVector, content: @Composable ColumnScope.() -> Unit) {
+                    Column(Modifier.fillMaxWidth().animateContentSize()) {
+                        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)).clickable { toggleCategory(key) }.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(icon, null, tint = MaterialTheme.colorScheme.primary)
+                            Spacer(Modifier.width(12.dp))
+                            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            Icon(if (key in expandedCategories) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (key in expandedCategories) "Collapse $title" else "Expand $title", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        if (key in expandedCategories) Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+                    }
+                }
+
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    category("floating", "Floating HUD & Interaction", Icons.Default.Layers) {
+                        sectionOverlay(); sectionSizeAlign(); sectionPosition()
+                    }
+                    category("appearance", "Appearance & Backdrop", Icons.Default.RoundedCorner) { sectionHudBackdrop() }
+                    category("colors", "Colors & Effects", Icons.Default.Palette) { sectionTheme() }
+                    category("lyrics", "Lyrics & Typography", Icons.Default.TextFields) { sectionAnimation(); sectionTypography() }
+                    category("providers", "Lyrics Providers", Icons.Default.MusicNote) { sectionLyricsProvider() }
+                    category("advanced", "Advanced & Other", Icons.Default.Settings) { sectionData(); sectionBackupRestore(); sectionFeedback(); sectionAbout() }
+                }
                 Spacer(modifier = Modifier.height(if (hasBottomNavPill) 32.dp else 8.dp))
             }
         }

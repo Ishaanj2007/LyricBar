@@ -25,6 +25,17 @@ class SettingsScreenStateTest {
     val tempFolder = TemporaryFolder()
 
     @Test
+    fun `new Settings categories default to floating and appearance and expand independently`() {
+        var expanded = SettingsCategoryState.newUserDefaults
+        assertEquals(setOf("floating", "appearance"), expanded)
+        expanded = SettingsCategoryState.toggle(expanded, "providers")
+        assertTrue("Multiple categories remain expanded", "appearance" in expanded && "providers" in expanded)
+        expanded = SettingsCategoryState.toggle(expanded, "floating")
+        assertFalse("Collapsing one category leaves others open", "floating" in expanded)
+        assertTrue("All six category keys are unique", SettingsCategoryState.allKeys.distinct().size == 6)
+    }
+
+    @Test
     fun `all settings accordion sections start closed on initial open and reopen`() {
         val initialOpen = SettingsAccordionState.initialExpandedSections()
         assertTrue("Every Settings section must start closed", initialOpen.isEmpty())
