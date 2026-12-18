@@ -1,10 +1,10 @@
 # LYRICBAR — Master Repository Context & Architecture Reference
 
 > **Document Purpose:** Permanent technical architecture, codebase map, and operational rulebook for AI coding agents and maintainers working on **LyricBar**.
-> **Audit Date:** 2026-12-04
+> **Audit Date:** 2026-12-18
 > **Repository Root:** `c:\AndroidProjects\LyricBar-main` (remote `origin`: `https://github.com/Ishaanj2007/LyricBar.git`)
 > **Inspected Branch:** `main`
-> **Inspected Commit:** `6b6c6fc` (`v2.7.2`, `versionCode = 13`, `versionName = "2.7.2"`)
+> **Inspected Commit:** `e1aea3d` (`v2.7.5`, `versionCode = 16`, `versionName = "2.7.5"`)
 > **Primary Source of Truth:** Current source code overrides `README.md`, release notes, and historical commit descriptions wherever they diverge.
 
 ---
@@ -66,15 +66,16 @@
 | **Module Structure** | Single-module Gradle project (`include(":app")`) |
 | **Application ID** | `com.ishaan.lyricbar` (`app/build.gradle.kts`) |
 | **Kotlin / Android Namespace** | `com.example` (`app/build.gradle.kts`) |
-| **Version Name / Code** | `2.7.2` / `13` (`app/build.gradle.kts`, `strings.xml`) |
+| **Version Name / Code** | `2.7.5` / `16` (`app/build.gradle.kts`, `strings.xml`) |
 | **SDK Levels** | `minSdk = 26`, `compileSdk = 35`, `targetSdk = 35` |
 | **Git Remote (`origin`)** | `https://github.com/Ishaanj2007/LyricBar.git` |
 | **Branches** | `main` (checked out), `dev/v2.7.0` (`00be842` local / `b93b83d` on `origin`) |
-| **HEAD Commit on `main`** | `8688062` (`fix(lyrics): preserve word-level karaoke timings and instrumental breaks in normalization`) |
+| **HEAD Commit on `main`** | `e1aea3d` (`chore(release): prepare LyricBar v2.7.5`) |
 | **Untracked Secret/Local Files Present** | `keystore.properties` (present, contents excluded), `local.properties` (present, contents excluded), `debug.keystore` (absent), `debug.keystore.base64` (absent) |
 
-### Working Tree Status at Latest Update (`v2.7.2`)
-- Task 3 (*Playback History Toggle*, `15614d5`), Dynamic Accent OKLCH & 3-second Info Dialog (`7a314c2`, `de1ca05`), Playback History 12h/24h & Timezone formatting (`78fea87`), Dynamic Rotating Lyrics-Loading Messages (`40f5bb2`), Technical Debt cleanups (`TD-01`–`TD-09`), audit fixes (`CRIT-01` `bde371e`, `HIGH-01` `3e955f4`, `HIGH-02` `4e33f32`, `HIGH-03` `f6af5a2`, `HIGH-04` `6cea139`), playback detection fixes (`f8ea3a5`), and lyrics normalization/karaoke/instrumental-break fix (`8688062`) are all resolved and committed on `main` (`510` unit tests passing, `lintDebug` 0 errors).
+### Working Tree Status at Latest Update (`v2.7.5`)
+- Released `v2.7.5` (`versionCode = 16`, commit `e1aea3d`), verified locally (`620` unit tests across `75` suites passing, `:app:lintDebug` `0` errors, signed `:app:assembleRelease` APK `app/build/outputs/apk/release/app-release.apk` `3,337,801` bytes) and on GitHub Actions CI (run `50305477846` green).
+- Key `v2.7.5` additions on `main`: HUD Interaction Lock (`83b26c4`), four curated HUD Visual Presets (`5394dda`, `56df297`), unified curated palette & semantic colour system (`5633fdf`, `e210db7`), standardized opacity-aware HUD contrast policy (`519a976`, `5e66e7b`, `ba4a46b`), backdrop-aware Dynamic Accent resolution & neutral fallback (`66b4151`, `60a52d8`, `02c764d`, `6fdea85`), Enhanced Glow automatic disablement & explicit **"OK, got it"** Dynamic Accent dialog (`7f7587f`, `2990dbc`, `34d8817`), bounded 256-entry LRU `triedAutoProviders` miss tracking (`09b5579`), hardened HTTPS/path/size APK download boundaries (`f777c38`), and scoped exception/logging cleanup (`01f57d2`).
 
 ---
 
@@ -704,23 +705,16 @@ Triggered on `push` / `pull_request` to `main` and `master`, plus `workflow_disp
 
 ### Git Branches, Tags & Recent Commits (Observed Locally)
 - **Remote URL:** `https://github.com/Ishaanj2007/LyricBar.git`
-- **Tags (`12` total):** `1.0`, `1.1.0`, `1.5`, `1.9.0`, `2.0.0`, `2.1.0`, `2.2.0`, `2.5.0` (Updater), `2.6.0` (Unison + Attribution), `2.6.1` (Backup & Restore), `2.7.0` (Signing/ID `com.ishaan.lyricbar`/Auto Backup/Room tests/R8), `2.7.1` (Active lyric glow, adaptive scroll, Bold Lyrics, Enhanced Karaoke glow, Landscape UI refinement).
-- **Post-`2.7.1` commits on `main` leading to `v2.7.2` (`versionCode = 13`):**
-  - `af33ded` — `chore(release): bump version to v2.7.1 (12) and make README evergreen`
-  - `3700cc2` — `feat: add Custom Font Manager with TTF/OTF, ZIP import, backup, and multi-select delete`
-  - `d591476` — `feat: add customizable Lyrics Provider priority with long-press drag reordering`
-  - `559267b` — `feat: order LyricsScreen provider menu by user priority`
-  - `15614d5` — `feat: add playback history recording toggle`
-  - `b063400` — `docs: add master repository context documentation (LYRICBAR_CONTEXT.md)`
-  - `7a314c2` — `fix(hud): improve dynamic accent colour selection and OKLCH glow contrast`
-  - `de1ca05` — `feat(settings): show 3-second info dialog when enabling dynamic accent colour`
-  - `78fea87` — `fix(history): respect 12h/24h format and current timezone in history timestamps`
-  - `40f5bb2` — `feat(lyrics): add dynamic rotating lyrics-loading messages`
+- **Tags (`16` total):** `1.0`, `1.1.0`, `1.5`, `1.9.0`, `2.0.0`, `2.1.0`, `2.2.0`, `2.5.0` (Updater), `2.6.0` (Unison + Attribution), `2.6.1` (Backup & Restore), `2.7.0` (Signing/ID `com.ishaan.lyricbar`/Auto Backup/Room tests/R8), `2.7.1` (Active lyric glow, adaptive scroll, Bold Lyrics, Enhanced Karaoke glow, Landscape UI refinement), `2.7.2` (Custom Font Manager, Provider Priority, Playback History toggle, `minSdk = 26`), `2.7.3` (Configurable auto-update frequency, VSYNC & word-sync fixes), `2.7.4` (Update interval dropdown, animation labels, history toggle sync), `2.7.5` (HUD Visual Presets, Interaction Lock, Dynamic Accent & Contrast hardening, APK download boundaries, bounded provider-miss LRU).
+- **Post-`2.7.2` through `v2.7.5` highlights on `main` (`versionCode = 16`):**
+  - `2.7.3` (`6fde80a`..`8d55315`..`015082c`): Configurable auto-update intervals, active media-session switching fix, VSYNC HUD animation jitter fix, word highlighting delay sync.
+  - `2.7.4` (`2d4d67b`..`5782754`): Dropdown update interval selector, complete animation speed labels, playback history toggle sync.
+  - `2.7.5` (`66b4151`..`e1aea3d`): Backdrop-aware Dynamic Accent contrast & neutral fallback (`66b4151`, `60a52d8`, `02c764d`, `6fdea85`), bounded 256-entry LRU provider-miss tracking (`09b5579`), hardened HTTPS/path/100 MiB APK downloader (`f777c38`), unified semantic colours & contrast policy (`5633fdf`, `519a976`, `5e66e7b`, `ba4a46b`, `e210db7`), scoped exception logging (`01f57d2`), HUD interaction lock & multi-pointer hardening (`83b26c4`), four curated HUD visual presets (`5394dda`, `56df297`), explicit-dismiss Dynamic Accent dialog & automatic Enhanced Glow disablement (`7f7587f`, `2990dbc`, `34d8817`), and release preparation (`e1aea3d`).
 - **GitHub Repository Templates:** `.github/ISSUE_TEMPLATE/bug_report.yml` and `feature_request.yml` align with `FeedbackCentreScreen`'s form fields.
 
 ### Remote GitHub API Status
-- `search_web` only surfaced cached search snippets of the public repository (`github.com/Ishaanj2007/LyricBar`, `/issues`, `/releases` landing pages without live `2.7.0`/`2.7.1` release details or issue threads).
-- **Live GitHub Issues, open/merged Pull Requests, live GitHub Actions run statuses, and GitHub Release asset metadata could NOT be queried directly (`NOT VERIFIED`)** because network access is disabled inside the sandbox.
+- GitHub Actions CI run `50305477846` for `e1aea3d` (`v2.7.5`) completed with status `success`.
+- Live GitHub Issues, open/merged Pull Requests, and published GitHub Release asset metadata remain `NOT VERIFIED` here unless queried separately.
 
 ---
 
@@ -768,14 +762,14 @@ Four core UI files exceed 2,000 lines and remain intentionally unsplit during bu
 
 ## 23. Testing Coverage & Gaps
 
-### Static Test Inventory (Verified in Workspace)
-- **JVM Unit Tests (`app/src/test/java/com/example/`):** **57 files, 482 `@Test` annotations**, grouped by domain:
-  - `data/` (`12` files, `109` tests): backup/restore, custom font repo & ZIP importer, Room migration, DataStore prefs, track metadata/offsets/artwork, provider preference & cache.
-  - `domain/` (`15` files, `184` tests): LRC/TTML parsing & import safety, timing engine, query builder, provider priority & multi-provider matching.
-  - `service/` (`9` files, `63` tests): dynamic HUD accent, orientation positioning, session eligibility, pipeline integration, click-through, HUD performance, transition animation, playback sync, playback history toggle (`PlaybackHistoryToggleTest.kt`, `5` tests).
-  - `ui/` (`18` files, `98` tests): artwork canonicalization, custom font & bold typography integration, backdrop/bounds/text layout/hold gesture/triple-tap/glow/font cache/reorder logic, app lifecycle, feedback URL builder, history date grouping, NowPlaying/Lyrics/Settings state.
-  - `updater/` (`3` files, `28` tests): worker/notifications, Markdown/error reliability, release/verifier suite.
-- **Android Instrumented Tests (`app/src/androidTest/java/com/example/`):** **2 files, 2 `@Test` annotations**:
+### Static Test Inventory & Verified Execution (`v2.7.5`, `e1aea3d`)
+- **JVM Unit Tests (`app/src/test/java/com/example/`):** **75 test suites, 620 tests** executed and passing via `.\gradlew.bat :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:lintDebug` (`0` failures, `0` errors, `0` skipped; `:app:lintDebug` `0` errors, `66` warnings). Covers:
+  - `data/`: backup/restore, custom font repo & ZIP importer, Room migration, DataStore prefs, track metadata/offsets/artwork, provider preference & bounded 256-entry `triedAutoProviders` LRU cache.
+  - `domain/`: LRC/TTML parsing & import safety, timing engine, query builder, provider priority & multi-provider matching.
+  - `service/`: dynamic HUD accent & neutral fallback, orientation positioning, session eligibility, pipeline integration, click-through, HUD performance, transition animation, playback sync, playback history toggle.
+  - `ui/`: artwork canonicalization, custom font & bold typography integration, HUD visual presets (`HudVisualPresetTest`), interaction lock & gesture controllers, backdrop/contrast policy (`HudBackdropTest`), bounds/text layout/glow/font cache/reorder logic, app lifecycle, feedback URL builder, history date grouping, NowPlaying/Lyrics/Settings state.
+  - `updater/`: worker/notifications, Markdown/error reliability, hardened HTTPS/path/100 MiB download boundaries & `ApkVerifier` suite.
+- **Android Instrumented Tests (`app/src/androidTest/java/com/example/`):** **2 files, 2 `@Test` annotations** (compiled via `:app:compileDebugAndroidTestKotlin`, not run on an emulator in CI):
   - `ExampleInstrumentedTest.kt` (`1` test — checks `BuildConfig.APPLICATION_ID == appContext.packageName`)
   - `RoomMigrationIntegrationTest.kt` (`1` test — runs SQLite DB migration `1 -> 2` against exported `1.json` / `2.json` schemas)
 
@@ -788,12 +782,11 @@ Four core UI files exceed 2,000 lines and remain intentionally unsplit during bu
 
 ## 24. Verified Limitations & Unknowns
 
-The following aspects are explicitly **`NOT VERIFIED`** in this static audit:
-1. **Live Gradle Build & Test Execution in Current Sandbox Turn:** Executing `.\gradlew.bat :app:testDebugUnitTest` inside the sandbox failed immediately in `GradleWrapperMain` (`FileNotFoundException: ...\gradle-8.10.2-bin.zip.lck (Access is denied)` outside the workspace directory). Therefore, current-turn compilation, live unit test pass/fail results (including the uncommitted Task 3 changes), Android instrumentation test runs, and `minifyReleaseWithR8` output are **`NOT VERIFIED`** by direct execution in this session (though prior pre-summary `app/build/test-results/` artifacts existed on disk).
-2. **Live GitHub Remote Metadata:** Open/closed GitHub Issues, Pull Requests, GitHub Actions CI run logs, and published GitHub Release assets/checksums for `v2.7.0` / `v2.7.1` are **`NOT VERIFIED`** (network blocked in sandbox; `search_web` only returned partial public landing snippets).
-3. **External Lyrics Provider Liveness & Rate Limits:** Live HTTP behavior of `lrclib.net`, `lrc.red`, `lyrics-api.binimum.org`, 6 `LyricsPlus` mirrors, `lyrics.kugou.com`, `wilooper-lyrica.hf.space`, `api.liriqo-alfarrizi.my.id`, and `unison.betterlyrics.org` is **`NOT VERIFIED`** at runtime.
-4. **Device/OEM Runtime Behavior:** Real-device `WindowManager` overlay placement across foldable/cutout OEMs, battery optimization impact on `OverlayService` & `MediaListenerService`, and `PackageInstaller` flows on Android 14/15 are **`NOT VERIFIED`**.
-5. **Local Signing & SDK Configuration Contents:** Contents of `keystore.properties` and `local.properties` were intentionally **not read** to protect secrets and local machine configuration.
+The following aspects remain **`NOT VERIFIED`** by runtime device/network execution:
+1. **Android Instrumented Test Device Execution:** `:app:compileDebugAndroidTestKotlin` succeeded, but instrumentation tests were not run on a physical device or emulator.
+2. **External Lyrics Provider Liveness & Rate Limits:** Live HTTP behavior of `lrclib.net`, `lrc.red`, `lyrics-api.binimum.org`, 6 `LyricsPlus` mirrors, `lyrics.kugou.com`, `wilooper-lyrica.hf.space`, `api.liriqo-alfarrizi.my.id`, and `unison.betterlyrics.org` is **`NOT VERIFIED`** at runtime.
+3. **Device/OEM Runtime Behavior:** Real-device `WindowManager` overlay placement across foldable/cutout OEMs, battery optimization impact on `OverlayService` & `MediaListenerService`, and `PackageInstaller` flows on Android 14/15 are **`NOT VERIFIED`**.
+4. **Local Signing & SDK Configuration Contents:** Contents of `keystore.properties` and `local.properties` were intentionally **not read** to protect secrets and local machine configuration.
 
 ---
 
