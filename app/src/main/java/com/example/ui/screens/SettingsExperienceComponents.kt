@@ -96,6 +96,7 @@ import com.example.data.preferences.OverlayAnimationStyle
 import com.example.data.preferences.UserPreferences
 import com.example.service.HudOrientation
 import com.example.service.HudOverlayProfile
+import com.example.ui.components.HudVisualSpecs
 import com.example.ui.components.LocalHazeState
 import com.example.ui.components.TonalSurface
 import com.example.ui.components.clipToShape
@@ -458,7 +459,7 @@ internal fun HudSettingsPreview(
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Box(
             modifier = Modifier
@@ -467,27 +468,37 @@ internal fun HudSettingsPreview(
                 .then(backdropModifier)
                 .drawBehind {
                     if (frosted && preferences.glassFinishEnabled && preferences.glassRefractionEnabled && preferences.glassRefractionIntensity > 0) {
-                        val edgeAlpha = preferences.glassRefractionIntensity.coerceIn(0, 100) / 100f * 0.11f
-                        val edgeDepth = (12.dp.toPx()).coerceAtMost(size.height * 0.42f)
+                        val profile = HudVisualSpecs.computeRefractionProfile(preferences.glassRefractionIntensity)
+                        val grey = HudVisualSpecs.REFRACTION_GREY_CHANNEL
+                        val greyColor = Color(grey, grey, grey)
+                        val topEdgeDepth = HudVisualSpecs.REFRACTION_TOP_DEPTH_DP.dp.toPx()
+                            .coerceAtMost(size.height * HudVisualSpecs.REFRACTION_TOP_DEPTH_MAX_RATIO)
+                            .coerceAtLeast(1f)
+                        val bottomEdgeDepth = HudVisualSpecs.REFRACTION_BOTTOM_DEPTH_DP.dp.toPx()
+                            .coerceAtMost(size.height * HudVisualSpecs.REFRACTION_BOTTOM_DEPTH_MAX_RATIO)
+                            .coerceAtLeast(1f)
                         drawRect(
                             brush = Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                0.18f to Color.White.copy(alpha = edgeAlpha),
-                                0.55f to Color(0xFFD8E6FF).copy(alpha = edgeAlpha * 0.4f),
+                                0f to greyColor.copy(alpha = profile.topPeakAlpha / 255f),
+                                0.34f to greyColor.copy(alpha = profile.topSoftAlpha / 255f),
+                                0.70f to greyColor.copy(alpha = profile.topTailAlpha / 255f),
                                 1f to Color.Transparent,
                                 startY = 0f,
-                                endY = edgeDepth
-                            )
+                                endY = topEdgeDepth
+                            ),
+                            size = androidx.compose.ui.geometry.Size(size.width, topEdgeDepth)
                         )
                         drawRect(
                             brush = Brush.verticalGradient(
                                 0f to Color.Transparent,
-                                0.45f to Color(0xFFCEE0FF).copy(alpha = edgeAlpha * 0.35f),
-                                0.82f to Color(0xFFE0ECFF).copy(alpha = edgeAlpha * 0.72f),
-                                1f to Color.Transparent,
-                                startY = size.height - edgeDepth,
+                                0.30f to greyColor.copy(alpha = profile.bottomTailAlpha / 255f),
+                                0.66f to greyColor.copy(alpha = profile.bottomSoftAlpha / 255f),
+                                1f to greyColor.copy(alpha = profile.bottomPeakAlpha / 255f),
+                                startY = size.height - bottomEdgeDepth,
                                 endY = size.height
-                            )
+                            ),
+                            topLeft = Offset(0f, size.height - bottomEdgeDepth),
+                            size = androidx.compose.ui.geometry.Size(size.width, bottomEdgeDepth)
                         )
                     }
                     if (frosted && preferences.glassFinishEnabled && preferences.glassRimEnabled && preferences.glassRimIntensity > 0) {
@@ -517,9 +528,9 @@ internal fun HudSettingsPreview(
                     .fillMaxWidth()
                     .padding(
                         start = startPadding.dp,
-                        top = (topPadding + 6).dp,
+                        top = (topPadding + 2).dp,
                         end = endPadding.dp,
-                        bottom = (bottomPadding + 6).dp
+                        bottom = (bottomPadding + 2).dp
                     ),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -598,10 +609,12 @@ internal fun HudSettingsPreview(
             }
         }
         Text(
-            text = "${previewProfile?.let { "${(it.widthPx / density).roundToInt()} × ${(it.heightPx / density).roundToInt()} dp · " } ?: ""}Illustrative sample · does not reproduce native cross-window blur",
+            text = "Sample preview · Live blur may differ",
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.80f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.68f),
             textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 4.dp)
         )
     }

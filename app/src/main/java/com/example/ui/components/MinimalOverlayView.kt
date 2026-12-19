@@ -150,7 +150,6 @@ class MinimalOverlayView(
     private var rimShader: android.graphics.LinearGradient? = null
     private var refractionTopShader: android.graphics.LinearGradient? = null
     private var refractionBottomShader: android.graphics.LinearGradient? = null
-    private var refractionSheenShader: android.graphics.RadialGradient? = null
     private var cachedRimIntensity = -1
     private var cachedRefractionIntensity = -1
 
@@ -807,12 +806,47 @@ class MinimalOverlayView(
     var hudBackdropTopPaddingDp = 10f
     var hudBackdropBottomPaddingDp = 10f
     var glassFinishEnabled = true
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
     var glassRimEnabled = true
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
     var glassRimIntensity = 35
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
     var glassRefractionEnabled = true
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
     var glassRefractionIntensity = 15
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
     var glassShadowEnabled = true
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
     var glassShadowIntensity = 30
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
 
     var isDragMode: Boolean = false
         set(value) {
@@ -1377,81 +1411,67 @@ class MinimalOverlayView(
             if (cachedRefractionIntensity != glassRefractionIntensity) {
                 cachedRefractionIntensity = glassRefractionIntensity
                 val profile = HudVisualSpecs.computeRefractionProfile(glassRefractionIntensity)
-                // Multi-stop feathered optical sheen: fades in from outer rim and dissipates
-                // smoothly into the native blurred surface with no hard horizontal line.
+                val grey = HudVisualSpecs.REFRACTION_GREY_CHANNEL
+                // Two independent neutral-grey edge-to-centre fades clipped to the rounded HUD
+                // bounds. Upper edge is softer than lower edge; central lyric region stays clear.
                 refractionTopShader = android.graphics.LinearGradient(
                     0f, 0f, 0f, 1f,
                     intArrayOf(
-                        Color.TRANSPARENT,
-                        Color.argb(profile.topPeakAlpha, 255, 255, 255),
-                        Color.argb(profile.topSoftAlpha, 232, 240, 255),
-                        Color.argb(profile.topSoftAlpha / 3, 210, 228, 255),
+                        Color.argb(profile.topPeakAlpha, grey, grey, grey),
+                        Color.argb(profile.topSoftAlpha, grey, grey, grey),
+                        Color.argb(profile.topTailAlpha, grey, grey, grey),
                         Color.TRANSPARENT
                     ),
-                    floatArrayOf(0f, 0.16f, 0.40f, 0.72f, 1f),
+                    floatArrayOf(0f, 0.34f, 0.70f, 1f),
                     android.graphics.Shader.TileMode.CLAMP
                 )
                 refractionBottomShader = android.graphics.LinearGradient(
                     0f, 0f, 0f, 1f,
                     intArrayOf(
                         Color.TRANSPARENT,
-                        Color.argb(profile.bottomSoftAlpha / 3, 198, 222, 255),
-                        Color.argb(profile.bottomSoftAlpha, 206, 226, 255),
-                        Color.argb(profile.bottomPeakAlpha, 222, 236, 255),
-                        Color.TRANSPARENT
+                        Color.argb(profile.bottomTailAlpha, grey, grey, grey),
+                        Color.argb(profile.bottomSoftAlpha, grey, grey, grey),
+                        Color.argb(profile.bottomPeakAlpha, grey, grey, grey)
                     ),
-                    floatArrayOf(0f, 0.28f, 0.60f, 0.84f, 1f),
-                    android.graphics.Shader.TileMode.CLAMP
-                )
-                refractionSheenShader = android.graphics.RadialGradient(
-                    0f, 0f, 1f,
-                    intArrayOf(
-                        Color.argb(profile.cornerSheenAlpha, 255, 255, 255),
-                        Color.argb(profile.cornerSheenAlpha / 3, 220, 234, 255),
-                        Color.TRANSPARENT
-                    ),
-                    floatArrayOf(0f, 0.48f, 1f),
+                    floatArrayOf(0f, 0.30f, 0.66f, 1f),
                     android.graphics.Shader.TileMode.CLAMP
                 )
             }
-            val rectW = drawnBackdropRect.width().coerceAtLeast(1f)
             val rectH = drawnBackdropRect.height().coerceAtLeast(1f)
-            val edgeDepth = (14f * density).coerceAtMost(rectH * 0.42f).coerceAtLeast(1f)
+            val topEdgeDepth = (HudVisualSpecs.REFRACTION_TOP_DEPTH_DP * density)
+                .coerceAtMost(rectH * HudVisualSpecs.REFRACTION_TOP_DEPTH_MAX_RATIO)
+                .coerceAtLeast(1f)
+            val bottomEdgeDepth = (HudVisualSpecs.REFRACTION_BOTTOM_DEPTH_DP * density)
+                .coerceAtMost(rectH * HudVisualSpecs.REFRACTION_BOTTOM_DEPTH_MAX_RATIO)
+                .coerceAtLeast(1f)
 
             glassShapePath.reset()
             glassShapePath.addRoundRect(drawnBackdropRect, radius, radius, android.graphics.Path.Direction.CW)
             val refractionSave = canvas.save()
             canvas.clipPath(glassShapePath)
 
-            // 1. Subtle corner-weighted grazing optical dispersion sheen
-            glassShaderMatrix.setScale(rectW * 0.62f, rectH * 1.15f)
-            glassShaderMatrix.postTranslate(drawnBackdropRect.left + rectW * 0.14f, drawnBackdropRect.top - rectH * 0.12f)
-            refractionSheenShader?.setLocalMatrix(glassShaderMatrix)
-            glassRefractionPaint.shader = refractionSheenShader
-            canvas.drawRoundRect(drawnBackdropRect, radius, radius, glassRefractionPaint)
-
-            // 2. Feathered top edge refraction (clipped inside shared backdrop bounds)
+            // 1. Subtle neutral-grey upper edge fade (stops well above centre)
             glassRefractionTopRect.set(
                 drawnBackdropRect.left,
                 drawnBackdropRect.top,
                 drawnBackdropRect.right,
-                drawnBackdropRect.top + edgeDepth
+                drawnBackdropRect.top + topEdgeDepth
             )
-            glassShaderMatrix.setScale(1f, edgeDepth)
+            glassShaderMatrix.setScale(1f, topEdgeDepth)
             glassShaderMatrix.postTranslate(0f, drawnBackdropRect.top)
             refractionTopShader?.setLocalMatrix(glassShaderMatrix)
             glassRefractionPaint.shader = refractionTopShader
             canvas.drawRect(glassRefractionTopRect, glassRefractionPaint)
 
-            // 3. Feathered cool bottom edge refraction (inverted direction, softer intensity)
+            // 2. Slightly stronger neutral-grey lower edge fade (stops well below centre)
             glassRefractionBottomRect.set(
                 drawnBackdropRect.left,
-                drawnBackdropRect.bottom - edgeDepth,
+                drawnBackdropRect.bottom - bottomEdgeDepth,
                 drawnBackdropRect.right,
                 drawnBackdropRect.bottom
             )
-            glassShaderMatrix.setScale(1f, edgeDepth)
-            glassShaderMatrix.postTranslate(0f, drawnBackdropRect.bottom - edgeDepth)
+            glassShaderMatrix.setScale(1f, bottomEdgeDepth)
+            glassShaderMatrix.postTranslate(0f, drawnBackdropRect.bottom - bottomEdgeDepth)
             refractionBottomShader?.setLocalMatrix(glassShaderMatrix)
             glassRefractionPaint.shader = refractionBottomShader
             canvas.drawRect(glassRefractionBottomRect, glassRefractionPaint)

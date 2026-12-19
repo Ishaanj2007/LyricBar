@@ -36,7 +36,8 @@ data class RefractionProfile(
     val topSoftAlpha: Int,
     val bottomPeakAlpha: Int,
     val bottomSoftAlpha: Int,
-    val cornerSheenAlpha: Int
+    val topTailAlpha: Int = 0,
+    val bottomTailAlpha: Int = 0
 )
 
 object HudVisualSpecs {
@@ -94,26 +95,37 @@ object HudVisualSpecs {
             .coerceIn(0, 255)
     }
 
+    const val REFRACTION_GREY_CHANNEL: Int = 0xB8
+    const val REFRACTION_TOP_MAX_ALPHA: Float = 36f
+    const val REFRACTION_BOTTOM_MAX_ALPHA: Float = 54f
+    const val REFRACTION_TOP_DEPTH_DP: Float = 16f
+    const val REFRACTION_BOTTOM_DEPTH_DP: Float = 20f
+    const val REFRACTION_TOP_DEPTH_MAX_RATIO: Float = 0.24f
+    const val REFRACTION_BOTTOM_DEPTH_MAX_RATIO: Float = 0.28f
+
     /**
-     * Pure intensity curve for feathered optical glass refraction inside the shared frosted HUD bounds.
-     * Keeps outer-edge luminance subtle and feathered so no hard horizontal stripe appears over native blur.
+     * Pure intensity curve for neutral-grey edge-to-centre glass refraction inside the shared
+     * frosted HUD bounds. Upper edge stays softer than the lower edge, and both fade smoothly to
+     * transparent before reaching the central lyric area with no full-HUD sheen or hard stripe.
      */
     fun computeRefractionProfile(intensity: Int): RefractionProfile {
         val clamped = intensity.coerceIn(0, 100) / 100f
         if (clamped <= 0f) {
-            return RefractionProfile(0, 0, 0, 0, 0)
+            return RefractionProfile(0, 0, 0, 0, 0, 0)
         }
-        val topPeak = (clamped * 28f).roundToInt().coerceIn(0, 32)
-        val topSoft = (clamped * 13f).roundToInt().coerceIn(0, 16)
-        val bottomPeak = (clamped * 20f).roundToInt().coerceIn(0, 24)
-        val bottomSoft = (clamped * 9f).roundToInt().coerceIn(0, 12)
-        val cornerSheen = (clamped * 18f).roundToInt().coerceIn(0, 22)
+        val topPeak = (clamped * REFRACTION_TOP_MAX_ALPHA).roundToInt().coerceIn(0, REFRACTION_TOP_MAX_ALPHA.roundToInt())
+        val topSoft = (topPeak * 0.42f).roundToInt().coerceIn(0, topPeak)
+        val topTail = (topPeak * 0.14f).roundToInt().coerceIn(0, topSoft)
+        val bottomPeak = (clamped * REFRACTION_BOTTOM_MAX_ALPHA).roundToInt().coerceIn(0, REFRACTION_BOTTOM_MAX_ALPHA.roundToInt())
+        val bottomSoft = (bottomPeak * 0.42f).roundToInt().coerceIn(0, bottomPeak)
+        val bottomTail = (bottomPeak * 0.14f).roundToInt().coerceIn(0, bottomSoft)
         return RefractionProfile(
             topPeakAlpha = topPeak,
             topSoftAlpha = topSoft,
             bottomPeakAlpha = bottomPeak,
             bottomSoftAlpha = bottomSoft,
-            cornerSheenAlpha = cornerSheen
+            topTailAlpha = topTail,
+            bottomTailAlpha = bottomTail
         )
     }
 

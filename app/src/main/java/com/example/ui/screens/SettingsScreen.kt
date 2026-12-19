@@ -3674,7 +3674,7 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = if (isCompactLandscapeHeight) 2.dp else 4.dp, bottom = 10.dp),
+                        .padding(top = if (isCompactLandscapeHeight) 2.dp else 4.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -3715,10 +3715,10 @@ fun SettingsScreen(
                     density = density,
                     onPositioned = { top, bottom -> previewBoundsInRoot = top to bottom }
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(8.dp))
                 Text(
                     text = "HUD Presets",
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -3727,7 +3727,7 @@ fun SettingsScreen(
                     selectedPreset = selectedPreset,
                     onSelect = { preset -> coroutineScope.launch { playbackManager.preferencesRepository.applyHudVisualPreset(preset) } }
                 )
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(10.dp))
                 @Composable
                 fun category(key: String, title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, content: @Composable ColumnScope.() -> Unit) {
                     val isExpanded = key in expandedCategories

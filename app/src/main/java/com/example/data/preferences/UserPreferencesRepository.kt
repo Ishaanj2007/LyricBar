@@ -248,8 +248,11 @@ enum class HudVisualPreset(
     val karaokeEnhancedGlow: Boolean,
     val glassFinishEnabled: Boolean? = null,
     val glassRimEnabled: Boolean? = null,
+    val glassRimIntensity: Int? = null,
     val glassRefractionEnabled: Boolean? = null,
-    val glassShadowEnabled: Boolean? = null
+    val glassRefractionIntensity: Int? = null,
+    val glassShadowEnabled: Boolean? = null,
+    val glassShadowIntensity: Int? = null
 ) {
     MINIMAL(
         title = "Minimal",
@@ -282,8 +285,11 @@ enum class HudVisualPreset(
         karaokeEnhancedGlow = true,
         glassFinishEnabled = true,
         glassRimEnabled = true,
+        glassRimIntensity = 35,
         glassRefractionEnabled = true,
-        glassShadowEnabled = true
+        glassRefractionIntensity = 35,
+        glassShadowEnabled = true,
+        glassShadowIntensity = 30
     ),
     MIDNIGHT(
         title = "Midnight",
@@ -331,8 +337,11 @@ enum class HudVisualPreset(
             prefs.karaokeEnhancedGlow == karaokeEnhancedGlow &&
             (glassFinishEnabled == null || prefs.glassFinishEnabled == glassFinishEnabled) &&
             (glassRimEnabled == null || prefs.glassRimEnabled == glassRimEnabled) &&
+            (glassRimIntensity == null || prefs.glassRimIntensity == glassRimIntensity) &&
             (glassRefractionEnabled == null || prefs.glassRefractionEnabled == glassRefractionEnabled) &&
-            (glassShadowEnabled == null || prefs.glassShadowEnabled == glassShadowEnabled)
+            (glassRefractionIntensity == null || prefs.glassRefractionIntensity == glassRefractionIntensity) &&
+            (glassShadowEnabled == null || prefs.glassShadowEnabled == glassShadowEnabled) &&
+            (glassShadowIntensity == null || prefs.glassShadowIntensity == glassShadowIntensity)
     }
 
     companion object {
@@ -986,8 +995,11 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
             prefs[PreferencesKeys.KARAOKE_ENHANCED_GLOW] = preset.karaokeEnhancedGlow
             preset.glassFinishEnabled?.let { prefs[PreferencesKeys.GLASS_FINISH_ENABLED] = it }
             preset.glassRimEnabled?.let { prefs[PreferencesKeys.GLASS_RIM_ENABLED] = it }
+            preset.glassRimIntensity?.let { prefs[PreferencesKeys.GLASS_RIM_INTENSITY] = it.coerceIn(0, 100) }
             preset.glassRefractionEnabled?.let { prefs[PreferencesKeys.GLASS_REFRACTION_ENABLED] = it }
+            preset.glassRefractionIntensity?.let { prefs[PreferencesKeys.GLASS_REFRACTION_INTENSITY] = it.coerceIn(0, 100) }
             preset.glassShadowEnabled?.let { prefs[PreferencesKeys.GLASS_SHADOW_ENABLED] = it }
+            preset.glassShadowIntensity?.let { prefs[PreferencesKeys.GLASS_SHADOW_INTENSITY] = it.coerceIn(0, 100) }
         }
     }
 
