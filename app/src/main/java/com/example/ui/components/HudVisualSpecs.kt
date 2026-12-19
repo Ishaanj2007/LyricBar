@@ -31,15 +31,6 @@ data class BackdropRenderSpec(
     val height: Float get() = (bottom - top).coerceAtLeast(0f)
 }
 
-data class RefractionProfile(
-    val topPeakAlpha: Int,
-    val topSoftAlpha: Int,
-    val bottomPeakAlpha: Int,
-    val bottomSoftAlpha: Int,
-    val topTailAlpha: Int = 0,
-    val bottomTailAlpha: Int = 0
-)
-
 object HudVisualSpecs {
     const val BLACK_BACKDROP_COLOR: Int = HudColorSystem.BLACK_BACKDROP_COLOR
     const val GREY_BACKDROP_COLOR: Int = HudColorSystem.GREY_BACKDROP_COLOR
@@ -93,40 +84,6 @@ object HudVisualSpecs {
         return (baseActiveAlpha.coerceIn(0, 255) * intensity.coerceIn(0f, 1f))
             .roundToInt()
             .coerceIn(0, 255)
-    }
-
-    const val REFRACTION_GREY_CHANNEL: Int = 0xB8
-    const val REFRACTION_TOP_MAX_ALPHA: Float = 36f
-    const val REFRACTION_BOTTOM_MAX_ALPHA: Float = 54f
-    const val REFRACTION_TOP_DEPTH_DP: Float = 16f
-    const val REFRACTION_BOTTOM_DEPTH_DP: Float = 20f
-    const val REFRACTION_TOP_DEPTH_MAX_RATIO: Float = 0.24f
-    const val REFRACTION_BOTTOM_DEPTH_MAX_RATIO: Float = 0.28f
-
-    /**
-     * Pure intensity curve for neutral-grey edge-to-centre glass refraction inside the shared
-     * frosted HUD bounds. Upper edge stays softer than the lower edge, and both fade smoothly to
-     * transparent before reaching the central lyric area with no full-HUD sheen or hard stripe.
-     */
-    fun computeRefractionProfile(intensity: Int): RefractionProfile {
-        val clamped = intensity.coerceIn(0, 100) / 100f
-        if (clamped <= 0f) {
-            return RefractionProfile(0, 0, 0, 0, 0, 0)
-        }
-        val topPeak = (clamped * REFRACTION_TOP_MAX_ALPHA).roundToInt().coerceIn(0, REFRACTION_TOP_MAX_ALPHA.roundToInt())
-        val topSoft = (topPeak * 0.42f).roundToInt().coerceIn(0, topPeak)
-        val topTail = (topPeak * 0.14f).roundToInt().coerceIn(0, topSoft)
-        val bottomPeak = (clamped * REFRACTION_BOTTOM_MAX_ALPHA).roundToInt().coerceIn(0, REFRACTION_BOTTOM_MAX_ALPHA.roundToInt())
-        val bottomSoft = (bottomPeak * 0.42f).roundToInt().coerceIn(0, bottomPeak)
-        val bottomTail = (bottomPeak * 0.14f).roundToInt().coerceIn(0, bottomSoft)
-        return RefractionProfile(
-            topPeakAlpha = topPeak,
-            topSoftAlpha = topSoft,
-            bottomPeakAlpha = bottomPeak,
-            bottomSoftAlpha = bottomSoft,
-            topTailAlpha = topTail,
-            bottomTailAlpha = bottomTail
-        )
     }
 
     fun normalizeBackdropStyle(style: String?): String {

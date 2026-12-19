@@ -249,8 +249,6 @@ enum class HudVisualPreset(
     val glassFinishEnabled: Boolean? = null,
     val glassRimEnabled: Boolean? = null,
     val glassRimIntensity: Int? = null,
-    val glassRefractionEnabled: Boolean? = null,
-    val glassRefractionIntensity: Int? = null,
     val glassShadowEnabled: Boolean? = null,
     val glassShadowIntensity: Int? = null
 ) {
@@ -286,8 +284,6 @@ enum class HudVisualPreset(
         glassFinishEnabled = true,
         glassRimEnabled = true,
         glassRimIntensity = 35,
-        glassRefractionEnabled = true,
-        glassRefractionIntensity = 35,
         glassShadowEnabled = true,
         glassShadowIntensity = 30
     ),
@@ -338,8 +334,6 @@ enum class HudVisualPreset(
             (glassFinishEnabled == null || prefs.glassFinishEnabled == glassFinishEnabled) &&
             (glassRimEnabled == null || prefs.glassRimEnabled == glassRimEnabled) &&
             (glassRimIntensity == null || prefs.glassRimIntensity == glassRimIntensity) &&
-            (glassRefractionEnabled == null || prefs.glassRefractionEnabled == glassRefractionEnabled) &&
-            (glassRefractionIntensity == null || prefs.glassRefractionIntensity == glassRefractionIntensity) &&
             (glassShadowEnabled == null || prefs.glassShadowEnabled == glassShadowEnabled) &&
             (glassShadowIntensity == null || prefs.glassShadowIntensity == glassShadowIntensity)
     }
@@ -436,8 +430,6 @@ data class UserPreferences(
     val glassFinishEnabled: Boolean = true,
     val glassRimEnabled: Boolean = true,
     val glassRimIntensity: Int = 35,
-    val glassRefractionEnabled: Boolean = true,
-    val glassRefractionIntensity: Int = 15,
     val glassShadowEnabled: Boolean = true,
     val glassShadowIntensity: Int = 30,
     val hudDynamicAccentEnabled: Boolean = false,
@@ -566,8 +558,6 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         val GLASS_FINISH_ENABLED = booleanPreferencesKey("glass_finish_enabled")
         val GLASS_RIM_ENABLED = booleanPreferencesKey("glass_rim_enabled")
         val GLASS_RIM_INTENSITY = intPreferencesKey("glass_rim_intensity")
-        val GLASS_REFRACTION_ENABLED = booleanPreferencesKey("glass_refraction_enabled")
-        val GLASS_REFRACTION_INTENSITY = intPreferencesKey("glass_refraction_intensity")
         val GLASS_SHADOW_ENABLED = booleanPreferencesKey("glass_shadow_enabled")
         val GLASS_SHADOW_INTENSITY = intPreferencesKey("glass_shadow_intensity")
         val HUD_DYNAMIC_ACCENT_ENABLED = booleanPreferencesKey("hud_dynamic_accent_enabled")
@@ -732,8 +722,6 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                 glassFinishEnabled = preferences[PreferencesKeys.GLASS_FINISH_ENABLED] ?: true,
                 glassRimEnabled = preferences[PreferencesKeys.GLASS_RIM_ENABLED] ?: true,
                 glassRimIntensity = (preferences[PreferencesKeys.GLASS_RIM_INTENSITY] ?: 35).coerceIn(0, 100),
-                glassRefractionEnabled = preferences[PreferencesKeys.GLASS_REFRACTION_ENABLED] ?: true,
-                glassRefractionIntensity = (preferences[PreferencesKeys.GLASS_REFRACTION_INTENSITY] ?: 15).coerceIn(0, 100),
                 glassShadowEnabled = preferences[PreferencesKeys.GLASS_SHADOW_ENABLED] ?: true,
                 glassShadowIntensity = (preferences[PreferencesKeys.GLASS_SHADOW_INTENSITY] ?: 30).coerceIn(0, 100),
                 hudDynamicAccentEnabled = preferences[PreferencesKeys.HUD_DYNAMIC_ACCENT_ENABLED] ?: false,
@@ -945,7 +933,6 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
     }
     suspend fun setGlassFinishEnabled(enabled: Boolean) { dataStore.edit { it[PreferencesKeys.GLASS_FINISH_ENABLED] = enabled } }
     suspend fun setGlassRim(enabled: Boolean? = null, intensity: Int? = null) { dataStore.edit { p -> enabled?.let { p[PreferencesKeys.GLASS_RIM_ENABLED] = it }; intensity?.let { p[PreferencesKeys.GLASS_RIM_INTENSITY] = it.coerceIn(0, 100) } } }
-    suspend fun setGlassRefraction(enabled: Boolean? = null, intensity: Int? = null) { dataStore.edit { p -> enabled?.let { p[PreferencesKeys.GLASS_REFRACTION_ENABLED] = it }; intensity?.let { p[PreferencesKeys.GLASS_REFRACTION_INTENSITY] = it.coerceIn(0, 100) } } }
     suspend fun setGlassShadow(enabled: Boolean? = null, intensity: Int? = null) { dataStore.edit { p -> enabled?.let { p[PreferencesKeys.GLASS_SHADOW_ENABLED] = it }; intensity?.let { p[PreferencesKeys.GLASS_SHADOW_INTENSITY] = it.coerceIn(0, 100) } } }
 
     suspend fun setHudDynamicAccentEnabled(enabled: Boolean) {
@@ -996,8 +983,6 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
             preset.glassFinishEnabled?.let { prefs[PreferencesKeys.GLASS_FINISH_ENABLED] = it }
             preset.glassRimEnabled?.let { prefs[PreferencesKeys.GLASS_RIM_ENABLED] = it }
             preset.glassRimIntensity?.let { prefs[PreferencesKeys.GLASS_RIM_INTENSITY] = it.coerceIn(0, 100) }
-            preset.glassRefractionEnabled?.let { prefs[PreferencesKeys.GLASS_REFRACTION_ENABLED] = it }
-            preset.glassRefractionIntensity?.let { prefs[PreferencesKeys.GLASS_REFRACTION_INTENSITY] = it.coerceIn(0, 100) }
             preset.glassShadowEnabled?.let { prefs[PreferencesKeys.GLASS_SHADOW_ENABLED] = it }
             preset.glassShadowIntensity?.let { prefs[PreferencesKeys.GLASS_SHADOW_INTENSITY] = it.coerceIn(0, 100) }
         }
@@ -1662,8 +1647,6 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                 prefs[PreferencesKeys.GLASS_FINISH_ENABLED] = hudConfig.glassFinishEnabled
                 prefs[PreferencesKeys.GLASS_RIM_ENABLED] = hudConfig.glassRimEnabled
                 prefs[PreferencesKeys.GLASS_RIM_INTENSITY] = hudConfig.glassRimIntensity.coerceIn(0, 100)
-                prefs[PreferencesKeys.GLASS_REFRACTION_ENABLED] = hudConfig.glassRefractionEnabled
-                prefs[PreferencesKeys.GLASS_REFRACTION_INTENSITY] = hudConfig.glassRefractionIntensity.coerceIn(0, 100)
                 prefs[PreferencesKeys.GLASS_SHADOW_ENABLED] = hudConfig.glassShadowEnabled
                 prefs[PreferencesKeys.GLASS_SHADOW_INTENSITY] = hudConfig.glassShadowIntensity.coerceIn(0, 100)
                 prefs[PreferencesKeys.HUD_DYNAMIC_ACCENT_ENABLED] = hudConfig.hudDynamicAccentEnabled
@@ -1845,8 +1828,6 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
             glassFinishEnabled = raw[PreferencesKeys.GLASS_FINISH_ENABLED] ?: true,
             glassRimEnabled = raw[PreferencesKeys.GLASS_RIM_ENABLED] ?: true,
             glassRimIntensity = (raw[PreferencesKeys.GLASS_RIM_INTENSITY] ?: 35).coerceIn(0, 100),
-            glassRefractionEnabled = raw[PreferencesKeys.GLASS_REFRACTION_ENABLED] ?: true,
-            glassRefractionIntensity = (raw[PreferencesKeys.GLASS_REFRACTION_INTENSITY] ?: 15).coerceIn(0, 100),
             glassShadowEnabled = raw[PreferencesKeys.GLASS_SHADOW_ENABLED] ?: true,
             glassShadowIntensity = (raw[PreferencesKeys.GLASS_SHADOW_INTENSITY] ?: 30).coerceIn(0, 100),
             hudDynamicAccentEnabled = raw[PreferencesKeys.HUD_DYNAMIC_ACCENT_ENABLED] ?: false,

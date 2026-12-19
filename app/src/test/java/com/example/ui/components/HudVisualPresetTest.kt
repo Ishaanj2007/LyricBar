@@ -92,8 +92,6 @@ class HudVisualPresetTest {
                 prefs[booleanPreferencesKey("glass_finish_enabled")] = false
                 prefs[booleanPreferencesKey("glass_rim_enabled")] = false
                 prefs[intPreferencesKey("glass_rim_intensity")] = 71
-                prefs[booleanPreferencesKey("glass_refraction_enabled")] = true
-                prefs[intPreferencesKey("glass_refraction_intensity")] = 62
                 prefs[booleanPreferencesKey("glass_shadow_enabled")] = false
                 prefs[intPreferencesKey("glass_shadow_intensity")] = 48
             }
@@ -106,8 +104,6 @@ class HudVisualPresetTest {
             assertFalse(legacyWhite.glassFinishEnabled)
             assertFalse(legacyWhite.glassRimEnabled)
             assertEquals(71, legacyWhite.glassRimIntensity)
-            assertTrue(legacyWhite.glassRefractionEnabled)
-            assertEquals(62, legacyWhite.glassRefractionIntensity)
             assertFalse(legacyWhite.glassShadowEnabled)
             assertEquals(48, legacyWhite.glassShadowIntensity)
 
@@ -135,7 +131,6 @@ class HudVisualPresetTest {
             assertFalse(frosted.glassFinishEnabled)
             assertFalse(frosted.glassRimEnabled)
             assertEquals(71, frosted.glassRimIntensity)
-            assertEquals(62, frosted.glassRefractionIntensity)
             assertEquals(48, frosted.glassShadowIntensity)
 
             repo.setHudBackdropStyle(HudBackdropStyle.BLACK)
@@ -146,7 +141,6 @@ class HudVisualPresetTest {
             assertEquals(0.43f, black.hudBackdropOpacity, 0.001f)
             assertFalse(black.glassFinishEnabled)
             assertEquals(71, black.glassRimIntensity)
-            assertEquals(62, black.glassRefractionIntensity)
             assertEquals(48, black.glassShadowIntensity)
 
             // The Minimal preset's hidden backdrop remains hidden while its selected style persists.
@@ -184,8 +178,6 @@ class HudVisualPresetTest {
                     assertTrue("Frosted must enable Glass Finish master", prefs.glassFinishEnabled)
                     assertTrue("Frosted must enable Glass Rim", prefs.glassRimEnabled)
                     assertEquals(35, prefs.glassRimIntensity)
-                    assertTrue("Frosted must enable Refraction", prefs.glassRefractionEnabled)
-                    assertEquals(35, prefs.glassRefractionIntensity)
                     assertTrue("Frosted must enable Soft Shadow", prefs.glassShadowEnabled)
                     assertEquals(30, prefs.glassShadowIntensity)
                     assertFalse("Frosted must disable Dynamic Accent", prefs.hudDynamicAccentEnabled)
@@ -284,9 +276,6 @@ class HudVisualPresetTest {
             repo.setGlassRim(enabled = false)
             assertNull(HudVisualPreset.resolveMatchingPreset(repo.userPreferencesFlow.first()))
             repo.applyHudVisualPreset(HudVisualPreset.FROSTED)
-            repo.setGlassRefraction(enabled = false)
-            assertNull(HudVisualPreset.resolveMatchingPreset(repo.userPreferencesFlow.first()))
-            repo.applyHudVisualPreset(HudVisualPreset.FROSTED)
             repo.setGlassShadow(enabled = false)
             assertNull(HudVisualPreset.resolveMatchingPreset(repo.userPreferencesFlow.first()))
             repo.applyHudVisualPreset(HudVisualPreset.FROSTED)
@@ -298,8 +287,6 @@ class HudVisualPresetTest {
             assertTrue(reappliedFrosted.glassFinishEnabled)
             assertTrue(reappliedFrosted.glassRimEnabled)
             assertEquals(35, reappliedFrosted.glassRimIntensity)
-            assertTrue(reappliedFrosted.glassRefractionEnabled)
-            assertEquals(35, reappliedFrosted.glassRefractionIntensity)
             assertTrue(reappliedFrosted.glassShadowEnabled)
             assertEquals(30, reappliedFrosted.glassShadowIntensity)
             assertEquals(HudVisualPreset.FROSTED, HudVisualPreset.resolveMatchingPreset(reappliedFrosted))
@@ -308,16 +295,12 @@ class HudVisualPresetTest {
             repo.setGlassRim(intensity = 100)
             assertNull(HudVisualPreset.resolveMatchingPreset(repo.userPreferencesFlow.first()))
             repo.applyHudVisualPreset(HudVisualPreset.FROSTED)
-            repo.setGlassRefraction(intensity = 0)
-            assertNull(HudVisualPreset.resolveMatchingPreset(repo.userPreferencesFlow.first()))
-            repo.applyHudVisualPreset(HudVisualPreset.FROSTED)
             repo.setGlassShadow(intensity = 0)
             assertNull(HudVisualPreset.resolveMatchingPreset(repo.userPreferencesFlow.first()))
             // Re-applying Frosted restores all non-zero default intensities
             repo.applyHudVisualPreset(HudVisualPreset.FROSTED)
             val restoredIntensities = repo.userPreferencesFlow.first()
             assertEquals(35, restoredIntensities.glassRimIntensity)
-            assertEquals(35, restoredIntensities.glassRefractionIntensity)
             assertEquals(30, restoredIntensities.glassShadowIntensity)
             assertEquals(HudVisualPreset.FROSTED, HudVisualPreset.resolveMatchingPreset(restoredIntensities))
 

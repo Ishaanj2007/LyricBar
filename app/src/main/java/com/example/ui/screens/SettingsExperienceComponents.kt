@@ -96,7 +96,6 @@ import com.example.data.preferences.OverlayAnimationStyle
 import com.example.data.preferences.UserPreferences
 import com.example.service.HudOrientation
 import com.example.service.HudOverlayProfile
-import com.example.ui.components.HudVisualSpecs
 import com.example.ui.components.LocalHazeState
 import com.example.ui.components.TonalSurface
 import com.example.ui.components.clipToShape
@@ -467,40 +466,6 @@ internal fun HudSettingsPreview(
                 .heightIn(min = previewHeight)
                 .then(backdropModifier)
                 .drawBehind {
-                    if (frosted && preferences.glassFinishEnabled && preferences.glassRefractionEnabled && preferences.glassRefractionIntensity > 0) {
-                        val profile = HudVisualSpecs.computeRefractionProfile(preferences.glassRefractionIntensity)
-                        val grey = HudVisualSpecs.REFRACTION_GREY_CHANNEL
-                        val greyColor = Color(grey, grey, grey)
-                        val topEdgeDepth = HudVisualSpecs.REFRACTION_TOP_DEPTH_DP.dp.toPx()
-                            .coerceAtMost(size.height * HudVisualSpecs.REFRACTION_TOP_DEPTH_MAX_RATIO)
-                            .coerceAtLeast(1f)
-                        val bottomEdgeDepth = HudVisualSpecs.REFRACTION_BOTTOM_DEPTH_DP.dp.toPx()
-                            .coerceAtMost(size.height * HudVisualSpecs.REFRACTION_BOTTOM_DEPTH_MAX_RATIO)
-                            .coerceAtLeast(1f)
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                0f to greyColor.copy(alpha = profile.topPeakAlpha / 255f),
-                                0.34f to greyColor.copy(alpha = profile.topSoftAlpha / 255f),
-                                0.70f to greyColor.copy(alpha = profile.topTailAlpha / 255f),
-                                1f to Color.Transparent,
-                                startY = 0f,
-                                endY = topEdgeDepth
-                            ),
-                            size = androidx.compose.ui.geometry.Size(size.width, topEdgeDepth)
-                        )
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                0f to Color.Transparent,
-                                0.30f to greyColor.copy(alpha = profile.bottomTailAlpha / 255f),
-                                0.66f to greyColor.copy(alpha = profile.bottomSoftAlpha / 255f),
-                                1f to greyColor.copy(alpha = profile.bottomPeakAlpha / 255f),
-                                startY = size.height - bottomEdgeDepth,
-                                endY = size.height
-                            ),
-                            topLeft = Offset(0f, size.height - bottomEdgeDepth),
-                            size = androidx.compose.ui.geometry.Size(size.width, bottomEdgeDepth)
-                        )
-                    }
                     if (frosted && preferences.glassFinishEnabled && preferences.glassRimEnabled && preferences.glassRimIntensity > 0) {
                         val rimAlpha = preferences.glassRimIntensity.coerceIn(0, 100) / 100f * 0.24f
                         drawRoundRect(

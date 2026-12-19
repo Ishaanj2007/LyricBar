@@ -1381,7 +1381,6 @@ fun SettingsScreen(
                                         }
                                     }
                                     glassEffect("Glass Rim", livePreferences.glassRimEnabled, livePreferences.glassRimIntensity.toFloat(), { v -> coroutineScope.launch { playbackManager.preferencesRepository.setGlassRim(enabled = v) } }, { v -> coroutineScope.launch { playbackManager.preferencesRepository.setGlassRim(intensity = v) } }, "hud_glass_rim_slider")
-                                    glassEffect("Refraction", livePreferences.glassRefractionEnabled, livePreferences.glassRefractionIntensity.toFloat(), { v -> coroutineScope.launch { playbackManager.preferencesRepository.setGlassRefraction(enabled = v) } }, { v -> coroutineScope.launch { playbackManager.preferencesRepository.setGlassRefraction(intensity = v) } }, "hud_glass_refraction_slider")
                                     glassEffect("Soft Shadow", livePreferences.glassShadowEnabled, livePreferences.glassShadowIntensity.toFloat(), { v -> coroutineScope.launch { playbackManager.preferencesRepository.setGlassShadow(enabled = v) } }, { v -> coroutineScope.launch { playbackManager.preferencesRepository.setGlassShadow(intensity = v) } }, "hud_glass_shadow_slider")
                                 }
                             }

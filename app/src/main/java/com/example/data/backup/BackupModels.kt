@@ -178,8 +178,6 @@ data class BackupHudConfigData(
     val glassFinishEnabled: Boolean = true,
     val glassRimEnabled: Boolean = true,
     val glassRimIntensity: Int = 35,
-    val glassRefractionEnabled: Boolean = true,
-    val glassRefractionIntensity: Int = 15,
     val glassShadowEnabled: Boolean = true,
     val glassShadowIntensity: Int = 30,
     val hudDynamicAccentEnabled: Boolean = false,

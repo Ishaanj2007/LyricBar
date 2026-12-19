@@ -120,7 +120,6 @@ class SettingsScreenStateTest {
         assertTrue(preview.contains("When the lights come on"))
         assertTrue(preview.contains("Sample preview · Live blur may differ"))
         assertTrue("Preview caption must stay compact with ellipsis", preview.contains("maxLines = 1") && preview.contains("overflow = TextOverflow.Ellipsis"))
-        assertTrue("Preview refraction must share HudVisualSpecs curve", preview.contains("HudVisualSpecs.computeRefractionProfile"))
         assertTrue("Preview keeps its testTag and position callback", preview.contains("testTag(\"settings_hud_preview\")") && preview.contains("onGloballyPositioned"))
         assertTrue("Preview draws no fill when backdrop is disabled", preview.contains("!backdropEnabled -> Modifier"))
         assertFalse("Preview must not draw a fake grey fill when backdrop is off", preview.contains("surface.copy(alpha = 0.18f)"))

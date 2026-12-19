@@ -865,8 +865,6 @@ class OverlayService : Service() {
                         view.glassFinishEnabled = prefs.glassFinishEnabled
                         view.glassRimEnabled = prefs.glassRimEnabled
                         view.glassRimIntensity = prefs.glassRimIntensity
-                        view.glassRefractionEnabled = prefs.glassRefractionEnabled
-                        view.glassRefractionIntensity = prefs.glassRefractionIntensity
                         view.glassShadowEnabled = prefs.glassShadowEnabled
                         view.glassShadowIntensity = prefs.glassShadowIntensity
                         val resolvedAccent = resolveHudAccentColors(prefs, dynamicAccentResult)

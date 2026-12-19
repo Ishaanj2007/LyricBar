@@ -702,56 +702,28 @@ class HudBackdropTest {
     }
 
     @Test
-    fun `edge refraction profile uses neutral grey with softer top than bottom and leaves clear centre`() {
-        val zero = HudVisualSpecs.computeRefractionProfile(0)
-        assertEquals(0, zero.topPeakAlpha)
-        assertEquals(0, zero.topSoftAlpha)
-        assertEquals(0, zero.topTailAlpha)
-        assertEquals(0, zero.bottomPeakAlpha)
-        assertEquals(0, zero.bottomSoftAlpha)
-        assertEquals(0, zero.bottomTailAlpha)
+    fun `MinimalOverlayView glass properties guard equality and invalidate without refraction`() {
+        fun readProjectFile(path: String): String {
+            val rootRelative = java.io.File("app/$path")
+            val moduleRelative = java.io.File(path)
+            return (if (rootRelative.exists()) rootRelative else moduleRelative).readText()
+        }
+        val overlaySource = readProjectFile("src/main/java/com/example/ui/components/MinimalOverlayView.kt")
+        val previewSource = readProjectFile("src/main/java/com/example/ui/screens/SettingsExperienceComponents.kt")
 
-        val defaultProfile = HudVisualSpecs.computeRefractionProfile(35)
-        val highProfile = HudVisualSpecs.computeRefractionProfile(100)
-        val clampedHigh = HudVisualSpecs.computeRefractionProfile(250)
+        listOf(overlaySource, previewSource).forEach { source ->
+            assertFalse("Refraction must be removed from rendering code", source.contains("refract", ignoreCase = true))
+        }
 
-        assertTrue("Default Frosted top edge must be visible yet restrained", defaultProfile.topPeakAlpha in 6..20)
-        assertTrue("Default Frosted bottom edge must be slightly stronger than top", defaultProfile.bottomPeakAlpha > defaultProfile.topPeakAlpha)
-        assertTrue(highProfile.topPeakAlpha > defaultProfile.topPeakAlpha)
-        assertTrue(highProfile.bottomPeakAlpha > highProfile.topPeakAlpha)
-        assertTrue("Upper edge must stay restrained even at 100%", highProfile.topPeakAlpha <= 36)
-        assertTrue("Lower edge must stay restrained even at 100%", highProfile.bottomPeakAlpha <= 54)
-        assertTrue("Top falloff must fade monotonically toward transparency", highProfile.topTailAlpha < highProfile.topSoftAlpha && highProfile.topSoftAlpha < highProfile.topPeakAlpha)
-        assertTrue("Bottom falloff must fade monotonically toward transparency", highProfile.bottomTailAlpha < highProfile.bottomSoftAlpha && highProfile.bottomSoftAlpha < highProfile.bottomPeakAlpha)
-        assertEquals(highProfile, clampedHigh)
-        assertTrue(
-            "Combined max edge depth ratios must leave the central lyric area clear",
-            HudVisualSpecs.REFRACTION_TOP_DEPTH_MAX_RATIO + HudVisualSpecs.REFRACTION_BOTTOM_DEPTH_MAX_RATIO < 0.6f
-        )
-        assertTrue(
-            "Grey edge channel must stay neutral mid-light grey",
-            HudVisualSpecs.REFRACTION_GREY_CHANNEL in 150..210
-        )
-    }
-
-    @Test
-    fun `MinimalOverlayView glass properties guard equality and invalidate without full-HUD sheen`() {
-        val rootRelative = java.io.File("app/src/main/java/com/example/ui/components/MinimalOverlayView.kt")
-        val moduleRelative = java.io.File("src/main/java/com/example/ui/components/MinimalOverlayView.kt")
-        val source = (if (rootRelative.exists()) rootRelative else moduleRelative).readText()
-
-        assertFalse("Full-HUD radial sheen shader must be removed", source.contains("refractionSheenShader"))
         listOf(
             "glassFinishEnabled",
             "glassRimEnabled",
             "glassRimIntensity",
-            "glassRefractionEnabled",
-            "glassRefractionIntensity",
             "glassShadowEnabled",
             "glassShadowIntensity"
         ).forEach { prop ->
             val pattern = Regex("""var\s+$prop\s*=\s*[^\r\n]+\r?\n\s*set\(value\)\s*\{\r?\n\s*if\s*\(field\s*==\s*value\)\s*return\r?\n\s*field\s*=\s*value\r?\n\s*invalidate\(\)""")
-            assertTrue("Property $prop must have an equality-guarded invalidate() setter", pattern.containsMatchIn(source))
+            assertTrue("Property $prop must have an equality-guarded invalidate() setter", pattern.containsMatchIn(overlaySource))
         }
     }
 }
