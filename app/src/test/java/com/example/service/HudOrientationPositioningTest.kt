@@ -92,6 +92,34 @@ class HudOrientationPositioningTest {
     }
 
     @Test
+    fun `profile editor accepts only valid metrics and engine bounds for the requested orientation`() {
+        val portrait = geometryDp(393, 873, 2.625f, cutoutTopDp = 28, navBottomDp = 24, statusTopDp = 28)
+        val landscape = geometryDp(873, 393, 2.625f, cutoutLeftDp = 28, navRightDp = 24, statusTopDp = 20)
+        val profile = HudOverlayProfile(40, 60, 520, 120)
+
+        assertNull(
+            "Portrait metrics must not be treated as observed Landscape geometry",
+            HudPositioningEngine.resolveBoundsForObservedGeometry(profile, portrait, HudOrientation.LANDSCAPE)
+        )
+        assertNotNull(
+            HudPositioningEngine.resolveBoundsForObservedGeometry(profile, portrait, HudOrientation.PORTRAIT)
+        )
+        assertNotNull(
+            HudPositioningEngine.resolveBoundsForObservedGeometry(profile, landscape, HudOrientation.LANDSCAPE)
+        )
+
+        val invalidInsets = landscape.copy(cutoutLeftPx = landscape.windowWidthPx + 1)
+        assertNull(
+            "Out-of-window safe insets cannot enable X/Y editing",
+            HudPositioningEngine.resolveBoundsForObservedGeometry(profile, invalidInsets, HudOrientation.LANDSCAPE)
+        )
+        assertNull(
+            "Invalid density cannot produce trustworthy engine bounds",
+            HudPositioningEngine.resolveBoundsForObservedGeometry(profile, landscape.copy(density = Float.NaN), HudOrientation.LANDSCAPE)
+        )
+    }
+
+    @Test
     fun `initial landscape profile avoids portrait coordinates, system bars, cutouts, and full width`() {
         val landscapeCases = listOf(
             geometryDp(640, 360, 2.0f, cutoutLeftDp = 28, navRightDp = 48, statusTopDp = 24),
@@ -249,6 +277,29 @@ class HudOrientationPositioningTest {
         val reloaded = repo2.userPreferencesFlow.first()
         assertEquals(HudOverlayProfile(220, 420, 760, 140), reloaded.portraitProfile())
         assertEquals(HudOverlayProfile(980, 620, 640, 160), reloaded.landscapeProfileOrNull())
+    }
+
+    @Test
+    fun `editing inactive profile never changes the profile resolved for physical orientation`() = runBlocking {
+        val testFile = tempFolder.newFile("inactive_profile_edit.preferences_pb")
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val dataStore = PreferenceDataStoreFactory.create(scope = scope, produceFile = { testFile })
+        val repo = UserPreferencesRepository(dataStore)
+        val portraitGeometry = geometryDp(393, 873, 2.625f)
+        val landscapeGeometry = geometryDp(873, 393, 2.625f)
+
+        repo.setOverlayBounds(120, 300, 620, 120, HudOrientation.PORTRAIT)
+        repo.ensureLandscapeProfile(HudPositioningEngine.createDefaultLandscapeProfile(landscapeGeometry))
+        val originalPortrait = repo.userPreferencesFlow.first().resolveProfile(HudOrientation.PORTRAIT, portraitGeometry)
+
+        repo.setOverlayPosition(250, 140, HudOrientation.LANDSCAPE)
+        val updated = repo.userPreferencesFlow.first()
+        val stillActivePortrait = updated.resolveProfile(HudOrientation.PORTRAIT, portraitGeometry)
+        val landscapeAfterEdit = updated.resolveProfile(HudOrientation.LANDSCAPE, landscapeGeometry)
+
+        assertEquals(originalPortrait, stillActivePortrait)
+        assertEquals(250, landscapeAfterEdit.x)
+        assertEquals(140, landscapeAfterEdit.y)
     }
 
     @Test

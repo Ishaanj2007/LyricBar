@@ -206,6 +206,24 @@ enum class HudBackdropStyle(val title: String, val description: String) {
             }
         }
 
+        /**
+         * Normalizes the previous backdrop-enabled + Frosted toggle + Black/Grey style model
+         * into the current exclusive style value without changing any persisted appearance values.
+         * The old Frosted preset persisted its explicit Frosted flag; Grey therefore always maps
+         * to White, including when a user's other appearance values happen to match preset defaults.
+         */
+        fun fromPersistedValues(
+            rawStyle: String?,
+            frostedBackdropEnabled: Boolean?
+        ): HudBackdropStyle {
+            val normalizedStyle = rawStyle?.trim()?.uppercase(java.util.Locale.US)
+            return if (frostedBackdropEnabled == true || normalizedStyle == "FROSTED") {
+                FROSTED
+            } else {
+                fromName(rawStyle)
+            }
+        }
+
         fun shouldMigrateLegacyValue(rawValue: String?): Boolean {
             if (rawValue.isNullOrBlank()) return false
             val normalized = rawValue.trim().uppercase(java.util.Locale.US)
@@ -658,6 +676,10 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
             val lyricsProvider = LyricsProviderPreference.fromPersistedValue(
                 preferences[PreferencesKeys.LYRICS_PROVIDER]
             )
+            val resolvedBackdropStyle = HudBackdropStyle.fromPersistedValues(
+                rawStyle = preferences[PreferencesKeys.HUD_BACKDROP_STYLE],
+                frostedBackdropEnabled = preferences[PreferencesKeys.HUD_FROSTED_BACKDROP_ENABLED]
+            )
 
             UserPreferences(
                 overlayEnabled = preferences[PreferencesKeys.OVERLAY_ENABLED] ?: true,
@@ -672,20 +694,11 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                 karaokeEnhancedGlow = preferences[PreferencesKeys.KARAOKE_ENHANCED_GLOW] ?: false,
                 textShadowEnabled = preferences[PreferencesKeys.OVERLAY_TEXT_SHADOW] ?: true,
                 hudBackdropEnabled = preferences[PreferencesKeys.HUD_BACKDROP_ENABLED] ?: false,
-                hudFrostedBackdropEnabled = preferences[PreferencesKeys.HUD_FROSTED_BACKDROP_ENABLED] == true ||
-                    preferences[PreferencesKeys.HUD_BACKDROP_STYLE]?.equals("FROSTED", true) == true ||
-                    isLegacyFrostedPreset(preferences),
+                hudFrostedBackdropEnabled = resolvedBackdropStyle == HudBackdropStyle.FROSTED,
                 hudBlurIntensityDp = HudBlurSettings.validateIntensityDp(
                     preferences[PreferencesKeys.HUD_BLUR_INTENSITY_DP] ?: HudBlurSettings.DEFAULT_INTENSITY_DP
                 ),
-                hudBackdropStyle = HudBackdropStyle.fromName(
-                    preferences[PreferencesKeys.HUD_BACKDROP_STYLE]
-                ).let { savedStyle ->
-                    if (preferences[PreferencesKeys.HUD_FROSTED_BACKDROP_ENABLED] == true ||
-                        (savedStyle == HudBackdropStyle.WHITE && isLegacyFrostedPreset(preferences))) {
-                        HudBackdropStyle.FROSTED
-                    } else savedStyle
-                },
+                hudBackdropStyle = resolvedBackdropStyle,
                 hudBackdropOpacity = (preferences[PreferencesKeys.HUD_BACKDROP_OPACITY] ?: 0.65f).coerceIn(0.0f, 1.0f),
                 hudBackdropCornerRadiusDp = (preferences[PreferencesKeys.HUD_BACKDROP_CORNER_RADIUS_DP] ?: 18).coerceIn(0, 32),
                 hudBackdropHorizontalPaddingDp = (preferences[PreferencesKeys.HUD_BACKDROP_HORIZONTAL_PADDING_DP] ?: 16).coerceIn(0, 32),
@@ -879,13 +892,6 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
             it[PreferencesKeys.HUD_FROSTED_BACKDROP_ENABLED] = style == HudBackdropStyle.FROSTED
         }
     }
-
-    private fun isLegacyFrostedPreset(prefs: Preferences): Boolean =
-        prefs[PreferencesKeys.HUD_BACKDROP_ENABLED] == true &&
-            prefs[PreferencesKeys.HUD_BACKDROP_STYLE]?.equals("GREY", true) == true &&
-            kotlin.math.abs((prefs[PreferencesKeys.HUD_BACKDROP_OPACITY] ?: 0.65f) - 0.70f) < 0.005f &&
-            kotlin.math.abs((prefs[PreferencesKeys.OVERLAY_TEXT_SIZE] ?: 14f) - 15f) < 0.05f &&
-            prefs[PreferencesKeys.OVERLAY_TEXT_SHADOW] == false
 
     suspend fun setHudBackdropOpacity(opacity: Float) {
         val bounded = opacity.coerceIn(0.0f, 1.0f)
@@ -1575,14 +1581,10 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                     "RIGHT" -> "RIGHT"
                     else -> "CENTER"
                 }
-                val safeBackdropStyle = if (
-                    hudConfig.hudFrostedBackdropEnabled ||
-                    hudConfig.hudBackdropStyle.equals("GREY", ignoreCase = true) &&
-                    hudConfig.hudBackdropEnabled &&
-                    kotlin.math.abs(hudConfig.hudBackdropOpacity - 0.70f) < 0.005f &&
-                    kotlin.math.abs(hudConfig.overlayTextSizeSp - 15f) < 0.05f &&
-                    !hudConfig.textShadowEnabled
-                ) HudBackdropStyle.FROSTED else HudBackdropStyle.fromName(hudConfig.hudBackdropStyle)
+                val safeBackdropStyle = HudBackdropStyle.fromPersistedValues(
+                    rawStyle = hudConfig.hudBackdropStyle,
+                    frostedBackdropEnabled = hudConfig.hudFrostedBackdropEnabled
+                )
                 val safeActiveColor = HudColorSystem.sanitizeOpaqueColor(
                     hudConfig.hudActiveLyricColor,
                     HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR
@@ -1799,7 +1801,10 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
             hudBlurIntensityDp = HudBlurSettings.validateIntensityDp(
                 raw[PreferencesKeys.HUD_BLUR_INTENSITY_DP] ?: HudBlurSettings.DEFAULT_INTENSITY_DP
             ),
-            hudBackdropStyle = (if (isLegacyFrostedPreset(raw)) HudBackdropStyle.FROSTED else HudBackdropStyle.fromName(raw[PreferencesKeys.HUD_BACKDROP_STYLE])).name,
+            hudBackdropStyle = HudBackdropStyle.fromPersistedValues(
+                rawStyle = raw[PreferencesKeys.HUD_BACKDROP_STYLE],
+                frostedBackdropEnabled = raw[PreferencesKeys.HUD_FROSTED_BACKDROP_ENABLED]
+            ).name,
             hudBackdropOpacity = (raw[PreferencesKeys.HUD_BACKDROP_OPACITY] ?: 0.65f).coerceIn(0.0f, 1.0f),
             hudBackdropCornerRadiusDp = (raw[PreferencesKeys.HUD_BACKDROP_CORNER_RADIUS_DP] ?: 18).coerceIn(0, 32),
             hudBackdropHorizontalPaddingDp = (raw[PreferencesKeys.HUD_BACKDROP_HORIZONTAL_PADDING_DP] ?: 16).coerceIn(0, 32),

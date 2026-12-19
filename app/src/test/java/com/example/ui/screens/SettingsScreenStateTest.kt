@@ -62,6 +62,38 @@ class SettingsScreenStateTest {
     }
 
     @Test
+    fun `settings routes keep layout and backdrop controls out of expandable categories`() {
+        fun readSource(fileName: String): String {
+            val rootRelative = java.io.File("app/src/main/java/com/example/ui/screens/$fileName")
+            val moduleRelative = java.io.File("src/main/java/com/example/ui/screens/$fileName")
+            return (if (rootRelative.exists()) rootRelative else moduleRelative).readText()
+        }
+        val settings = readSource("SettingsScreen.kt")
+        val categoryStart = settings.indexOf("Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp))")
+        val categoryEnd = settings.indexOf("Spacer(modifier = Modifier.height(if (hasBottomNavPill)", categoryStart)
+        assertTrue("Main category container exists", categoryStart >= 0 && categoryEnd > categoryStart)
+        val categories = settings.substring(categoryStart, categoryEnd)
+
+        val orderedCategories = listOf("category(\"floating\"", "category(\"appearance\"", "category(\"colors\"", "category(\"lyrics\"", "category(\"providers\"", "category(\"advanced\"")
+        val positions = orderedCategories.map(categories::indexOf)
+        assertTrue("All six categories remain on the main page", positions.all { it >= 0 })
+        assertEquals("The six categories retain the agreed order", positions.sorted(), positions)
+        assertFalse("HUD size/alignment are routed to HUD Layout", categories.contains("sectionSizeAlign("))
+        assertFalse("HUD position is routed to HUD Layout", categories.contains("sectionPosition("))
+        assertFalse("Backdrop controls are routed to Backdrop Adjustments", categories.contains("sectionHudBackdrop()"))
+        assertTrue(settings.contains("SettingsDestination.HUD_LAYOUT"))
+        assertTrue(settings.contains("SettingsDestination.BACKDROP_ADJUSTMENTS"))
+        assertTrue(settings.contains("BackHandler(enabled = settingsDestination != null)"))
+
+        val preview = readSource("SettingsExperienceComponents.kt")
+        assertTrue(preview.contains("Stay for the song"))
+        assertTrue(preview.contains("Until the morning"))
+        assertTrue(preview.contains("When the lights come on"))
+        assertTrue(preview.contains("Illustrative sample · does not reproduce native cross-window blur"))
+        assertFalse("The sample preview must not depend on playback or the live overlay", preview.contains("currentLyrics") || preview.contains("OverlayService") || preview.contains("WindowManager"))
+    }
+
+    @Test
     fun `dedicated hud backdrop controls preserve existing DataStore preference keys and values`() = runBlocking {
         val storeFile = tempFolder.newFile("settings_batch1_backdrop.preferences_pb")
         val dataStore = PreferenceDataStoreFactory.create(

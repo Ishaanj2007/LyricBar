@@ -4,6 +4,7 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.example.data.preferences.FontOption
 import com.example.data.preferences.HudBackdropStyle
@@ -49,7 +50,7 @@ class HudVisualPresetTest {
     }
 
     @Test
-    fun `legacy Grey maps to White while the complete legacy Frosted preset maps to live Frosted`() = runBlocking {
+    fun `legacy Grey maps to White and explicit legacy Frosted selection maps to live Frosted`() = runBlocking {
         val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
         try {
             val file = tempFolder.newFile("legacy_modes.preferences_pb")
@@ -65,8 +66,98 @@ class HudVisualPresetTest {
                 p[floatPreferencesKey("overlay_text_size")] = 15f
                 p[booleanPreferencesKey("overlay_text_shadow")] = false
             }
+            assertEquals(
+                "A manually customized Grey backdrop must remain White even if other values match the old preset",
+                HudBackdropStyle.WHITE,
+                repo.userPreferencesFlow.first().hudBackdropStyle
+            )
+            store.edit { p -> p[booleanPreferencesKey("hud_frosted_backdrop_enabled")] = true }
             assertEquals(HudBackdropStyle.FROSTED, repo.userPreferencesFlow.first().hudBackdropStyle)
         } finally { scope.cancel() }
+    }
+
+    @Test
+    fun `legacy backdrop combinations normalize to three modes without resetting appearance values`() = runBlocking {
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        try {
+            val store = PreferenceDataStoreFactory.create(scope = scope) {
+                tempFolder.newFile("legacy_backdrop_combinations.preferences_pb")
+            }
+            store.edit { prefs ->
+                prefs[booleanPreferencesKey("hud_backdrop_enabled")] = true
+                prefs[booleanPreferencesKey("hud_frosted_backdrop_enabled")] = false
+                prefs[stringPreferencesKey("hud_backdrop_style")] = "GREY"
+                prefs[intPreferencesKey("hud_blur_intensity_dp")] = 31
+                prefs[floatPreferencesKey("hud_backdrop_opacity")] = 0.43f
+                prefs[booleanPreferencesKey("glass_finish_enabled")] = false
+                prefs[booleanPreferencesKey("glass_rim_enabled")] = false
+                prefs[intPreferencesKey("glass_rim_intensity")] = 71
+                prefs[booleanPreferencesKey("glass_refraction_enabled")] = true
+                prefs[intPreferencesKey("glass_refraction_intensity")] = 62
+                prefs[booleanPreferencesKey("glass_shadow_enabled")] = false
+                prefs[intPreferencesKey("glass_shadow_intensity")] = 48
+            }
+            val repo = UserPreferencesRepository(store)
+
+            val legacyWhite = repo.userPreferencesFlow.first()
+            assertEquals(HudBackdropStyle.WHITE, legacyWhite.hudBackdropStyle)
+            assertEquals(31, legacyWhite.hudBlurIntensityDp)
+            assertEquals(0.43f, legacyWhite.hudBackdropOpacity, 0.001f)
+            assertFalse(legacyWhite.glassFinishEnabled)
+            assertFalse(legacyWhite.glassRimEnabled)
+            assertEquals(71, legacyWhite.glassRimIntensity)
+            assertTrue(legacyWhite.glassRefractionEnabled)
+            assertEquals(62, legacyWhite.glassRefractionIntensity)
+            assertFalse(legacyWhite.glassShadowEnabled)
+            assertEquals(48, legacyWhite.glassShadowIntensity)
+
+            store.edit { prefs ->
+                prefs[booleanPreferencesKey("hud_frosted_backdrop_enabled")] = true
+                prefs[stringPreferencesKey("hud_backdrop_style")] = "BLACK"
+            }
+            assertEquals(
+                "The explicit legacy Frosted selection takes precedence over the retained solid tone",
+                HudBackdropStyle.FROSTED,
+                repo.userPreferencesFlow.first().hudBackdropStyle
+            )
+            store.edit { prefs ->
+                prefs[booleanPreferencesKey("hud_frosted_backdrop_enabled")] = false
+                prefs[stringPreferencesKey("hud_backdrop_style")] = "GREY"
+            }
+
+            repo.setHudBackdropStyle(HudBackdropStyle.FROSTED)
+            val frosted = repo.userPreferencesFlow.first()
+            assertEquals(HudBackdropStyle.FROSTED, frosted.hudBackdropStyle)
+            assertTrue(frosted.hudBackdropEnabled)
+            assertTrue(frosted.hudFrostedBackdropEnabled)
+            assertEquals(31, frosted.hudBlurIntensityDp)
+            assertEquals(0.43f, frosted.hudBackdropOpacity, 0.001f)
+            assertFalse(frosted.glassFinishEnabled)
+            assertFalse(frosted.glassRimEnabled)
+            assertEquals(71, frosted.glassRimIntensity)
+            assertEquals(62, frosted.glassRefractionIntensity)
+            assertEquals(48, frosted.glassShadowIntensity)
+
+            repo.setHudBackdropStyle(HudBackdropStyle.BLACK)
+            val black = repo.userPreferencesFlow.first()
+            assertEquals(HudBackdropStyle.BLACK, black.hudBackdropStyle)
+            assertFalse(black.hudFrostedBackdropEnabled)
+            assertEquals(31, black.hudBlurIntensityDp)
+            assertEquals(0.43f, black.hudBackdropOpacity, 0.001f)
+            assertFalse(black.glassFinishEnabled)
+            assertEquals(71, black.glassRimIntensity)
+            assertEquals(62, black.glassRefractionIntensity)
+            assertEquals(48, black.glassShadowIntensity)
+
+            // The Minimal preset's hidden backdrop remains hidden while its selected style persists.
+            repo.applyHudVisualPreset(HudVisualPreset.MINIMAL)
+            val minimal = repo.userPreferencesFlow.first()
+            assertFalse(minimal.hudBackdropEnabled)
+            assertEquals(HudBackdropStyle.BLACK, minimal.hudBackdropStyle)
+            assertFalse(minimal.glassFinishEnabled)
+        } finally {
+            scope.cancel()
+        }
     }
 
     @Test
