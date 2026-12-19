@@ -700,4 +700,25 @@ class HudBackdropTest {
         assertEquals(2.2, HudColorSystem.MIN_INACTIVE_LYRIC_CONTRAST, 0.001)
         assertEquals(4.5, HudColorSystem.MIN_DYNAMIC_ACCENT_CONTRAST, 0.001)
     }
+
+    @Test
+    fun `feathered refraction profile scales smoothly and remains subtle at full intensity`() {
+        val zero = HudVisualSpecs.computeRefractionProfile(0)
+        assertEquals(0, zero.topPeakAlpha)
+        assertEquals(0, zero.topSoftAlpha)
+        assertEquals(0, zero.bottomPeakAlpha)
+        assertEquals(0, zero.bottomSoftAlpha)
+        assertEquals(0, zero.cornerSheenAlpha)
+
+        val defaultProfile = HudVisualSpecs.computeRefractionProfile(15)
+        val highProfile = HudVisualSpecs.computeRefractionProfile(100)
+        val clampedHigh = HudVisualSpecs.computeRefractionProfile(250)
+
+        assertTrue(defaultProfile.topPeakAlpha in 1..10)
+        assertTrue(highProfile.topPeakAlpha > defaultProfile.topPeakAlpha)
+        assertTrue("Refraction must remain subtle without flat white stripe", highProfile.topPeakAlpha <= 32)
+        assertTrue("Soft falloff must be lower than edge peak", highProfile.topSoftAlpha < highProfile.topPeakAlpha)
+        assertTrue("Bottom edge refraction must be softer than top edge", highProfile.bottomPeakAlpha < highProfile.topPeakAlpha)
+        assertEquals(highProfile, clampedHigh)
+    }
 }

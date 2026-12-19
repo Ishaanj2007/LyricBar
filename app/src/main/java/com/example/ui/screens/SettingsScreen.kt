@@ -115,16 +115,38 @@ import java.text.DateFormat
 import java.util.Date
 
 internal object SettingsCategoryState {
-    val allKeys = listOf("floating", "appearance", "colors", "lyrics", "providers", "advanced")
+    private const val CURRENT_SCHEMA_PREFIX = "v2:"
+    val allKeys = listOf("floating", "appearance", "animation", "lyrics", "providers", "advanced")
     val newUserDefaults = setOf("floating", "appearance")
     fun toggle(current: Set<String>, key: String): Set<String> =
         if (key in current) current - key else current + key
 
     fun encode(expanded: Set<String>): String =
-        allKeys.filter(expanded::contains).joinToString(",")
+        CURRENT_SCHEMA_PREFIX + allKeys.filter(expanded::contains).joinToString(",")
 
-    fun decode(encoded: String): Set<String> =
-        encoded.split(',').filterTo(linkedSetOf()) { it in allKeys }
+    fun decode(encoded: String): Set<String> {
+        if (encoded.isBlank()) return emptySet()
+        val isCurrentSchema = encoded.startsWith(CURRENT_SCHEMA_PREFIX)
+        val rawBody = if (isCurrentSchema) encoded.removePrefix(CURRENT_SCHEMA_PREFIX) else encoded
+        if (rawBody.isBlank()) return emptySet()
+        val result = linkedSetOf<String>()
+        rawBody.split(',').forEach { rawToken ->
+            val token = rawToken.trim()
+            if (isCurrentSchema) {
+                if (token in allKeys) result.add(token)
+            } else {
+                when (token) {
+                    "floating", "appearance", "animation", "providers", "advanced" -> result.add(token)
+                    "colors" -> result.add("appearance")
+                    "lyrics" -> {
+                        result.add("animation")
+                        result.add("lyrics")
+                    }
+                }
+            }
+        }
+        return result
+    }
 
     fun isAllExpanded(expanded: Set<String>): Boolean = allKeys.all(expanded::contains)
 
@@ -133,7 +155,7 @@ internal object SettingsCategoryState {
 }
 
 private enum class OverlaySettingsGroup { FLOATING, COLORS, LYRICS }
-private enum class SettingsDestination { HUD_LAYOUT, BACKDROP_ADJUSTMENTS }
+private enum class SettingsDestination { HUD_LAYOUT, BACKDROP_ADJUSTMENTS, HUD_COLORS }
 
 @Composable
 private fun rememberCrossWindowBlurAvailability(context: Context): Boolean {
@@ -180,6 +202,7 @@ fun SettingsScreen(
     val settingsScrollState = rememberScrollState()
     val hudLayoutScrollState = rememberScrollState()
     val backdropAdjustmentsScrollState = rememberScrollState()
+    val hudColorsScrollState = rememberScrollState()
     var viewportBoundsInRoot by remember { mutableStateOf<Pair<Float, Float>?>(null) }
     var previewBoundsInRoot by remember { mutableStateOf<Pair<Float, Float>?>(null) }
     var previewLineIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -460,7 +483,7 @@ fun SettingsScreen(
             icon = when (group) { OverlaySettingsGroup.FLOATING -> Icons.Default.Layers; OverlaySettingsGroup.COLORS -> Icons.Default.Palette; OverlaySettingsGroup.LYRICS -> Icons.Default.TextFields },
             modifier = Modifier.testTag("settings_overlay_section_${group.name.lowercase(java.util.Locale.US)}")
         ) {
-            Column(modifier = Modifier.padding(18.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)) {
                 if (group == OverlaySettingsGroup.FLOATING) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(end = 12.dp)) {
@@ -633,17 +656,15 @@ fun SettingsScreen(
                     )
                 }
 
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-                }
+                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
 
-                if (group == OverlaySettingsGroup.COLORS) {
-                // Toggle: Contrast Text Shadow
+                // Toggle: Contrast Text Shadow (reassigned to Floating HUD & Interaction; separate from Glass Shadow)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                         Text(
                             text = "Text Contrast Shadow",
                             fontWeight = FontWeight.Medium,
@@ -665,8 +686,6 @@ fun SettingsScreen(
                         modifier = Modifier.testTag("settings_shadow_switch")
                     )
                 }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
                 }
 
                 if (group == OverlaySettingsGroup.LYRICS) {
@@ -1184,69 +1203,17 @@ fun SettingsScreen(
 
                 if (contrastWarning != null) {
                     Spacer(modifier = Modifier.height(10.dp))
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("hud_color_contrast_warning"),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
-                        border = BorderStroke(
-                            width = 1.dp,
-                            color = MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(12.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Info,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier
-                                        .padding(top = 1.dp)
-                                        .size(18.dp)
+                    CompactContrastWarningBanner(
+                        warning = contrastWarning,
+                        onApplyDefaults = {
+                            coroutineScope.launch {
+                                playbackManager.preferencesRepository.applyHudColorPair(
+                                    activeColorArgb = contrastWarning.suggestedActiveColor,
+                                    inactiveColorArgb = contrastWarning.suggestedInactiveColor
                                 )
-                                Text(
-                                    text = contrastWarning.message,
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
-                            ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        coroutineScope.launch {
-                                            playbackManager.preferencesRepository.applyHudColorPair(
-                                                activeColorArgb = contrastWarning.suggestedActiveColor,
-                                                inactiveColorArgb = contrastWarning.suggestedInactiveColor
-                                            )
-                                        }
-                                    },
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                    modifier = Modifier
-                                        .heightIn(min = 48.dp)
-                                        .testTag("hud_color_apply_readable_defaults")
-                                ) {
-                                    Text(
-                                        text = "Apply readable defaults",
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
                             }
                         }
-                    }
+                    )
                 }
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
@@ -1310,7 +1277,8 @@ fun SettingsScreen(
             val context = LocalContext.current
             val blurAvailable = rememberCrossWindowBlurAvailability(context)
             var showBlurUnavailableDialog by remember { mutableStateOf(false) }
-            val isFrostedMode = livePreferences.hudBackdropStyle == HudBackdropStyle.FROSTED
+            val isBackdropEnabled = livePreferences.hudBackdropEnabled
+            val isFrostedMode = isBackdropEnabled && livePreferences.hudBackdropStyle == HudBackdropStyle.FROSTED
             LaunchedEffect(isFrostedMode, blurAvailable) {
                 if (!isFrostedMode) hasShownBlurUnavailableDialog = false
                 else if (!blurAvailable && !hasShownBlurUnavailableDialog) {
@@ -1345,23 +1313,24 @@ fun SettingsScreen(
             }
 
             Column(
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 16.dp).animateContentSize(),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp).animateContentSize(),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Backdrop Style", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        listOf(HudBackdropStyle.FROSTED, HudBackdropStyle.BLACK, HudBackdropStyle.WHITE).forEachIndexed { index, mode ->
-                            SegmentedButton(
-                                selected = livePreferences.hudBackdropStyle == mode,
-                                onClick = { coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropStyle(mode) } },
-                                shape = SegmentedButtonDefaults.itemShape(index = index, count = 3),
-                                modifier = Modifier.testTag("hud_backdrop_style_${mode.name.lowercase()}")
-                            ) { Text(mode.title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                BackdropModeSelector(
+                    backdropEnabled = livePreferences.hudBackdropEnabled,
+                    backdropStyle = livePreferences.hudBackdropStyle,
+                    onSelectNone = {
+                        coroutineScope.launch {
+                            // Preserve last stored style so switching back restores user's preference.
+                            playbackManager.preferencesRepository.setHudBackdropEnabled(false)
+                        }
+                    },
+                    onSelectStyle = { mode ->
+                        coroutineScope.launch {
+                            playbackManager.preferencesRepository.setHudBackdropStyle(mode)
                         }
                     }
-                    Text(livePreferences.hudBackdropStyle.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                )
 
                 if (isFrostedMode) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1387,22 +1356,22 @@ fun SettingsScreen(
                             Text("Blur unavailable · Android will restore live blur when available.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                         }
 
-                        Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)) {
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).animateContentSize()) {
+                        com.example.ui.components.TonalSurface(shape = RoundedCornerShape(14.dp), backgroundAlpha = 0.40f) {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).animateContentSize()) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Column(Modifier.weight(1f)) {
                                         Text("Glass Finish", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                                         Text("Subtle edge light and depth", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                     Switch(checked = livePreferences.glassFinishEnabled, onCheckedChange = { enabled -> coroutineScope.launch { playbackManager.preferencesRepository.setGlassFinishEnabled(enabled) } })
-                                    IconButton(onClick = { glassExpanded = !glassExpanded }, modifier = Modifier.size(48.dp)) {
+                                    IconButton(onClick = { glassExpanded = !glassExpanded }, modifier = Modifier.size(44.dp)) {
                                         Icon(if (glassExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (glassExpanded) "Collapse Glass Finish" else "Expand Glass Finish", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
                                 }
                                 if (glassExpanded && livePreferences.glassFinishEnabled) {
                                     @Composable
                                     fun glassEffect(label: String, checked: Boolean, value: Float, updateEnabled: (Boolean) -> Unit, updateIntensity: (Int) -> Unit, tag: String) {
-                                        Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                                        Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                                 Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                                                 Text("${value.roundToInt()}%", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -1420,61 +1389,63 @@ fun SettingsScreen(
                     }
                 }
 
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Adjustments", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                    if (!isFrostedMode) adjustmentSlider("Opacity", localBackdropOpacity * 100f, 0f..100f, "hud_backdrop_opacity_slider", "%") { value ->
-                        val snapped = (value.roundToInt() / 5 * 5).coerceIn(0, 100) / 100f
-                        localBackdropOpacity = snapped
-                        coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropOpacity(snapped) }
-                    }
-                    adjustmentSlider("Corner Radius", localCornerRadiusDp, 0f..32f, "hud_backdrop_corner_radius_slider") { value ->
-                        localCornerRadiusDp = value
-                        coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropCornerRadiusDp(value.roundToInt()) }
-                    }
-                    if (!livePreferences.hudBackdropAdvancedPadding) {
-                        adjustmentSlider("Horizontal Padding", localHorizontalPaddingDp, 0f..32f, "hud_backdrop_horizontal_padding_slider") { value ->
-                            localHorizontalPaddingDp = value
-                            coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropHorizontalPaddingDp(value.roundToInt()) }
+                if (isBackdropEnabled) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Adjustments", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                        if (!isFrostedMode) adjustmentSlider("Opacity", localBackdropOpacity * 100f, 0f..100f, "hud_backdrop_opacity_slider", "%") { value ->
+                            val snapped = (value.roundToInt() / 5 * 5).coerceIn(0, 100) / 100f
+                            localBackdropOpacity = snapped
+                            coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropOpacity(snapped) }
                         }
-                        adjustmentSlider("Vertical Padding", localVerticalPaddingDp, 0f..24f, "hud_backdrop_vertical_padding_slider") { value ->
-                            localVerticalPaddingDp = value
-                            coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropVerticalPaddingDp(value.roundToInt()) }
+                        adjustmentSlider("Corner Radius", localCornerRadiusDp, 0f..32f, "hud_backdrop_corner_radius_slider") { value ->
+                            localCornerRadiusDp = value
+                            coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropCornerRadiusDp(value.roundToInt()) }
+                        }
+                        if (!livePreferences.hudBackdropAdvancedPadding) {
+                            adjustmentSlider("Horizontal Padding", localHorizontalPaddingDp, 0f..32f, "hud_backdrop_horizontal_padding_slider") { value ->
+                                localHorizontalPaddingDp = value
+                                coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropHorizontalPaddingDp(value.roundToInt()) }
+                            }
+                            adjustmentSlider("Vertical Padding", localVerticalPaddingDp, 0f..24f, "hud_backdrop_vertical_padding_slider") { value ->
+                                localVerticalPaddingDp = value
+                                coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropVerticalPaddingDp(value.roundToInt()) }
+                            }
                         }
                     }
-                }
 
-                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp).animateContentSize()) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Advanced Adjustments", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                                Text("Adjust each backdrop edge independently", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                            IconButton(onClick = { advancedExpanded = !advancedExpanded }, modifier = Modifier.size(48.dp)) {
-                                Icon(if (advancedExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (advancedExpanded) "Collapse Advanced Adjustments" else "Expand Advanced Adjustments", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        if (advancedExpanded) {
+                    com.example.ui.components.TonalSurface(shape = RoundedCornerShape(14.dp), backgroundAlpha = 0.34f) {
+                        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).animateContentSize()) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text("Individual-side padding", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
-                                Switch(
-                                    checked = livePreferences.hudBackdropAdvancedPadding,
-                                    onCheckedChange = { enabled -> coroutineScope.launch {
-                                        if (enabled) playbackManager.preferencesRepository.setHudBackdropSidePadding(
-                                            left = localHorizontalPaddingDp.roundToInt(), right = localHorizontalPaddingDp.roundToInt(),
-                                            top = localVerticalPaddingDp.roundToInt(), bottom = localVerticalPaddingDp.roundToInt()
-                                        )
-                                        playbackManager.preferencesRepository.setHudBackdropAdvancedPadding(enabled)
-                                    } },
-                                    modifier = Modifier.testTag("hud_advanced_padding_switch")
-                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text("Advanced Adjustments", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                                    Text("Adjust each backdrop edge independently", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                IconButton(onClick = { advancedExpanded = !advancedExpanded }, modifier = Modifier.size(44.dp)) {
+                                    Icon(if (advancedExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, contentDescription = if (advancedExpanded) "Collapse Advanced Adjustments" else "Expand Advanced Adjustments", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
-                            if (livePreferences.hudBackdropAdvancedPadding) {
-                                adjustmentSlider("Left Padding", localLeftPaddingDp, 0f..32f, "hud_left_padding_slider") { v -> localLeftPaddingDp = v; coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropSidePadding(left = v.roundToInt()) } }
-                                adjustmentSlider("Right Padding", localRightPaddingDp, 0f..32f, "hud_right_padding_slider") { v -> localRightPaddingDp = v; coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropSidePadding(right = v.roundToInt()) } }
-                                adjustmentSlider("Top Padding", localTopPaddingDp, 0f..24f, "hud_top_padding_slider") { v -> localTopPaddingDp = v; coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropSidePadding(top = v.roundToInt()) } }
-                                adjustmentSlider("Bottom Padding", localBottomPaddingDp, 0f..24f, "hud_bottom_padding_slider") { v -> localBottomPaddingDp = v; coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropSidePadding(bottom = v.roundToInt()) } }
+                            if (advancedExpanded) {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Individual-side padding", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                    Switch(
+                                        checked = livePreferences.hudBackdropAdvancedPadding,
+                                        onCheckedChange = { enabled -> coroutineScope.launch {
+                                            if (enabled) playbackManager.preferencesRepository.setHudBackdropSidePadding(
+                                                left = localHorizontalPaddingDp.roundToInt(), right = localHorizontalPaddingDp.roundToInt(),
+                                                top = localVerticalPaddingDp.roundToInt(), bottom = localVerticalPaddingDp.roundToInt()
+                                            )
+                                            playbackManager.preferencesRepository.setHudBackdropAdvancedPadding(enabled)
+                                        } },
+                                        modifier = Modifier.testTag("hud_advanced_padding_switch")
+                                    )
+                                }
+                                if (livePreferences.hudBackdropAdvancedPadding) {
+                                    adjustmentSlider("Left Padding", localLeftPaddingDp, 0f..32f, "hud_left_padding_slider") { v -> localLeftPaddingDp = v; coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropSidePadding(left = v.roundToInt()) } }
+                                    adjustmentSlider("Right Padding", localRightPaddingDp, 0f..32f, "hud_right_padding_slider") { v -> localRightPaddingDp = v; coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropSidePadding(right = v.roundToInt()) } }
+                                    adjustmentSlider("Top Padding", localTopPaddingDp, 0f..24f, "hud_top_padding_slider") { v -> localTopPaddingDp = v; coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropSidePadding(top = v.roundToInt()) } }
+                                    adjustmentSlider("Bottom Padding", localBottomPaddingDp, 0f..24f, "hud_bottom_padding_slider") { v -> localBottomPaddingDp = v; coroutineScope.launch { playbackManager.preferencesRepository.setHudBackdropSidePadding(bottom = v.roundToInt()) } }
+                                }
                             }
                         }
                     }
@@ -1500,65 +1471,22 @@ fun SettingsScreen(
             subtitle = "${livePreferences.animationStyle.replace('_', ' ')} • Transition engine",
             icon = Icons.Default.Animation,
         ) {
-            Column(modifier = Modifier.padding(18.dp)) {
-                Text(
-                    text = "Floating Overlay Animation",
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
+            Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
                 Text(
                     text = "Select your preferred lyric transition and word-highlighting engine",
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                OverlayAnimationStyle.entries.forEach { style ->
-                    val isSelected = livePreferences.animationStyle == style.name
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 4.dp)
-                            .clickable {
-                                coroutineScope.launch {
-                                    playbackManager.preferencesRepository.setAnimationStyle(style.name)
-                                }
-                            },
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        border = if (isSelected) androidx.compose.foundation.BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = isSelected,
-                                onClick = {
-                                    coroutineScope.launch {
-                                        playbackManager.preferencesRepository.setAnimationStyle(style.name)
-                                    }
-                                }
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = style.title,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                    fontSize = 13.sp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = style.description,
-                                    fontSize = 11.sp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                LyricsAnimationGrid(
+                    selectedStyleName = livePreferences.animationStyle,
+                    onSelect = { style ->
+                        coroutineScope.launch {
+                            playbackManager.preferencesRepository.setAnimationStyle(style.name)
                         }
                     }
-                }
+                )
 
                 // Apple-style Karaoke Glow Sweep Speed (Appears ONLY when Apple Karaoke style is selected)
                 if (livePreferences.animationStyle == "KARAOKE") {
@@ -2021,7 +1949,7 @@ fun SettingsScreen(
             subtitle = "${if (layoutOrientation == HudOrientation.LANDSCAPE) "Landscape" else "Portrait"} • ${(layoutBounds.widthPx / density).roundToInt()} × ${(layoutBounds.heightPx / density).roundToInt()} dp • ${livePreferences.overlayTextAlign.lowercase().replaceFirstChar { it.uppercase() }}",
             icon = Icons.Default.AspectRatio,
         ) {
-            Column(modifier = Modifier.padding(18.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)) {
                 val engineMinWidthDp = (layoutBounds.constraints.minWidthPx / density).coerceAtLeast(1f)
                 val maxWidthDp = (layoutBounds.constraints.maxWidthPx / density).coerceAtLeast(engineMinWidthDp)
                 val minWidthDp = engineMinWidthDp.coerceAtLeast(100f).coerceAtMost(maxWidthDp)
@@ -2230,7 +2158,7 @@ fun SettingsScreen(
             subtitle = "${if (layoutOrientation == HudOrientation.LANDSCAPE) "Landscape" else "Portrait"} • X: ${(layoutBounds.x / density).roundToInt()} dp • Y: ${(layoutBounds.y / density).roundToInt()} dp",
             icon = Icons.Default.OpenWith,
         ) {
-            Column(modifier = Modifier.padding(18.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)) {
                 val minXDp = layoutBounds.constraints.minX / density
                 val maxXDp = (layoutBounds.constraints.maxX / density).coerceAtLeast(minXDp + 1f)
 
@@ -3565,32 +3493,6 @@ fun SettingsScreen(
         }
     }
 
-    val sectionBackupRestore: @Composable () -> Unit = {
-        SettingsContentSection(
-            title = stringResource(R.string.backup_restore_title),
-            subtitle = stringResource(R.string.backup_restore_subtitle),
-            icon = Icons.Default.Backup,
-        ) {
-            BackupRestoreSettingsContent(
-                onOpenCreateBackup = { activeBackupSubScreen = BackupSubScreen.CREATE },
-                onOpenRestoreBackup = { activeBackupSubScreen = BackupSubScreen.RESTORE }
-            )
-        }
-    }
-
-    val sectionFeedback: @Composable () -> Unit = {
-        SettingsContentSection(
-            title = stringResource(R.string.feedback_centre_title),
-            subtitle = stringResource(R.string.feedback_centre_subtitle),
-            icon = Icons.Default.Feedback,
-        ) {
-            FeedbackSettingsContent(
-                onOpenBugReport = { activeFeedbackSubScreen = FeedbackTab.BUG_REPORT },
-                onOpenFeatureRequest = { activeFeedbackSubScreen = FeedbackTab.FEATURE_REQUEST }
-            )
-        }
-    }
-
     val sectionAbout: @Composable () -> Unit = {
         // SECTION 9: ABOUT & DEVELOPER
         SettingsContentSection(
@@ -3631,7 +3533,9 @@ fun SettingsScreen(
                     showUpdateDialog = true
                     updateManager.checkForUpdates(isUserInitiated = true)
                 },
-                onOpenFeedbackClick = { activeFeedbackSubScreen = FeedbackTab.BUG_REPORT }
+                onOpenFeedbackClick = { activeFeedbackSubScreen = FeedbackTab.BUG_REPORT },
+                onOpenCreateBackup = { activeBackupSubScreen = BackupSubScreen.CREATE },
+                onOpenRestoreBackup = { activeBackupSubScreen = BackupSubScreen.RESTORE }
             )
         }
     }
@@ -3679,14 +3583,15 @@ fun SettingsScreen(
                 hasBottomNavPill = hasBottomNavPill,
                 scrollState = hudLayoutScrollState,
                 onBack = { settingsDestinationName = null },
+                headerAction = {
+                    HudOrientationProfileSelector(
+                        selectedOrientation = selectedOrientation,
+                        physicalOrientation = physicalOrientation,
+                        onSelect = { selectedOrientationName = it.name }
+                    )
+                },
                 modifier = modifier
             ) {
-                HudOrientationProfileSelector(
-                    selectedOrientation = selectedOrientation,
-                    physicalOrientation = physicalOrientation,
-                    onSelect = { selectedOrientationName = it.name },
-                    modifier = Modifier.padding(bottom = 2.dp)
-                )
                 val geometry = selectedDisplayGeometry
                 val profile = selectedProfile
                 val bounds = selectedBounds
@@ -3708,13 +3613,26 @@ fun SettingsScreen(
         SettingsDestination.BACKDROP_ADJUSTMENTS -> {
             SettingsDestinationScaffold(
                 title = "Backdrop Adjustments",
-                subtitle = "Backdrop mode, live blur and glass finish",
+                subtitle = "Backdrop mode, blur and glass finish",
                 hasBottomNavPill = hasBottomNavPill,
                 scrollState = backdropAdjustmentsScrollState,
                 onBack = { settingsDestinationName = null },
                 modifier = modifier
             ) {
                 sectionHudBackdrop()
+            }
+            return
+        }
+        SettingsDestination.HUD_COLORS -> {
+            SettingsDestinationScaffold(
+                title = "HUD Colors & Accent",
+                subtitle = "Active, inactive and artwork colours",
+                hasBottomNavPill = hasBottomNavPill,
+                scrollState = hudColorsScrollState,
+                onBack = { settingsDestinationName = null },
+                modifier = modifier
+            ) {
+                sectionOverlay(OverlaySettingsGroup.COLORS)
             }
             return
         }
@@ -3728,7 +3646,6 @@ fun SettingsScreen(
                 val top = coords.positionInRoot().y
                 viewportBoundsInRoot = top to (top + coords.size.height.toFloat())
             }
-            .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.06f))
     ) {
         val isTwoColumn = maxWidth >= 560.dp
         val isWideTwoColumn = maxWidth >= 680.dp
@@ -3743,27 +3660,32 @@ fun SettingsScreen(
                 )
                 .verticalScroll(settingsScrollState)
                 .padding(
-                    horizontal = if (isWideTwoColumn) 24.dp else 20.dp,
-                    vertical = if (isCompactLandscapeHeight) 6.dp else 12.dp
+                    horizontal = if (isWideTwoColumn) 20.dp else SETTINGS_PAGE_HORIZONTAL_PADDING,
+                    vertical = if (isCompactLandscapeHeight) 6.dp else 10.dp
                 )
-                .padding(bottom = if (hasBottomNavPill) 120.dp else 12.dp),
+                .padding(bottom = if (hasBottomNavPill) 116.dp else 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = if (isTwoColumn) 1080.dp else 640.dp)
+                    .widthIn(max = if (isTwoColumn) 1080.dp else 680.dp)
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(top = if (isCompactLandscapeHeight) 2.dp else 8.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = if (isCompactLandscapeHeight) 2.dp else 4.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column {
+                    Column(Modifier.weight(1f)) {
                         Text(
                             text = "Settings",
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = "Preferences, appearance & overlays",
@@ -3793,52 +3715,73 @@ fun SettingsScreen(
                     density = density,
                     onPositioned = { top, bottom -> previewBoundsInRoot = top to bottom }
                 )
-                Spacer(Modifier.height(6.dp))
-                Text("HUD Presets", Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = "HUD Presets",
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 HudPresetGrid(
                     selectedPreset = selectedPreset,
                     onSelect = { preset -> coroutineScope.launch { playbackManager.preferencesRepository.applyHudVisualPreset(preset) } }
                 )
-                Text(
-                    selectedPreset?.title ?: "Custom appearance",
-                    Modifier.fillMaxWidth().testTag("hud_visual_preset_status"),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(14.dp))
                 @Composable
                 fun category(key: String, title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, content: @Composable ColumnScope.() -> Unit) {
                     val isExpanded = key in expandedCategories
                     Column(Modifier.fillMaxWidth().animateContentSize()) {
-                        Surface(
-                            onClick = { toggleCategory(key) },
-                            modifier = Modifier.fillMaxWidth().testTag("settings_category_$key"),
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isExpanded) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.54f) else MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.78f),
-                            border = BorderStroke(
-                                0.75.dp,
-                                if (isExpanded) MaterialTheme.colorScheme.primary.copy(alpha = 0.42f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.66f)
-                            ),
-                            tonalElevation = if (isExpanded) 1.dp else 0.dp
-                        ) {
-                            Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), modifier = Modifier.size(40.dp)) {
-                                    Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp)) }
+                        val headerShape = RoundedCornerShape(16.dp)
+                        val headerModifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_category_$key")
+                            .clickable { toggleCategory(key) }
+                        if (isExpanded) {
+                            Surface(
+                                modifier = headerModifier,
+                                shape = headerShape,
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.44f),
+                                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.42f))
+                            ) {
+                                Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f), modifier = Modifier.size(36.dp)) {
+                                        Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) }
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Icon(Icons.Default.ExpandLess, "Collapse $title", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Spacer(Modifier.width(14.dp))
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-                                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        } else {
+                            com.example.ui.components.TonalSurface(
+                                modifier = headerModifier,
+                                shape = headerShape,
+                                backgroundAlpha = 0.36f,
+                                borderWidth = 0.75.dp
+                            ) {
+                                Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), modifier = Modifier.size(36.dp)) {
+                                        Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp)) }
+                                    }
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                                        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Icon(Icons.Default.ExpandMore, "Expand $title", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Icon(if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore, if (isExpanded) "Collapse $title" else "Expand $title", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        if (isExpanded) Column(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(18.dp), content = content)
+                        if (isExpanded) Column(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
                     }
                 }
 
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    category("floating", "Floating HUD & Interaction", "Position, size, gestures and interaction", Icons.Default.Layers) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    category("floating", "Floating HUD & Interaction", "Visibility, gestures, shadow and layout", Icons.Default.Layers) {
                         sectionOverlay(OverlaySettingsGroup.FLOATING)
                         SettingsNavigationRow(
                             title = "HUD Layout",
@@ -3849,20 +3792,39 @@ fun SettingsScreen(
                             testTag = "settings_open_hud_layout"
                         )
                     }
-                    category("appearance", "Appearance & Backdrop", "Backdrop style, blur and glass effects", Icons.Default.RoundedCorner) {
+                    category("appearance", "Appearance & Backdrop", "Backdrop mode, blur and HUD colours", Icons.Default.RoundedCorner) {
                         SettingsNavigationRow(
                             title = "Backdrop Adjustments",
-                            description = "Mode, live blur, glass finish and spacing",
+                            description = "Backdrop mode, blur and glass finish",
                             icon = Icons.Default.RoundedCorner,
-                            summary = livePreferences.hudBackdropStyle.title,
+                            summary = if (!livePreferences.hudBackdropEnabled) "None" else livePreferences.hudBackdropStyle.title,
                             onClick = { settingsDestinationName = SettingsDestination.BACKDROP_ADJUSTMENTS.name },
                             testTag = "settings_open_backdrop_adjustments"
                         )
+                        SettingsNavigationRow(
+                            title = "HUD Colors & Dynamic Accent",
+                            description = "Active, inactive and artwork colours",
+                            icon = Icons.Default.Palette,
+                            summary = if (livePreferences.hudDynamicAccentEnabled) "Dynamic" else HudColorSystem.labelForColor(livePreferences.hudActiveLyricColor),
+                            onClick = { settingsDestinationName = SettingsDestination.HUD_COLORS.name },
+                            testTag = "settings_open_hud_colors"
+                        )
                     }
-                    category("colors", "Colors & Effects", "Accent color, dynamic color and glow", Icons.Default.Palette) { sectionOverlay(OverlaySettingsGroup.COLORS); sectionTheme() }
-                    category("lyrics", "Lyrics & Typography", "Fonts, text size and lyric display", Icons.Default.TextFields) { sectionOverlay(OverlaySettingsGroup.LYRICS); sectionAnimation(); sectionTypography() }
-                    category("providers", "Lyrics Providers", "Enable, reorder and configure lyric sources", Icons.Default.MusicNote) { sectionLyricsProvider() }
-                    category("advanced", "Advanced & Other", "Notifications, backup and miscellaneous options", Icons.Default.Settings) { sectionData(); sectionBackupRestore(); sectionFeedback(); sectionAbout() }
+                    category("animation", "Lyrics Animation", "Transition styles, speed and glow", Icons.Default.Animation) {
+                        sectionAnimation()
+                    }
+                    category("lyrics", "Lyrics & Typography", "Fonts, text size and lyric display", Icons.Default.TextFields) {
+                        sectionOverlay(OverlaySettingsGroup.LYRICS)
+                        sectionTypography()
+                    }
+                    category("providers", "Lyrics Providers", "Enable, reorder and configure lyric sources", Icons.Default.MusicNote) {
+                        sectionLyricsProvider()
+                    }
+                    category("advanced", "Advanced & Other", "Theme, cache, updates and about", Icons.Default.Settings) {
+                        sectionTheme()
+                        sectionData()
+                        sectionAbout()
+                    }
                 }
                 Spacer(modifier = Modifier.height(if (hasBottomNavPill) 32.dp else 8.dp))
             }

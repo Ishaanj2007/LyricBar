@@ -31,6 +31,14 @@ data class BackdropRenderSpec(
     val height: Float get() = (bottom - top).coerceAtLeast(0f)
 }
 
+data class RefractionProfile(
+    val topPeakAlpha: Int,
+    val topSoftAlpha: Int,
+    val bottomPeakAlpha: Int,
+    val bottomSoftAlpha: Int,
+    val cornerSheenAlpha: Int
+)
+
 object HudVisualSpecs {
     const val BLACK_BACKDROP_COLOR: Int = HudColorSystem.BLACK_BACKDROP_COLOR
     const val GREY_BACKDROP_COLOR: Int = HudColorSystem.GREY_BACKDROP_COLOR
@@ -84,6 +92,29 @@ object HudVisualSpecs {
         return (baseActiveAlpha.coerceIn(0, 255) * intensity.coerceIn(0f, 1f))
             .roundToInt()
             .coerceIn(0, 255)
+    }
+
+    /**
+     * Pure intensity curve for feathered optical glass refraction inside the shared frosted HUD bounds.
+     * Keeps outer-edge luminance subtle and feathered so no hard horizontal stripe appears over native blur.
+     */
+    fun computeRefractionProfile(intensity: Int): RefractionProfile {
+        val clamped = intensity.coerceIn(0, 100) / 100f
+        if (clamped <= 0f) {
+            return RefractionProfile(0, 0, 0, 0, 0)
+        }
+        val topPeak = (clamped * 28f).roundToInt().coerceIn(0, 32)
+        val topSoft = (clamped * 13f).roundToInt().coerceIn(0, 16)
+        val bottomPeak = (clamped * 20f).roundToInt().coerceIn(0, 24)
+        val bottomSoft = (clamped * 9f).roundToInt().coerceIn(0, 12)
+        val cornerSheen = (clamped * 18f).roundToInt().coerceIn(0, 22)
+        return RefractionProfile(
+            topPeakAlpha = topPeak,
+            topSoftAlpha = topSoft,
+            bottomPeakAlpha = bottomPeak,
+            bottomSoftAlpha = bottomSoft,
+            cornerSheenAlpha = cornerSheen
+        )
     }
 
     fun normalizeBackdropStyle(style: String?): String {

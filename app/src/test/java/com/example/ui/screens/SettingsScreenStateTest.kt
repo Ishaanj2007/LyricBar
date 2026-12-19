@@ -33,7 +33,7 @@ class SettingsScreenStateTest {
         expanded = SettingsCategoryState.toggle(expanded, "floating")
         assertFalse("Collapsing one category leaves others open", "floating" in expanded)
         assertTrue("All six category keys are unique", SettingsCategoryState.allKeys.distinct().size == 6)
-        assertEquals("floating,appearance", SettingsCategoryState.encode(SettingsCategoryState.newUserDefaults))
+        assertEquals("v2:floating,appearance", SettingsCategoryState.encode(SettingsCategoryState.newUserDefaults))
     }
 
     @Test
@@ -45,8 +45,18 @@ class SettingsScreenStateTest {
         val restoredOnReturn = SettingsCategoryState.decode(savedState)
 
         assertEquals(setOf("appearance", "providers", "advanced"), restoredOnReturn)
-        assertEquals(setOf("floating", "appearance", "colors", "lyrics", "providers", "advanced"), SettingsCategoryState.decode("floating,appearance,colors,lyrics,providers,advanced,unknown"))
+        assertEquals(
+            setOf("floating", "appearance", "animation", "lyrics", "providers", "advanced"),
+            SettingsCategoryState.decode("floating,appearance,colors,lyrics,providers,advanced,unknown")
+        )
+        assertEquals(setOf("appearance"), SettingsCategoryState.decode("colors"))
+        assertEquals(setOf("animation", "lyrics"), SettingsCategoryState.decode("lyrics"))
+        assertEquals(
+            setOf("floating", "lyrics"),
+            SettingsCategoryState.decode(SettingsCategoryState.encode(setOf("floating", "lyrics")))
+        )
         assertTrue(SettingsCategoryState.decode("").isEmpty())
+        assertTrue(SettingsCategoryState.decode("v2:").isEmpty())
     }
 
     @Test
@@ -69,28 +79,74 @@ class SettingsScreenStateTest {
             return (if (rootRelative.exists()) rootRelative else moduleRelative).readText()
         }
         val settings = readSource("SettingsScreen.kt")
-        val categoryStart = settings.indexOf("Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp))")
+        val categoryStart = settings.indexOf("Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp))")
         val categoryEnd = settings.indexOf("Spacer(modifier = Modifier.height(if (hasBottomNavPill)", categoryStart)
         assertTrue("Main category container exists", categoryStart >= 0 && categoryEnd > categoryStart)
         val categories = settings.substring(categoryStart, categoryEnd)
 
-        val orderedCategories = listOf("category(\"floating\"", "category(\"appearance\"", "category(\"colors\"", "category(\"lyrics\"", "category(\"providers\"", "category(\"advanced\"")
+        val orderedCategories = listOf(
+            "category(\"floating\"",
+            "category(\"appearance\"",
+            "category(\"animation\"",
+            "category(\"lyrics\"",
+            "category(\"providers\"",
+            "category(\"advanced\""
+        )
         val positions = orderedCategories.map(categories::indexOf)
         assertTrue("All six categories remain on the main page", positions.all { it >= 0 })
         assertEquals("The six categories retain the agreed order", positions.sorted(), positions)
         assertFalse("HUD size/alignment are routed to HUD Layout", categories.contains("sectionSizeAlign("))
         assertFalse("HUD position is routed to HUD Layout", categories.contains("sectionPosition("))
         assertFalse("Backdrop controls are routed to Backdrop Adjustments", categories.contains("sectionHudBackdrop()"))
+        assertFalse("Duplicate standalone Backup & Restore section is removed", categories.contains("sectionBackupRestore()"))
+        assertFalse("Duplicate standalone Feedback Centre section is removed", categories.contains("sectionFeedback()"))
+        assertTrue("HUD Colors navigation row exists under Appearance", categories.contains("settings_open_hud_colors"))
+        assertTrue("Lyrics Animation is separated from Lyrics & Typography", categories.indexOf("sectionAnimation()") in categories.indexOf("category(\"animation\"") until categories.indexOf("category(\"lyrics\""))
+        assertTrue("Theme & Material Style moved into Advanced & Other", categories.indexOf("sectionTheme()") > categories.indexOf("category(\"advanced\""))
         assertTrue(settings.contains("SettingsDestination.HUD_LAYOUT"))
         assertTrue(settings.contains("SettingsDestination.BACKDROP_ADJUSTMENTS"))
+        assertTrue(settings.contains("SettingsDestination.HUD_COLORS"))
         assertTrue(settings.contains("BackHandler(enabled = settingsDestination != null)"))
+        assertFalse("Custom appearance label beneath presets is removed", settings.contains("hud_visual_preset_status"))
+
+        // Text Contrast Shadow moved into Floating group
+        val shadowPos = settings.indexOf("text = \"Text Contrast Shadow\"")
+        val colorsGroupStart = settings.indexOf("if (group == OverlaySettingsGroup.COLORS)")
+        assertTrue("Text Contrast Shadow sits before COLORS group", shadowPos in 0 until colorsGroupStart)
 
         val preview = readSource("SettingsExperienceComponents.kt")
         assertTrue(preview.contains("Stay for the song"))
         assertTrue(preview.contains("Until the morning"))
         assertTrue(preview.contains("When the lights come on"))
         assertTrue(preview.contains("Illustrative sample · does not reproduce native cross-window blur"))
+        assertTrue("Preview draws no fill when backdrop is disabled", preview.contains("!backdropEnabled -> Modifier"))
+        assertFalse("Preview must not draw a fake grey fill when backdrop is off", preview.contains("surface.copy(alpha = 0.18f)"))
+        assertFalse("Destination scaffold must not mask Haze with opaque background", preview.contains(".background(MaterialTheme.colorScheme.background)"))
         assertFalse("The sample preview must not depend on playback or the live overlay", preview.contains("currentLyrics") || preview.contains("OverlayService") || preview.contains("WindowManager"))
+
+        val about = readSource("AboutDeveloperSection.kt")
+        assertTrue(about.contains("developer_github_profile_link"))
+        assertTrue(about.contains("developer_source_code_link"))
+        assertTrue(about.contains("developer_feedback_centre_link"))
+        assertTrue("Backup & Restore sits inside About immediately after Links", about.indexOf("BackupRestoreSettingsContent(") > about.indexOf("developer_feedback_centre_link"))
+    }
+
+    @Test
+    fun `backdrop UI mode maps four modes and preserves legacy Grey to White`() {
+        assertEquals(BackdropUiMode.NONE, BackdropUiMode.fromPreferences(enabled = false, style = HudBackdropStyle.FROSTED))
+        assertEquals(BackdropUiMode.FROSTED, BackdropUiMode.fromPreferences(enabled = true, style = HudBackdropStyle.FROSTED))
+        assertEquals(BackdropUiMode.BLACK, BackdropUiMode.fromPreferences(enabled = true, style = HudBackdropStyle.BLACK))
+        assertEquals(BackdropUiMode.WHITE, BackdropUiMode.fromPreferences(enabled = true, style = HudBackdropStyle.WHITE))
+        assertEquals(BackdropUiMode.WHITE, BackdropUiMode.fromPreferences(enabled = true, style = HudBackdropStyle.GREY))
+    }
+
+    @Test
+    fun `typewriterSlice reveals text progressively and handles bounds safely`() {
+        assertEquals("", typewriterSlice("", 0.5f))
+        assertEquals("", typewriterSlice("Hello", 0f))
+        assertEquals("Hel", typewriterSlice("Hello", 0.5f))
+        assertEquals("Hello", typewriterSlice("Hello", 1f))
+        assertEquals("Hello", typewriterSlice("Hello", 2f))
     }
 
     @Test

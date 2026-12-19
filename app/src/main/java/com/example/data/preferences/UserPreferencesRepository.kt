@@ -245,11 +245,15 @@ enum class HudVisualPreset(
     val hudDynamicAccentEnabled: Boolean,
     val hudActiveLyricColor: Int,
     val hudInactiveLyricColor: Int,
-    val karaokeEnhancedGlow: Boolean
+    val karaokeEnhancedGlow: Boolean,
+    val glassFinishEnabled: Boolean? = null,
+    val glassRimEnabled: Boolean? = null,
+    val glassRefractionEnabled: Boolean? = null,
+    val glassShadowEnabled: Boolean? = null
 ) {
     MINIMAL(
         title = "Minimal",
-        description = "Clean, distraction-free lyrics with restrained styling",
+        description = "Clean and distraction-free",
         hudBackdropEnabled = false,
         hudBackdropStyle = HudBackdropStyle.BLACK,
         hudBackdropOpacity = 0.65f,
@@ -264,22 +268,26 @@ enum class HudVisualPreset(
     ),
     FROSTED(
         title = "Frosted",
-        description = "Live frosted glass with crisp dark typography",
+        description = "Soft blur and glass",
         hudBackdropEnabled = true,
         hudBackdropStyle = HudBackdropStyle.FROSTED,
         hudBackdropOpacity = 0.70f,
         overlayTextSizeSp = 15f,
         overlayTextOpacity = 1.0f,
-        hudBoldLyrics = false,
+        hudBoldLyrics = true,
         textShadowEnabled = false,
         hudDynamicAccentEnabled = false,
-        hudActiveLyricColor = HudColorSystem.GREY_BACKDROP_ACTIVE_LYRIC_COLOR,
-        hudInactiveLyricColor = HudColorSystem.GREY_BACKDROP_INACTIVE_LYRIC_COLOR,
-        karaokeEnhancedGlow = false
+        hudActiveLyricColor = HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR,
+        hudInactiveLyricColor = HudColorSystem.DEFAULT_INACTIVE_LYRIC_COLOR,
+        karaokeEnhancedGlow = true,
+        glassFinishEnabled = true,
+        glassRimEnabled = true,
+        glassRefractionEnabled = true,
+        glassShadowEnabled = true
     ),
     MIDNIGHT(
         title = "Midnight",
-        description = "Dark, cinematic lyrics with stronger visual emphasis",
+        description = "Deep cinematic styling",
         hudBackdropEnabled = true,
         hudBackdropStyle = HudBackdropStyle.BLACK,
         hudBackdropOpacity = 0.85f,
@@ -294,7 +302,7 @@ enum class HudVisualPreset(
     ),
     KARAOKE(
         title = "Karaoke",
-        description = "High-visibility active lyrics with dynamic artwork accent",
+        description = "Dynamic lyric highlighting",
         hudBackdropEnabled = true,
         hudBackdropStyle = HudBackdropStyle.BLACK,
         hudBackdropOpacity = 0.75f,
@@ -320,7 +328,11 @@ enum class HudVisualPreset(
             prefs.hudDynamicAccentEnabled == hudDynamicAccentEnabled &&
             prefs.hudActiveLyricColor == hudActiveLyricColor &&
             prefs.hudInactiveLyricColor == hudInactiveLyricColor &&
-            prefs.karaokeEnhancedGlow == karaokeEnhancedGlow
+            prefs.karaokeEnhancedGlow == karaokeEnhancedGlow &&
+            (glassFinishEnabled == null || prefs.glassFinishEnabled == glassFinishEnabled) &&
+            (glassRimEnabled == null || prefs.glassRimEnabled == glassRimEnabled) &&
+            (glassRefractionEnabled == null || prefs.glassRefractionEnabled == glassRefractionEnabled) &&
+            (glassShadowEnabled == null || prefs.glassShadowEnabled == glassShadowEnabled)
     }
 
     companion object {
@@ -972,6 +984,10 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
             prefs[PreferencesKeys.HUD_ACTIVE_LYRIC_COLOR] = preset.hudActiveLyricColor
             prefs[PreferencesKeys.HUD_INACTIVE_LYRIC_COLOR] = preset.hudInactiveLyricColor
             prefs[PreferencesKeys.KARAOKE_ENHANCED_GLOW] = preset.karaokeEnhancedGlow
+            preset.glassFinishEnabled?.let { prefs[PreferencesKeys.GLASS_FINISH_ENABLED] = it }
+            preset.glassRimEnabled?.let { prefs[PreferencesKeys.GLASS_RIM_ENABLED] = it }
+            preset.glassRefractionEnabled?.let { prefs[PreferencesKeys.GLASS_REFRACTION_ENABLED] = it }
+            preset.glassShadowEnabled?.let { prefs[PreferencesKeys.GLASS_SHADOW_ENABLED] = it }
         }
     }
 

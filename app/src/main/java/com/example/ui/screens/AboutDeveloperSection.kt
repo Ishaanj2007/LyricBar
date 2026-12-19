@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -100,6 +101,8 @@ fun AboutDeveloperContent(
     updateCheckInterval: UpdateCheckInterval = UpdateCheckInterval.DEFAULT,
     onUpdateCheckIntervalChanged: (UpdateCheckInterval) -> Unit = {},
     onOpenFeedbackClick: (() -> Unit)? = null,
+    onOpenCreateBackup: (() -> Unit)? = null,
+    onOpenRestoreBackup: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -137,7 +140,7 @@ fun AboutDeveloperContent(
                 alpha = entranceProgress
                 translationY = (1f - entranceProgress) * entranceOffsetPx
             }
-            .padding(horizontal = 18.dp, vertical = 20.dp)
+            .padding(horizontal = 6.dp, vertical = 12.dp)
     ) {
         // =====================================================================
         // 1. DEVELOPER IDENTITY (Primary visual focus)
@@ -189,57 +192,55 @@ fun AboutDeveloperContent(
         Spacer(modifier = Modifier.height(20.dp))
 
         // =====================================================================
-        // 3. SOCIAL & DEVELOPER LINKS
+        // 3. SOCIAL & DEVELOPER LINKS (Compact horizontal icon row)
         // =====================================================================
         DeveloperSectionEyebrow(text = stringResource(R.string.developer_section_links))
         Spacer(modifier = Modifier.height(8.dp))
 
-        Surface(
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.52f),
-            border = BorderStroke(
-                width = 0.75.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)
-            )
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                DeveloperLinkRow(
-                    title = stringResource(R.string.developer_profile_title),
-                    subtitle = githubProfileDisplay,
-                    icon = Icons.Default.Person,
-                    onClick = { openExternalUrl(context, DeveloperConfig.GITHUB_PROFILE_URL) },
-                    modifier = Modifier.testTag("developer_github_profile_link")
+            DeveloperCompactLinkButton(
+                label = "Developer",
+                contentDescription = "${stringResource(R.string.developer_profile_title)}: $githubProfileDisplay",
+                icon = Icons.Default.Person,
+                onClick = { openExternalUrl(context, DeveloperConfig.GITHUB_PROFILE_URL) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("developer_github_profile_link")
+            )
+            DeveloperCompactLinkButton(
+                label = "Source Code",
+                contentDescription = "${stringResource(R.string.developer_source_code_title)}: $sourceCodeDisplay",
+                icon = Icons.Default.Code,
+                onClick = { openExternalUrl(context, DeveloperConfig.SOURCE_CODE_URL) },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("developer_source_code_link")
+            )
+            if (onOpenFeedbackClick != null) {
+                DeveloperCompactLinkButton(
+                    label = "Feedback",
+                    contentDescription = stringResource(R.string.feedback_centre_title),
+                    icon = Icons.Default.Feedback,
+                    onClick = onOpenFeedbackClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("developer_feedback_centre_link")
                 )
-
-                HorizontalDivider(
-                    modifier = Modifier.padding(start = 66.dp, end = 16.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.26f)
-                )
-
-                DeveloperLinkRow(
-                    title = stringResource(R.string.developer_source_code_title),
-                    subtitle = sourceCodeDisplay,
-                    icon = Icons.Default.Code,
-                    onClick = { openExternalUrl(context, DeveloperConfig.SOURCE_CODE_URL) },
-                    modifier = Modifier.testTag("developer_source_code_link")
-                )
-
-                if (onOpenFeedbackClick != null) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = 66.dp, end = 16.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.26f)
-                    )
-
-                    DeveloperLinkRow(
-                        title = stringResource(R.string.feedback_centre_title),
-                        subtitle = stringResource(R.string.feedback_centre_subtitle),
-                        icon = Icons.Default.Feedback,
-                        onClick = onOpenFeedbackClick,
-                        modifier = Modifier.testTag("developer_feedback_centre_link")
-                    )
-                }
             }
+        }
+
+        if (onOpenCreateBackup != null && onOpenRestoreBackup != null) {
+            Spacer(modifier = Modifier.height(16.dp))
+            DeveloperSectionEyebrow(text = stringResource(R.string.backup_restore_title))
+            Spacer(modifier = Modifier.height(6.dp))
+            BackupRestoreSettingsContent(
+                onOpenCreateBackup = onOpenCreateBackup,
+                onOpenRestoreBackup = onOpenRestoreBackup,
+                contentPadding = PaddingValues(vertical = 2.dp)
+            )
         }
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -636,9 +637,9 @@ private fun DeveloperSectionEyebrow(
 }
 
 @Composable
-private fun DeveloperLinkRow(
-    title: String,
-    subtitle: String,
+private fun DeveloperCompactLinkButton(
+    label: String,
+    contentDescription: String,
     icon: ImageVector,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -646,73 +647,60 @@ private fun DeveloperLinkRow(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.985f else 1f,
+        targetValue = if (isPressed) 0.96f else 1f,
         animationSpec = tween(durationMillis = 100),
         label = "developer_link_press_scale"
     )
 
-    Row(
+    Surface(
         modifier = modifier
-            .fillMaxWidth()
             .heightIn(min = 60.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
-            .clickable(
-                interactionSource = interactionSource,
-                indication = ripple(color = MaterialTheme.colorScheme.primary),
-                role = Role.Button,
-                onClick = onClick
-            )
-            .semantics(mergeDescendants = true) {}
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .semantics(mergeDescendants = true) {
+                this.contentDescription = contentDescription
+            },
+        onClick = onClick,
+        interactionSource = interactionSource,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.44f),
+        border = BorderStroke(
+            width = 0.75.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
+        )
     ) {
-        Box(
+        Column(
             modifier = Modifier
-                .size(38.dp)
-                .clip(RoundedCornerShape(11.dp))
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.width(14.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
             Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall,
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(1.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
-
-        Spacer(modifier = Modifier.width(10.dp))
-
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-            modifier = Modifier.size(18.dp)
-        )
     }
 }
 

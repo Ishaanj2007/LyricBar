@@ -141,9 +141,8 @@ object HudColorSystem {
 
     fun recommendedColorsForBackdrop(backdropStyle: HudBackdropStyle): Pair<Int, Int> {
         return when (backdropStyle) {
-            HudBackdropStyle.BLACK -> DEFAULT_ACTIVE_LYRIC_COLOR to DEFAULT_INACTIVE_LYRIC_COLOR
+            HudBackdropStyle.BLACK, HudBackdropStyle.FROSTED -> DEFAULT_ACTIVE_LYRIC_COLOR to DEFAULT_INACTIVE_LYRIC_COLOR
             HudBackdropStyle.GREY, HudBackdropStyle.WHITE -> GREY_BACKDROP_ACTIVE_LYRIC_COLOR to GREY_BACKDROP_INACTIVE_LYRIC_COLOR
-            HudBackdropStyle.FROSTED -> GREY_BACKDROP_ACTIVE_LYRIC_COLOR to GREY_BACKDROP_INACTIVE_LYRIC_COLOR
         }
     }
 
@@ -153,9 +152,9 @@ object HudColorSystem {
 
     fun backdropColorForStyle(style: HudBackdropStyle): Int {
         return when (style) {
-            HudBackdropStyle.BLACK -> BLACK_BACKDROP_COLOR
+            HudBackdropStyle.BLACK, HudBackdropStyle.FROSTED -> BLACK_BACKDROP_COLOR
             HudBackdropStyle.GREY -> GREY_BACKDROP_COLOR
-            HudBackdropStyle.WHITE, HudBackdropStyle.FROSTED -> android.graphics.Color.WHITE
+            HudBackdropStyle.WHITE -> android.graphics.Color.WHITE
         }
     }
 
@@ -278,10 +277,11 @@ object HudColorSystem {
             val inactiveContrast = contrastRatio(safeInactive, effectiveBg)
 
             if (activeContrast < MIN_ACTIVE_LYRIC_CONTRAST) {
-                val hint = if (backdropStyle == HudBackdropStyle.BLACK) {
-                    "Active lyric colour is too dark against the Black backdrop."
-                } else {
-                    "Active lyric colour has too little contrast against the Grey backdrop."
+                val hint = when (backdropStyle) {
+                    HudBackdropStyle.BLACK -> "Active lyric colour is too dark against the Black backdrop."
+                    HudBackdropStyle.FROSTED -> "Active lyric colour has too little contrast against the Frosted backdrop."
+                    HudBackdropStyle.WHITE -> "Active lyric colour has too little contrast against the White backdrop."
+                    HudBackdropStyle.GREY -> "Active lyric colour has too little contrast against the Grey backdrop."
                 }
                 return HudContrastWarning(
                     message = "$hint Choose a higher-contrast colour or apply recommended defaults.",
@@ -291,10 +291,11 @@ object HudColorSystem {
             }
 
             if (inactiveContrast < MIN_INACTIVE_LYRIC_CONTRAST) {
-                val hint = if (backdropStyle == HudBackdropStyle.BLACK) {
-                    "Inactive lyric colour may blend into the Black backdrop."
-                } else {
-                    "Inactive lyric colour may be hard to read against the Grey backdrop."
+                val hint = when (backdropStyle) {
+                    HudBackdropStyle.BLACK -> "Inactive lyric colour may blend into the Black backdrop."
+                    HudBackdropStyle.FROSTED -> "Inactive lyric colour may blend into the Frosted backdrop."
+                    HudBackdropStyle.WHITE -> "Inactive lyric colour may be hard to read against the White backdrop."
+                    HudBackdropStyle.GREY -> "Inactive lyric colour may be hard to read against the Grey backdrop."
                 }
                 return HudContrastWarning(
                     message = "$hint Choose a more distinct tone or apply recommended defaults.",
