@@ -686,10 +686,10 @@ fun SettingsScreen(
                         modifier = Modifier.testTag("settings_shadow_switch")
                     )
                 }
-                }
 
-                if (group == OverlaySettingsGroup.LYRICS) {
-                // Toggle: Single-Line Lyrics
+                HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+
+                // Toggle: Single-Line Lyrics (belongs under Floating HUD & Interaction)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -3833,7 +3833,6 @@ fun SettingsScreen(
                         sectionAnimation()
                     }
                     category("lyrics", "Lyrics & Typography", "Fonts, text size and lyric display", Icons.Default.TextFields) {
-                        sectionOverlay(OverlaySettingsGroup.LYRICS)
                         sectionTypography()
                     }
                     category("providers", "Lyrics Providers", "Enable, reorder and configure lyric sources", Icons.Default.MusicNote) {
