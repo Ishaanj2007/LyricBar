@@ -485,18 +485,6 @@ fun SettingsScreen(
         ) {
             Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)) {
                 if (group == OverlaySettingsGroup.FLOATING) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                        Text("HUD Visibility", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                        Text("Show or hide floating lyrics", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(
-                        checked = livePreferences.overlayEnabled,
-                        onCheckedChange = { enabled -> coroutineScope.launch { playbackManager.preferencesRepository.setOverlayEnabled(enabled) } },
-                        modifier = Modifier.testTag("settings_hud_visibility_switch")
-                    )
-                }
-                HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 // Toggle: 2D Drag & Reposition Mode
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -3891,8 +3879,7 @@ fun SettingsScreen(
                 }
 
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    category("floating", "Floating HUD & Interaction", "Visibility, gestures, shadow and layout", Icons.Default.Layers) {
-                        sectionOverlay(OverlaySettingsGroup.FLOATING)
+                    category("floating", "Floating HUD & Interaction", "Layout, gestures and text shadow", Icons.Default.Layers) {
                         SettingsNavigationRow(
                             title = "HUD Layout",
                             description = "Size, alignment and screen position",
@@ -3901,6 +3888,7 @@ fun SettingsScreen(
                             onClick = { settingsDestinationName = SettingsDestination.HUD_LAYOUT.name },
                             testTag = "settings_open_hud_layout"
                         )
+                        sectionOverlay(OverlaySettingsGroup.FLOATING)
                     }
                     category("appearance", "Appearance & Backdrop", "Backdrop mode, blur and HUD colours", Icons.Default.RoundedCorner) {
                         SettingsNavigationRow(
