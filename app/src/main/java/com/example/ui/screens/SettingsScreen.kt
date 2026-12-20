@@ -3838,11 +3838,24 @@ fun SettingsScreen(
                     category("providers", "Lyrics Providers", "Enable, reorder and configure lyric sources", Icons.Default.MusicNote) {
                         sectionLyricsProvider()
                     }
-                    category("advanced", "Advanced & Other", "Theme, cache, updates and about", Icons.Default.Settings) {
+                    category("advanced", "Advanced & Other", "Theme, cache and updates", Icons.Default.Settings) {
                         sectionTheme()
                         sectionData()
-                        sectionAbout()
                     }
+                    HorizontalDivider(
+                        modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                    )
+                    Text(
+                        text = "About",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    sectionAbout()
                 }
                 Spacer(modifier = Modifier.height(if (hasBottomNavPill) 32.dp else 8.dp))
             }
