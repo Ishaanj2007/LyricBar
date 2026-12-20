@@ -10,6 +10,7 @@ import com.example.data.preferences.LyricsProviderPreference
 import com.example.domain.parser.LrcParser
 import com.example.domain.provider.BiniLyricsApi
 import com.example.domain.provider.KugouProvider
+import com.example.domain.provider.LastWaveProvider
 import com.example.domain.provider.LiriQoProvider
 import com.example.domain.provider.LrcLibProvider
 import com.example.domain.provider.LrcRedProvider
@@ -871,6 +872,7 @@ class CompositeLyricsRepository internal constructor(
             return listOf(
                 LrcLibProvider(okHttpClient),
                 LrcRedProvider(okHttpClient, biniApi),
+                LastWaveProvider(okHttpClient),
                 LyricsPlusProvider(okHttpClient, biniApi = biniApi),
                 KugouProvider(okHttpClient),
                 LyricaProvider(okHttpClient),

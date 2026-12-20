@@ -323,7 +323,7 @@ internal fun computeResponsiveNowPlayingMetrics(
 
 /**
  * Resolves the actual lyrics provider badge text for the current track.
- * - Returns the actual provider that supplied the lyrics (`LRCLIB`, `lrc.red`, `LyricsPlus`, `KuGou`, `Lyrica`, `LiriQo`, `Unison`, or `Local Import`).
+ * - Returns the actual provider that supplied the lyrics (`LRCLIB`, `lrc.red`, `LastWave`, `LyricsPlus`, `KuGou`, `Lyrica`, `LiriQo`, `Unison`, or `Local Import`).
  * - Never returns the user's selected provider preference (`AUTO`, etc.).
  * - Never fabricates a provider name when no valid lyrics are loaded.
  */
@@ -708,12 +708,19 @@ fun NowPlayingScreen(
         resolveNowPlayingSourceBadge(lyrics = lyrics, hasValidLyrics = hasValidLyrics)
     }
     val sourceBadgeUrl = remember(lyrics, hasValidLyrics) {
-        if (hasValidLyrics && lyrics?.displaySource.equals("Unison", ignoreCase = true)) {
-            lyrics?.attribution?.songUrl?.takeIf {
-                it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
-            } ?: "https://unison.betterlyrics.org"
-        } else {
-            null
+        when {
+            !hasValidLyrics -> null
+            lyrics?.displaySource.equals("Unison", ignoreCase = true) -> {
+                lyrics?.attribution?.songUrl?.takeIf {
+                    it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
+                } ?: "https://unison.betterlyrics.org"
+            }
+            lyrics?.displaySource.equals("LastWave", ignoreCase = true) -> {
+                lyrics?.attribution?.songUrl?.takeIf {
+                    it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
+                } ?: com.example.domain.provider.LastWaveProvider.WEBSITE_URL
+            }
+            else -> null
         }
     }
 
