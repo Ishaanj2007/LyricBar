@@ -877,13 +877,13 @@ fun SettingsScreen(
                     Switch(
                         checked = livePreferences.hudDynamicAccentEnabled,
                         onCheckedChange = { enabled ->
-                            coroutineScope.launch {
-                                playbackManager.preferencesRepository.setHudDynamicAccentEnabled(enabled)
-                            }
                             if (enabled) {
                                 showDynamicAccentInfoDialog = true
                             } else {
                                 showDynamicAccentInfoDialog = false
+                                coroutineScope.launch {
+                                    playbackManager.preferencesRepository.setHudDynamicAccentEnabled(false)
+                                }
                             }
                         },
                         modifier = Modifier.testTag("settings_dynamic_accent_switch")
@@ -3594,6 +3594,96 @@ fun SettingsScreen(
         null -> Unit
     }
 
+    val renderDynamicAccentInfoDialog: @Composable () -> Unit = {
+        if (showDynamicAccentInfoDialog) {
+            Dialog(
+                onDismissRequest = {},
+                properties = DialogProperties(
+                    usePlatformDefaultWidth = false,
+                    dismissOnBackPress = false,
+                    dismissOnClickOutside = false
+                )
+            ) {
+                FrostedCard(
+                    modifier = Modifier
+                        .fillMaxWidth(0.88f)
+                        .widthIn(max = 380.dp)
+                        .testTag("settings_dynamic_accent_info_dialog"),
+                    shape = RoundedCornerShape(24.dp),
+                    backgroundAlpha = 0.94f,
+                    borderAlpha = 0.38f
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 22.dp, vertical = 20.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Info,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Text(
+                                text = "Dynamic Accent Color",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        Text(
+                            text = DYNAMIC_ACCENT_INFO_MESSAGE,
+                            style = MaterialTheme.typography.bodyMedium,
+                            lineHeight = 20.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Button(
+                                onClick = {
+                                    showDynamicAccentInfoDialog = false
+                                    coroutineScope.launch {
+                                        playbackManager.preferencesRepository.setHudDynamicAccentEnabled(true)
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                                modifier = Modifier.testTag("settings_dynamic_accent_info_confirm")
+                            ) {
+                                Text(
+                                    text = "OK, got it",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     when (settingsDestination) {
         SettingsDestination.HUD_LAYOUT -> {
             SettingsDestinationScaffold(
@@ -3653,6 +3743,7 @@ fun SettingsScreen(
             ) {
                 sectionOverlay(OverlaySettingsGroup.COLORS)
             }
+            renderDynamicAccentInfoDialog()
             return
         }
         null -> Unit
@@ -4103,88 +4194,7 @@ fun SettingsScreen(
             )
         }
 
-        if (showDynamicAccentInfoDialog) {
-            Dialog(
-                onDismissRequest = {},
-                properties = DialogProperties(
-                    usePlatformDefaultWidth = false,
-                    dismissOnBackPress = false,
-                    dismissOnClickOutside = false
-                )
-            ) {
-                FrostedCard(
-                    modifier = Modifier
-                        .fillMaxWidth(0.88f)
-                        .widthIn(max = 380.dp)
-                        .testTag("settings_dynamic_accent_info_dialog"),
-                    shape = RoundedCornerShape(24.dp),
-                    backgroundAlpha = 0.94f,
-                    borderAlpha = 0.38f
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 22.dp, vertical = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Info,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                            Text(
-                                text = "Dynamic Accent Color",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-
-                        Text(
-                            text = DYNAMIC_ACCENT_INFO_MESSAGE,
-                            style = MaterialTheme.typography.bodyMedium,
-                            lineHeight = 20.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            Button(
-                                onClick = { showDynamicAccentInfoDialog = false },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary
-                                ),
-                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-                                modifier = Modifier.testTag("settings_dynamic_accent_info_confirm")
-                            ) {
-                                Text(
-                                    text = "OK, got it",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        renderDynamicAccentInfoDialog()
     }
 }
 
