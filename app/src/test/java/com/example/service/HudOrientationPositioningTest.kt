@@ -26,12 +26,12 @@ class HudOrientationPositioningTest {
     val tempFolder = TemporaryFolder()
 
     @Test
-    fun `HUD dimensions allow 100dp width and 10dp height with dynamic display maximum`() {
+    fun `HUD dimensions allow 100dp width and 30dp height with dynamic display maximum`() {
         val geom = geometryDp(390, 844, 3f, cutoutLeftDp = 8, navRightDp = 6)
         val constraints = HudPositioningEngine.computeConstraints(geom, 300, 100)
         assertEquals((100f * geom.density).toInt(), constraints.minWidthPx)
         assertEquals(geom.safeWidthPx, constraints.maxWidthPx)
-        assertEquals((10f * geom.density).toInt(), constraints.minHeightPx)
+        assertEquals((HudPositioningEngine.MIN_HUD_SIZE_DP * geom.density).toInt(), constraints.minHeightPx)
         assertEquals(geom.usableHeightForClampingPx, constraints.maxHeightPx)
         val bounds = HudPositioningEngine.resolveBounds(
             HudOverlayProfile(x = 0, y = 0, widthPx = constraints.minWidthPx, heightPx = constraints.minHeightPx),
