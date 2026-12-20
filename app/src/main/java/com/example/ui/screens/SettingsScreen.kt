@@ -1471,6 +1471,18 @@ fun SettingsScreen(
             icon = Icons.Default.Animation,
         ) {
             Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)) {
+                // Interactive Live Preview above animation styles
+                AnimationStylePreview(
+                    styleName = livePreferences.animationStyle,
+                    textOpacity = livePreferences.overlayTextOpacity,
+                    typewriterSpeed = livePreferences.typewriterSpeed,
+                    smoothTransitionSpeed = livePreferences.smoothTransitionSpeed,
+                    fadeSpeed = livePreferences.fadeSpeed,
+                    blurRevealSpeed = livePreferences.blurRevealSpeed,
+                    karaokeSpeed = livePreferences.karaokeGlowSpeed
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+
                 Text(
                     text = "Select your preferred lyric transition and word-highlighting engine",
                     fontSize = 12.sp,
@@ -1927,16 +1939,6 @@ fun SettingsScreen(
                     }
                 }
 
-                // Interactive Live Preview
-                AnimationStylePreview(
-                    styleName = livePreferences.animationStyle,
-                    textOpacity = livePreferences.overlayTextOpacity,
-                    typewriterSpeed = livePreferences.typewriterSpeed,
-                    smoothTransitionSpeed = livePreferences.smoothTransitionSpeed,
-                    fadeSpeed = livePreferences.fadeSpeed,
-                    blurRevealSpeed = livePreferences.blurRevealSpeed,
-                    karaokeSpeed = livePreferences.karaokeGlowSpeed
-                )
             }
         }
     }
