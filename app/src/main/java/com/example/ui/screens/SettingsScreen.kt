@@ -4234,6 +4234,29 @@ private fun AnimationStylePreview(
             Spacer(modifier = Modifier.height(10.dp))
 
             val sampleWords = listOf("Caught", "in", "a", "landslide,", "no", "escape", "from", "reality")
+            val previewCaption: String = when (styleName) {
+                "KARAOKE" -> "Word-by-word glow • ${String.format(java.util.Locale.US, "%.1f×", karaokeSpeed)} speed"
+                "SMOOTH_SLIDE" -> {
+                    val durationMs = (300L / smoothTransitionSpeed.coerceIn(0.3f, 3.0f)).roundToInt()
+                    "Smooth transition • ${String.format(java.util.Locale.US, "%.1f×", smoothTransitionSpeed)} speed (${durationMs}ms duration)"
+                }
+                "FADE" -> {
+                    val durationMs = (360L / fadeSpeed.coerceIn(0.3f, 3.0f)).roundToInt()
+                    "Pure fade transition • ${String.format(java.util.Locale.US, "%.1f×", fadeSpeed)} speed (${durationMs}ms duration)"
+                }
+                "BLUR_REVEAL" -> {
+                    val durationMs = (400L / blurRevealSpeed.coerceIn(0.3f, 3.0f)).roundToInt()
+                    "Blur to sharp reveal • ${String.format(java.util.Locale.US, "%.1f×", blurRevealSpeed)} speed (${durationMs}ms duration)"
+                }
+                "TYPEWRITER" -> "Progressive reveal • ${String.format(java.util.Locale.US, "%.1f×", typewriterSpeed)} speed"
+                else -> "Immediate line replacement • Zero transition motion"
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                contentAlignment = Alignment.Center
+            ) {
             when (styleName) {
                 "KARAOKE" -> {
                     val activeWordIndex = (previewTick / 5) % (sampleWords.size + 4)
@@ -4255,7 +4278,8 @@ private fun AnimationStylePreview(
                                 text = "$w ",
                                 color = wordColor,
                                 fontWeight = if (isSung || isCurrent) FontWeight.ExtraBold else FontWeight.Bold,
-                                fontSize = 13.sp
+                                fontSize = 13.sp,
+                                maxLines = 1
                             )
                         }
                     }
@@ -4293,9 +4317,7 @@ private fun AnimationStylePreview(
                     }
 
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
+                        modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
                         if (animProgress.value < 1f && prevLineIdx in sampleLines.indices) {
@@ -4322,14 +4344,6 @@ private fun AnimationStylePreview(
                             modifier = Modifier.offset(y = incomingOffsetY)
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-                    val durationMs = (300L / smoothTransitionSpeed.coerceIn(0.3f, 3.0f)).roundToInt()
-                    Text(
-                        text = "Smooth transition • ${String.format(java.util.Locale.US, "%.1f×", smoothTransitionSpeed)} speed (${durationMs}ms duration)",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 10.sp
-                    )
                 }
                 "FADE" -> {
                     val sampleLines = remember {
@@ -4364,9 +4378,7 @@ private fun AnimationStylePreview(
                     }
 
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
+                        modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
                         if (animProgress.value < 1f && prevLineIdx in sampleLines.indices) {
@@ -4389,14 +4401,6 @@ private fun AnimationStylePreview(
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-                    val durationMs = (360L / fadeSpeed.coerceIn(0.3f, 3.0f)).roundToInt()
-                    Text(
-                        text = "Pure fade transition • ${String.format(java.util.Locale.US, "%.1f×", fadeSpeed)} speed (${durationMs}ms duration)",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 10.sp
-                    )
                 }
                 "BLUR_REVEAL" -> {
                     val sampleLines = remember {
@@ -4431,9 +4435,7 @@ private fun AnimationStylePreview(
                     }
 
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
+                        modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center
                     ) {
                         if (animProgress.value < 1f && prevLineIdx in sampleLines.indices) {
@@ -4464,14 +4466,6 @@ private fun AnimationStylePreview(
                             modifier = blurModifier
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(4.dp))
-                    val durationMs = (400L / blurRevealSpeed.coerceIn(0.3f, 3.0f)).roundToInt()
-                    Text(
-                        text = "Blur to sharp reveal • ${String.format(java.util.Locale.US, "%.1f×", blurRevealSpeed)} speed (${durationMs}ms duration)",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 10.sp
-                    )
                 }
                 "TYPEWRITER" -> {
                     val fullText = "Caught in a landslide, no escape from reality"
@@ -4505,13 +4499,24 @@ private fun AnimationStylePreview(
                         fontSize = 13.sp,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Immediate line replacement • Zero transition motion",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 10.sp
-                    )
                 }
+            }
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = previewCaption,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                )
             }
         }
     }
