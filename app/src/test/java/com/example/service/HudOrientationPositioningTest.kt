@@ -502,4 +502,27 @@ class HudOrientationPositioningTest {
         assertTrue(defaultLandscape.x >= 110)
         assertTrue(defaultLandscape.y >= 72)
     }
+
+    @Test
+    fun `minimum HUD height is 30dp and clamps legacy smaller persisted sizes`() {
+        assertEquals(30f, HudPositioningEngine.MIN_HUD_SIZE_DP, 0.01f)
+        val density = 2.5f
+        val geom = geometryDp(412, 915, density, navBottomDp = 24)
+        val constraints = HudPositioningEngine.computeConstraints(
+            geometry = geom,
+            currentWidthPx = 600,
+            currentEffectiveHeightPx = (10f * density).roundToInt()
+        )
+        assertEquals((30f * density).roundToInt(), constraints.minHeightPx)
+
+        // Legacy 10dp height profile resolves safely to 30dp without altering valid width/position.
+        val legacyBounds = HudPositioningEngine.resolveBounds(
+            profile = HudOverlayProfile(x = 50, y = 200, widthPx = 600, heightPx = (10f * density).roundToInt()),
+            geometry = geom
+        )
+        assertEquals((30f * density).roundToInt(), legacyBounds.heightPx)
+        assertEquals(600, legacyBounds.widthPx)
+        assertEquals(50, legacyBounds.x)
+        assertEquals(200, legacyBounds.y)
+    }
 }

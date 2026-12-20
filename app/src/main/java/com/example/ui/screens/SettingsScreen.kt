@@ -1953,7 +1953,7 @@ fun SettingsScreen(
                 val maxWidthDp = (layoutBounds.constraints.maxWidthPx / density).coerceAtLeast(engineMinWidthDp)
                 val minWidthDp = engineMinWidthDp.coerceAtLeast(100f).coerceAtMost(maxWidthDp)
                 val minHeightDp = (layoutBounds.constraints.minHeightPx / density)
-                    .coerceIn(10f, 200f)
+                    .coerceIn(HudPositioningEngine.MIN_HUD_SIZE_DP, 200f)
                 val maxHeightDp = minOf(220f, layoutBounds.constraints.maxHeightPx / density)
                     .coerceAtLeast(minHeightDp)
 
@@ -2063,32 +2063,50 @@ fun SettingsScreen(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // Aspect Preview
+                // Proportional Size & Alignment Preview
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp),
+                        .height(180.dp)
+                        .testTag("hud_layout_size_preview"),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(14.dp)
                 ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        val previewRatio = (localWidthDp / localHeightDp.coerceAtLeast(1f)).coerceIn(1.5f, 8f)
+                        // Use one uniform scale factor so both width and height changes reflect
+                        // true relative proportions without distortion or clipping.
+                        val refWidthDp = maxWidthDp.coerceAtLeast(1f)
+                        val refHeightDp = maxHeightDp.coerceAtLeast(1f)
+                        val scale = minOf(maxWidth.value / refWidthDp, maxHeight.value / refHeightDp)
+                        val scaledWidthDp = (localWidthDp * scale).coerceIn(48f, maxWidth.value).dp
+                        val scaledHeightDp = (localHeightDp * scale).coerceIn(22f, maxHeight.value).dp
+                        val previewAlign = when {
+                            livePreferences.overlayTextAlign.equals("LEFT", ignoreCase = true) -> TextAlign.Start
+                            livePreferences.overlayTextAlign.equals("RIGHT", ignoreCase = true) -> TextAlign.End
+                            else -> TextAlign.Center
+                        }
                         Box(
                             modifier = Modifier
-                                .fillMaxHeight(0.65f)
-                                .aspectRatio(previewRatio)
-                                .border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(6.dp))
-                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
+                                .size(width = scaledWidthDp, height = scaledHeightDp)
+                                .border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "${localWidthDp.roundToInt()} × ${localHeightDp.roundToInt()} dp",
-                                fontSize = 9.sp,
+                                modifier = Modifier.fillMaxWidth(),
+                                textAlign = previewAlign,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }

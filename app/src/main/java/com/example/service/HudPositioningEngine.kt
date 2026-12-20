@@ -106,8 +106,9 @@ object HudPositioningEngine {
     const val DEFAULT_PORTRAIT_WIDTH_PX = 850
     const val DEFAULT_PORTRAIT_HEIGHT_PX = 130
 
+    const val MIN_HUD_SIZE_DP = 30f
     private const val MIN_WIDTH_DP = 100f
-    private const val MIN_HEIGHT_DP = 10f
+    private const val MIN_HEIGHT_DP = MIN_HUD_SIZE_DP
     private const val DEFAULT_LANDSCAPE_MIN_WIDTH_DP = 240f
     private const val DEFAULT_LANDSCAPE_MAX_WIDTH_DP = 440f
     private const val DEFAULT_LANDSCAPE_HEIGHT_DP = 52f
