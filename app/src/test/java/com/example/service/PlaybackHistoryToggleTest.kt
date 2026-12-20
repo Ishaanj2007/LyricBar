@@ -443,4 +443,96 @@ class PlaybackHistoryToggleTest {
         scope.coroutineContext[Job]?.cancelAndJoin()
         Unit
     }
+
+    @Test
+    fun `cold start does not record before initial preference loads and never leaks when persisted false`() = runBlocking {
+        val fakeRepo = FakePipelineRepository()
+        val engine = MediaSessionPipelineEngine(
+            scope = this,
+            repository = fakeRepo,
+            offsetStore = noOpOffsetStore(),
+            requireHistoryPreferenceBeforeRecording = true
+        )
+
+        // Track starts playing before DataStore emits initial preference
+        engine.attachSession("tokCold", playingSnapshot("Cold Start Song", "Artist C"))
+        delay(40)
+        assertTrue("Must not record before initial history preference is loaded", fakeRepo.recordedHistory.isEmpty())
+
+        // DataStore emits false -> still must not record
+        engine.onPreferencesChanged(
+            newAutoFetch = true,
+            newProvider = LyricsProviderPreference.AUTO,
+            newPlaybackHistoryEnabled = false
+        )
+        delay(40)
+        assertTrue(fakeRepo.recordedHistory.isEmpty())
+
+        // Subsequent track change while disabled still must not record
+        engine.attachSession("tokCold2", playingSnapshot("Second Song", "Artist D"))
+        delay(40)
+        assertTrue(fakeRepo.recordedHistory.isEmpty())
+
+        // Enabling restores recording for the active playing track
+        engine.onPreferencesChanged(
+            newAutoFetch = true,
+            newProvider = LyricsProviderPreference.AUTO,
+            newPlaybackHistoryEnabled = true
+        )
+        delay(40)
+        assertEquals(1, fakeRepo.recordedHistory.size)
+        assertEquals("Second Song", fakeRepo.recordedHistory.first().title)
+    }
+
+    @Test
+    fun `persistence boundary gate rejects automatic writes when disabled while keeping existing entries intact`() = runBlocking {
+        val entries = mutableListOf(
+            com.example.data.local.entity.SongHistoryEntity(
+                key = "existing",
+                title = "Existing Song",
+                artist = "Existing Artist",
+                albumArtUri = null,
+                status = "Played",
+                playedAt = 1L
+            )
+        )
+        var savingAllowed = false
+        val historyDao = object : com.example.data.local.dao.SongHistoryDao {
+            override fun getRecentHistory() = kotlinx.coroutines.flow.flowOf(entries.toList())
+            override suspend fun insertHistory(entry: com.example.data.local.entity.SongHistoryEntity) {
+                entries.add(entry)
+            }
+            override suspend fun deleteHistoryById(id: Long) {}
+            override suspend fun clearHistory() { entries.clear() }
+        }
+        val lyricsDao = object : com.example.data.local.dao.LyricsDao {
+            override suspend fun getLyricsByKey(key: String) = null
+            override fun observeLyricsByKey(key: String) = kotlinx.coroutines.flow.flowOf(null)
+            override suspend fun insertLyrics(lyrics: com.example.data.local.entity.LyricsEntity) {}
+            override suspend fun deleteLyricsByKey(key: String) {}
+            override suspend fun clearAllLyrics() {}
+        }
+        val repo = com.example.data.repository.CompositeLyricsRepository(
+            lyricsDao = lyricsDao,
+            historyDao = historyDao,
+            providers = emptyList()
+        )
+        repo.setHistorySavingGate { savingAllowed }
+
+        val blockedTrack = TrackMetadata(
+            title = "Blocked Song",
+            artist = "Blocked Artist",
+            durationSec = 180,
+            sourcePackage = "com.spotify.music"
+        )
+        repo.recordHistory(blockedTrack, "Played")
+        assertEquals(1, entries.size)
+        assertEquals("Existing Song", entries.first().title)
+
+        // Re-enabling restores normal persistence
+        savingAllowed = true
+        repo.recordHistory(blockedTrack, "Played")
+        assertEquals(2, entries.size)
+        assertEquals("Blocked Song", entries.last().title)
+    }
 }

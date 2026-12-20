@@ -34,7 +34,8 @@ class MediaPlaybackManager private constructor(context: Context) {
     private val pipeline = MediaSessionPipelineEngine(
         scope = scope,
         repository = CompositeLyricsPipelineRepository(lyricsRepository),
-        offsetStore = PreferencesTrackOffsetStore(preferencesRepository)
+        offsetStore = PreferencesTrackOffsetStore(preferencesRepository),
+        requireHistoryPreferenceBeforeRecording = true
     )
 
     val playbackState: StateFlow<PlaybackStateInfo> = pipeline.playbackState
@@ -116,6 +117,7 @@ class MediaPlaybackManager private constructor(context: Context) {
         get() = pipeline.selectedLyricsProvider
 
     init {
+        lyricsRepository.setHistorySavingGate { pipeline.isHistorySavingAllowed() }
         startLyricsTicker()
         scope.launch {
             preferencesRepository.userPreferencesFlow.collect { prefs ->
