@@ -420,7 +420,9 @@ private fun Modifier.horizontalTabSwipeNavigation(
     onSwipe: (HorizontalSwipeDirection) -> Unit
 ): Modifier = pointerInput(leftExclusionPx, rightExclusionPx, topExclusionPx, bottomExclusionPx, density) {
     awaitEachGesture {
-        val down = awaitFirstDown(requireUnconsumed = true, pass = PointerEventPass.Main)
+        // Observe DOWN on Initial without consuming so child controls (verticalScroll, LazyColumn,
+        // clickable, Slider, TextField) receive the gesture first on the Main pass.
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         val widthPx = size.width.toFloat()
         val heightPx = size.height.toFloat()
         val insideSafeZone = HorizontalSwipeNavigation.isWithinAppSwipeRegion(
@@ -444,7 +446,9 @@ private fun Modifier.horizontalTabSwipeNavigation(
         var triggered = false
 
         while (true) {
-            val event = awaitPointerEvent(pass = PointerEventPass.Main)
+            // Observe MOVE/UP on Final (after children had their turn on Main). If a child
+            // Slider, horizontal pager, or scroll container consumed the move, abort immediately.
+            val event = awaitPointerEvent(pass = PointerEventPass.Final)
             if (event.changes.count { it.pressed } > 1) {
                 aborted = true
                 break

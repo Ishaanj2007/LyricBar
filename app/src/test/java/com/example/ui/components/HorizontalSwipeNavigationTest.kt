@@ -168,8 +168,16 @@ class HorizontalSwipeNavigationTest {
         assertTrue(source.contains("rememberSaveableStateHolder()"))
         assertTrue(source.contains("SaveableStateProvider(key = target.name)"))
         assertTrue(source.contains("WindowInsets.systemGestures"))
-        assertTrue(source.contains("PointerEventPass.Main"))
+        assertTrue(
+            "DOWN must be observed non-consumingly on Initial so child scroll/click modifiers cannot starve swipe detection",
+            source.contains("awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)")
+        )
+        assertTrue(
+            "MOVE/UP must be observed on Final after child controls have had their turn on Main",
+            source.contains("awaitPointerEvent(pass = PointerEventPass.Final)")
+        )
         assertTrue(source.contains("change.isConsumed"))
+        assertFalse("Temporary diagnostic logging must not remain", source.contains("LyricBarSwipe"))
         assertTrue(source.contains("BackHandler(enabled = currentTab != AppTab.NOW_PLAYING)"))
         assertFalse("Must never use system gesture exclusion to capture Back edges", source.contains("systemGestureExclusion"))
         assertTrue(source.contains("slideInHorizontally"))
