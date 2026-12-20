@@ -293,7 +293,18 @@ class HudVisualPresetTest {
 
             // Manual glass intensity changes while on Frosted must resolve to Custom (null)
             repo.setGlassRim(intensity = 100)
+            assertEquals(100, repo.userPreferencesFlow.first().glassRimIntensity)
             assertNull(HudVisualPreset.resolveMatchingPreset(repo.userPreferencesFlow.first()))
+            // Extended Glass Rim range supports up to 150% and clamps outside 0..150
+            repo.setGlassRim(intensity = 125)
+            assertEquals(125, repo.userPreferencesFlow.first().glassRimIntensity)
+            repo.setGlassRim(intensity = 150)
+            assertEquals(150, repo.userPreferencesFlow.first().glassRimIntensity)
+            assertNull(HudVisualPreset.resolveMatchingPreset(repo.userPreferencesFlow.first()))
+            repo.setGlassRim(intensity = 220)
+            assertEquals(150, repo.userPreferencesFlow.first().glassRimIntensity)
+            repo.setGlassRim(intensity = -15)
+            assertEquals(0, repo.userPreferencesFlow.first().glassRimIntensity)
             repo.applyHudVisualPreset(HudVisualPreset.FROSTED)
             repo.setGlassShadow(intensity = 0)
             assertNull(HudVisualPreset.resolveMatchingPreset(repo.userPreferencesFlow.first()))

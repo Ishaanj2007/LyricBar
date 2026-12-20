@@ -1392,7 +1392,7 @@ class MinimalOverlayView(
         if (glassRimEnabled && glassRimIntensity > 0) {
             if (cachedRimIntensity != glassRimIntensity) {
                 cachedRimIntensity = glassRimIntensity
-                val alpha = (glassRimIntensity.coerceIn(0, 100) * 0.45f).roundToInt()
+                val alpha = (glassRimIntensity.coerceIn(0, 150) * 0.45f).roundToInt().coerceIn(0, 255)
                 rimShader = android.graphics.LinearGradient(
                     0f, 0f, 1f, 1f,
                     intArrayOf(Color.argb(alpha, 255, 255, 255), Color.argb(alpha / 5, 255, 255, 255), Color.argb(alpha / 2, 210, 230, 255)),

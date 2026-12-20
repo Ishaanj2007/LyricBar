@@ -1370,17 +1370,17 @@ fun SettingsScreen(
                                 }
                                 if (glassExpanded && livePreferences.glassFinishEnabled) {
                                     @Composable
-                                    fun glassEffect(label: String, checked: Boolean, value: Float, updateEnabled: (Boolean) -> Unit, updateIntensity: (Int) -> Unit, tag: String) {
+                                    fun glassEffect(label: String, checked: Boolean, value: Float, updateEnabled: (Boolean) -> Unit, updateIntensity: (Int) -> Unit, tag: String, maxValue: Float = 100f) {
                                         Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
                                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                                 Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                                                 Text("${value.roundToInt()}%", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                                 Switch(checked = checked, onCheckedChange = updateEnabled, modifier = Modifier.padding(start = 4.dp))
                                             }
-                                            Slider(value = value, onValueChange = { updateIntensity(it.roundToInt()) }, valueRange = 0f..100f, steps = 0, enabled = checked, modifier = Modifier.fillMaxWidth().testTag(tag))
+                                            Slider(value = value.coerceIn(0f, maxValue), onValueChange = { updateIntensity(it.roundToInt()) }, valueRange = 0f..maxValue, steps = 0, enabled = checked, modifier = Modifier.fillMaxWidth().testTag(tag))
                                         }
                                     }
-                                    glassEffect("Glass Rim", livePreferences.glassRimEnabled, livePreferences.glassRimIntensity.toFloat(), { v -> coroutineScope.launch { playbackManager.preferencesRepository.setGlassRim(enabled = v) } }, { v -> coroutineScope.launch { playbackManager.preferencesRepository.setGlassRim(intensity = v) } }, "hud_glass_rim_slider")
+                                    glassEffect("Glass Rim", livePreferences.glassRimEnabled, livePreferences.glassRimIntensity.toFloat(), { v -> coroutineScope.launch { playbackManager.preferencesRepository.setGlassRim(enabled = v) } }, { v -> coroutineScope.launch { playbackManager.preferencesRepository.setGlassRim(intensity = v) } }, "hud_glass_rim_slider", maxValue = 150f)
                                     glassEffect("Soft Shadow", livePreferences.glassShadowEnabled, livePreferences.glassShadowIntensity.toFloat(), { v -> coroutineScope.launch { playbackManager.preferencesRepository.setGlassShadow(enabled = v) } }, { v -> coroutineScope.launch { playbackManager.preferencesRepository.setGlassShadow(intensity = v) } }, "hud_glass_shadow_slider")
                                 }
                             }

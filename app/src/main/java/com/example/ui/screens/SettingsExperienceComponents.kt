@@ -467,7 +467,7 @@ internal fun HudSettingsPreview(
                 .then(backdropModifier)
                 .drawBehind {
                     if (frosted && preferences.glassFinishEnabled && preferences.glassRimEnabled && preferences.glassRimIntensity > 0) {
-                        val rimAlpha = preferences.glassRimIntensity.coerceIn(0, 100) / 100f * 0.24f
+                        val rimAlpha = (preferences.glassRimIntensity.coerceIn(0, 150) / 100f * 0.24f).coerceIn(0f, 1f)
                         drawRoundRect(
                             brush = Brush.verticalGradient(
                                 listOf(

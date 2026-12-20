@@ -721,7 +721,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                 hudBackdropBottomPaddingDp = (preferences[PreferencesKeys.HUD_BACKDROP_BOTTOM_PADDING_DP] ?: 10).coerceIn(0, 24),
                 glassFinishEnabled = preferences[PreferencesKeys.GLASS_FINISH_ENABLED] ?: true,
                 glassRimEnabled = preferences[PreferencesKeys.GLASS_RIM_ENABLED] ?: true,
-                glassRimIntensity = (preferences[PreferencesKeys.GLASS_RIM_INTENSITY] ?: 35).coerceIn(0, 100),
+                glassRimIntensity = (preferences[PreferencesKeys.GLASS_RIM_INTENSITY] ?: 35).coerceIn(0, 150),
                 glassShadowEnabled = preferences[PreferencesKeys.GLASS_SHADOW_ENABLED] ?: true,
                 glassShadowIntensity = (preferences[PreferencesKeys.GLASS_SHADOW_INTENSITY] ?: 30).coerceIn(0, 100),
                 hudDynamicAccentEnabled = preferences[PreferencesKeys.HUD_DYNAMIC_ACCENT_ENABLED] ?: false,
@@ -932,7 +932,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         }
     }
     suspend fun setGlassFinishEnabled(enabled: Boolean) { dataStore.edit { it[PreferencesKeys.GLASS_FINISH_ENABLED] = enabled } }
-    suspend fun setGlassRim(enabled: Boolean? = null, intensity: Int? = null) { dataStore.edit { p -> enabled?.let { p[PreferencesKeys.GLASS_RIM_ENABLED] = it }; intensity?.let { p[PreferencesKeys.GLASS_RIM_INTENSITY] = it.coerceIn(0, 100) } } }
+    suspend fun setGlassRim(enabled: Boolean? = null, intensity: Int? = null) { dataStore.edit { p -> enabled?.let { p[PreferencesKeys.GLASS_RIM_ENABLED] = it }; intensity?.let { p[PreferencesKeys.GLASS_RIM_INTENSITY] = it.coerceIn(0, 150) } } }
     suspend fun setGlassShadow(enabled: Boolean? = null, intensity: Int? = null) { dataStore.edit { p -> enabled?.let { p[PreferencesKeys.GLASS_SHADOW_ENABLED] = it }; intensity?.let { p[PreferencesKeys.GLASS_SHADOW_INTENSITY] = it.coerceIn(0, 100) } } }
 
     suspend fun setHudDynamicAccentEnabled(enabled: Boolean) {
@@ -982,7 +982,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
             prefs[PreferencesKeys.KARAOKE_ENHANCED_GLOW] = preset.karaokeEnhancedGlow
             preset.glassFinishEnabled?.let { prefs[PreferencesKeys.GLASS_FINISH_ENABLED] = it }
             preset.glassRimEnabled?.let { prefs[PreferencesKeys.GLASS_RIM_ENABLED] = it }
-            preset.glassRimIntensity?.let { prefs[PreferencesKeys.GLASS_RIM_INTENSITY] = it.coerceIn(0, 100) }
+            preset.glassRimIntensity?.let { prefs[PreferencesKeys.GLASS_RIM_INTENSITY] = it.coerceIn(0, 150) }
             preset.glassShadowEnabled?.let { prefs[PreferencesKeys.GLASS_SHADOW_ENABLED] = it }
             preset.glassShadowIntensity?.let { prefs[PreferencesKeys.GLASS_SHADOW_INTENSITY] = it.coerceIn(0, 100) }
         }
@@ -1646,7 +1646,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                 prefs[PreferencesKeys.HUD_BACKDROP_BOTTOM_PADDING_DP] = hudConfig.hudBackdropBottomPaddingDp.coerceIn(0, 24)
                 prefs[PreferencesKeys.GLASS_FINISH_ENABLED] = hudConfig.glassFinishEnabled
                 prefs[PreferencesKeys.GLASS_RIM_ENABLED] = hudConfig.glassRimEnabled
-                prefs[PreferencesKeys.GLASS_RIM_INTENSITY] = hudConfig.glassRimIntensity.coerceIn(0, 100)
+                prefs[PreferencesKeys.GLASS_RIM_INTENSITY] = hudConfig.glassRimIntensity.coerceIn(0, 150)
                 prefs[PreferencesKeys.GLASS_SHADOW_ENABLED] = hudConfig.glassShadowEnabled
                 prefs[PreferencesKeys.GLASS_SHADOW_INTENSITY] = hudConfig.glassShadowIntensity.coerceIn(0, 100)
                 prefs[PreferencesKeys.HUD_DYNAMIC_ACCENT_ENABLED] = hudConfig.hudDynamicAccentEnabled
@@ -1827,7 +1827,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
             hudBackdropBottomPaddingDp = (raw[PreferencesKeys.HUD_BACKDROP_BOTTOM_PADDING_DP] ?: 10).coerceIn(0, 24),
             glassFinishEnabled = raw[PreferencesKeys.GLASS_FINISH_ENABLED] ?: true,
             glassRimEnabled = raw[PreferencesKeys.GLASS_RIM_ENABLED] ?: true,
-            glassRimIntensity = (raw[PreferencesKeys.GLASS_RIM_INTENSITY] ?: 35).coerceIn(0, 100),
+            glassRimIntensity = (raw[PreferencesKeys.GLASS_RIM_INTENSITY] ?: 35).coerceIn(0, 150),
             glassShadowEnabled = raw[PreferencesKeys.GLASS_SHADOW_ENABLED] ?: true,
             glassShadowIntensity = (raw[PreferencesKeys.GLASS_SHADOW_INTENSITY] ?: 30).coerceIn(0, 100),
             hudDynamicAccentEnabled = raw[PreferencesKeys.HUD_DYNAMIC_ACCENT_ENABLED] ?: false,
