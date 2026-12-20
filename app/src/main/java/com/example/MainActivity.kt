@@ -168,8 +168,13 @@ fun MainAppScaffold(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     var currentTab by rememberSaveable { mutableStateOf(AppTab.NOW_PLAYING) }
-    var settingsCategoryExpansionState by rememberSaveable {
+    var settingsCategoryExpansionState by remember {
         mutableStateOf(SettingsCategoryState.encode(SettingsCategoryState.newUserDefaults))
+    }
+    LaunchedEffect(currentTab) {
+        if (currentTab != AppTab.SETTINGS) {
+            settingsCategoryExpansionState = SettingsCategoryState.encode(SettingsCategoryState.newUserDefaults)
+        }
     }
     val navHazeState = remember { HazeState() }
     val playbackState by playbackManager.playbackState.collectAsStateWithLifecycle()

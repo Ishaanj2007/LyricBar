@@ -117,7 +117,7 @@ import java.util.Date
 internal object SettingsCategoryState {
     private const val CURRENT_SCHEMA_PREFIX = "v2:"
     val allKeys = listOf("floating", "appearance", "animation", "lyrics", "providers", "advanced")
-    val newUserDefaults = setOf("floating", "appearance")
+    val newUserDefaults = emptySet<String>()
     fun toggle(current: Set<String>, key: String): Set<String> =
         if (key in current) current - key else current + key
 
@@ -224,8 +224,8 @@ fun SettingsScreen(
     var activeFeedbackSubScreen by rememberSaveable { mutableStateOf<FeedbackTab?>(null) }
     var settingsDestinationName by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedOrientationName by rememberSaveable { mutableStateOf<String?>(null) }
-    var advancedExpanded by rememberSaveable { mutableStateOf(false) }
-    var glassExpanded by rememberSaveable { mutableStateOf(true) }
+    var advancedExpanded by remember { mutableStateOf(false) }
+    var glassExpanded by remember { mutableStateOf(false) }
     var hasShownBlurUnavailableDialog by rememberSaveable { mutableStateOf(false) }
     val settingsDestination = SettingsDestination.entries.firstOrNull { it.name == settingsDestinationName }
 
@@ -340,7 +340,7 @@ fun SettingsScreen(
         }
     }
 
-    var localCategoryExpansionState by rememberSaveable {
+    var localCategoryExpansionState by remember {
         mutableStateOf(SettingsCategoryState.encode(SettingsCategoryState.newUserDefaults))
     }
     val expandedCategoryState = categoryExpansionState ?: localCategoryExpansionState

@@ -27,13 +27,15 @@ class SettingsScreenStateTest {
     @Test
     fun `new Settings categories default to floating and appearance and expand independently`() {
         var expanded = SettingsCategoryState.newUserDefaults
-        assertEquals(setOf("floating", "appearance"), expanded)
+        assertEquals(emptySet<String>(), expanded)
+        expanded = SettingsCategoryState.toggle(expanded, "floating")
+        expanded = SettingsCategoryState.toggle(expanded, "appearance")
         expanded = SettingsCategoryState.toggle(expanded, "providers")
         assertTrue("Multiple categories remain expanded", "appearance" in expanded && "providers" in expanded)
         expanded = SettingsCategoryState.toggle(expanded, "floating")
         assertFalse("Collapsing one category leaves others open", "floating" in expanded)
         assertTrue("All six category keys are unique", SettingsCategoryState.allKeys.distinct().size == 6)
-        assertEquals("v2:floating,appearance", SettingsCategoryState.encode(SettingsCategoryState.newUserDefaults))
+        assertEquals("v2:", SettingsCategoryState.encode(SettingsCategoryState.newUserDefaults))
     }
 
     @Test
