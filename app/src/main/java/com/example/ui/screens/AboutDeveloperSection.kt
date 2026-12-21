@@ -143,26 +143,16 @@ fun AboutDeveloperContent(
             .padding(horizontal = 6.dp, vertical = 12.dp)
     ) {
         // =====================================================================
-        // 1. DEVELOPER IDENTITY (Primary visual focus)
+        // 1. COMPACT UNIFIED ABOUT CARD (Logo + About + LastWave attribution)
         // =====================================================================
-        DeveloperIdentityHeader(
-            developerName = stringResource(R.string.app_name),
-            versionName = BuildConfig.VERSION_NAME,
-            versionCode = BuildConfig.VERSION_CODE
-        )
-
-        Spacer(modifier = Modifier.height(22.dp))
-
-        // =====================================================================
-        // 2. ABOUT SECTION
-        // =====================================================================
-        DeveloperSectionEyebrow(text = stringResource(R.string.developer_section_about))
-        Spacer(modifier = Modifier.height(8.dp))
+        val primaryColor = MaterialTheme.colorScheme.primary
+        val onSurface = MaterialTheme.colorScheme.onSurface
+        val surfaceContainer = MaterialTheme.colorScheme.surfaceContainer
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.45f),
+            color = surfaceContainer.copy(alpha = 0.45f),
             border = BorderStroke(
                 width = 0.75.dp,
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.26f)
@@ -171,25 +161,146 @@ fun AboutDeveloperContent(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.app_description),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.92f),
-                    lineHeight = 21.sp
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        primaryColor.copy(alpha = 0.14f),
+                                        surfaceContainer.copy(alpha = 0.75f)
+                                    )
+                                )
+                            )
+                            .border(
+                                width = 1.dp,
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        onSurface.copy(alpha = 0.18f),
+                                        primaryColor.copy(alpha = 0.16f),
+                                        onSurface.copy(alpha = 0.05f)
+                                    )
+                                ),
+                                shape = RoundedCornerShape(16.dp)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Image(
+                            painter = painterResource(id = R.drawable.lyricbarlogo),
+                            contentDescription = stringResource(R.string.app_name),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.developer_section_about),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = surfaceContainer.copy(alpha = 0.85f),
+                                border = BorderStroke(
+                                    width = 0.75.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f)
+                                )
+                            ) {
+                                Text(
+                                    text = "v${BuildConfig.VERSION_NAME}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = primaryColor,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.app_description),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = onSurface.copy(alpha = 0.90f),
+                            lineHeight = 17.sp
+                        )
+                        Text(
+                            text = "${stringResource(R.string.developer_credits)}. ${stringResource(R.string.developer_more_projects_hint)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            lineHeight = 15.sp
+                        )
+                    }
+                }
+
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.24f)
                 )
-                Text(
-                    text = "${stringResource(R.string.developer_credits)}. ${stringResource(R.string.developer_more_projects_hint)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    lineHeight = 18.sp
-                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(
+                            role = Role.Button,
+                            onClick = { openExternalUrl(context, DeveloperConfig.LASTWAVE_URL) }
+                        )
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                        .testTag("about_lastwave_attribution_link"),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.about_lastwave_title),
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = stringResource(R.string.about_lastwave_subtitle),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                        contentDescription = "Open ${formatDisplayUrl(DeveloperConfig.LASTWAVE_URL)}",
+                        tint = primaryColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
         // =====================================================================
         // 3. SOCIAL & DEVELOPER LINKS (Compact horizontal icon row)
