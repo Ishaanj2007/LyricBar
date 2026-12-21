@@ -40,8 +40,8 @@ android {
         applicationId = "com.ishaan.lyricbar"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "2.7.5"
+        versionCode = 17
+        versionName = "2.8.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -141,6 +141,7 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.datastore.core)
 
     implementation(libs.okhttp)
     implementation(libs.gson)
