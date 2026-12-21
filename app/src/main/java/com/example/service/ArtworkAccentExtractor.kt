@@ -380,7 +380,9 @@ object ArtworkAccentExtractor {
         backdropOpacity: Float = 1.0f
     ): Int {
         if (!backdropEnabled ||
-            backdropStyle != com.example.data.preferences.HudBackdropStyle.GREY ||
+            backdropStyle != com.example.data.preferences.HudBackdropStyle.GREY &&
+                backdropStyle != com.example.data.preferences.HudBackdropStyle.WHITE &&
+                backdropStyle != com.example.data.preferences.HudBackdropStyle.FROSTED ||
             backdropOpacity < HudColorSystem.MIN_BACKDROP_EVALUATION_OPACITY
         ) {
             return resolveActiveTextColor(sourceColor)

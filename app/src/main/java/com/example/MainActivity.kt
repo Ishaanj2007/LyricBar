@@ -78,12 +78,22 @@ class MainActivity : ComponentActivity() {
             val prefs by app.preferencesRepository.userPreferencesFlow.collectAsStateWithLifecycle(
                 initialValue = UserPreferences()
             )
+            val customFontRepo = remember(context) {
+                com.example.data.fonts.CustomFontRepository.getInstance(context)
+            }
+            val customFonts by customFontRepo.customFontsFlow.collectAsStateWithLifecycle()
+            val appCustomFontPath = remember(prefs.appCustomFontId, customFonts) {
+                customFontRepo.resolveValidFontFile(prefs.appCustomFontId)?.absolutePath
+            }
 
             MyApplicationTheme(
                 useWallpaperDynamicColor = prefs.useWallpaperDynamicColor,
                 themePreset = prefs.themePreset,
                 themeMode = prefs.themeMode,
-                fontOption = prefs.selectedFont
+                fontOption = prefs.selectedFont,
+                appFontOption = prefs.appFontOption,
+                appCustomFontPath = appCustomFontPath,
+                appBoldTitles = prefs.appBoldTitles
             ) {
 
                 var hasCheckedPermissions by rememberSaveable { mutableStateOf(false) }
@@ -168,6 +178,14 @@ fun MainAppScaffold(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     var currentTab by rememberSaveable { mutableStateOf(AppTab.NOW_PLAYING) }
+    var settingsCategoryExpansionState by remember {
+        mutableStateOf(SettingsCategoryState.encode(SettingsCategoryState.newUserDefaults))
+    }
+    LaunchedEffect(currentTab) {
+        if (currentTab != AppTab.SETTINGS) {
+            settingsCategoryExpansionState = SettingsCategoryState.encode(SettingsCategoryState.newUserDefaults)
+        }
+    }
     val navHazeState = remember { HazeState() }
     val playbackState by playbackManager.playbackState.collectAsStateWithLifecycle()
     val artworkBitmap = com.example.ui.components.rememberArtworkBitmap(playbackState.track)
@@ -257,7 +275,9 @@ fun MainAppScaffold(
                             hasBottomNavPill = false,
                             onNavigateToLyrics = { currentTab = AppTab.LYRICS },
                             openUpdaterSignal = openUpdaterSignal,
-                            onOpenUpdaterConsumed = onOpenUpdaterConsumed
+                            onOpenUpdaterConsumed = onOpenUpdaterConsumed,
+                            settingsCategoryExpansionState = settingsCategoryExpansionState,
+                            onSettingsCategoryExpansionStateChange = { settingsCategoryExpansionState = it }
                         )
                     }
                 }
@@ -286,7 +306,9 @@ fun MainAppScaffold(
                             hasBottomNavPill = true,
                             onNavigateToLyrics = { currentTab = AppTab.LYRICS },
                             openUpdaterSignal = openUpdaterSignal,
-                            onOpenUpdaterConsumed = onOpenUpdaterConsumed
+                            onOpenUpdaterConsumed = onOpenUpdaterConsumed,
+                            settingsCategoryExpansionState = settingsCategoryExpansionState,
+                            onSettingsCategoryExpansionStateChange = { settingsCategoryExpansionState = it }
                         )
                     }
 
@@ -317,7 +339,9 @@ private fun TabContent(
     hasBottomNavPill: Boolean,
     onNavigateToLyrics: () -> Unit,
     openUpdaterSignal: Int = 0,
-    onOpenUpdaterConsumed: () -> Unit = {}
+    onOpenUpdaterConsumed: () -> Unit = {},
+    settingsCategoryExpansionState: String,
+    onSettingsCategoryExpansionStateChange: (String) -> Unit
 ) {
     AnimatedContent(targetState = currentTab, label = "tab_animation") { target ->
         when (target) {
@@ -337,7 +361,9 @@ private fun TabContent(
                 userPreferences = userPreferences,
                 hasBottomNavPill = hasBottomNavPill,
                 openUpdaterSignal = openUpdaterSignal,
-                onOpenUpdaterConsumed = onOpenUpdaterConsumed
+                onOpenUpdaterConsumed = onOpenUpdaterConsumed,
+                categoryExpansionState = settingsCategoryExpansionState,
+                onCategoryExpansionStateChange = onSettingsCategoryExpansionStateChange
             )
             AppTab.HISTORY -> HistoryScreen(
                 hasBottomNavPill = hasBottomNavPill

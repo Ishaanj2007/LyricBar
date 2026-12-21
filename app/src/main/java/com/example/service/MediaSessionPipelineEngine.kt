@@ -88,7 +88,8 @@ class MediaSessionPipelineEngine(
     private val scope: CoroutineScope,
     private val repository: LyricsPipelineRepository,
     private val offsetStore: TrackOffsetStore,
-    private val nowProvider: () -> Long = { System.currentTimeMillis() }
+    private val nowProvider: () -> Long = { System.currentTimeMillis() },
+    requireHistoryPreferenceBeforeRecording: Boolean = false
 ) {
     private val _playbackState = MutableStateFlow(PlaybackStateInfo())
     val playbackState: StateFlow<PlaybackStateInfo> = _playbackState.asStateFlow()
@@ -128,8 +129,14 @@ class MediaSessionPipelineEngine(
     var autoFetchLyrics: Boolean = true
         private set
 
+    @Volatile
     var playbackHistoryEnabled: Boolean = true
         private set
+
+    @Volatile
+    private var historyPreferenceLoaded: Boolean = !requireHistoryPreferenceBeforeRecording
+
+    fun isHistorySavingAllowed(): Boolean = historyPreferenceLoaded && playbackHistoryEnabled
 
     var selectedLyricsProvider: LyricsProviderPreference = LyricsProviderPreference.AUTO
         private set
@@ -385,11 +392,13 @@ class MediaSessionPipelineEngine(
     ) {
         val previousAutoFetch = autoFetchLyrics
         val previousProvider = selectedLyricsProvider
-        val previousHistoryEnabled = playbackHistoryEnabled
+        val wasHistoryAllowed = isHistorySavingAllowed()
         autoFetchLyrics = newAutoFetch
         selectedLyricsProvider = newProvider
         lyricsProviderOrder = LyricsProviderPreference.normalizeProviderOrderEntries(newProviderOrder)
         playbackHistoryEnabled = newPlaybackHistoryEnabled
+        historyPreferenceLoaded = true
+        val isHistoryAllowedNow = isHistorySavingAllowed()
 
         val currentTrack = _playbackState.value.track
         val eligibleTrack = currentTrack?.takeIf {
@@ -399,10 +408,10 @@ class MediaSessionPipelineEngine(
                 it.hasRealMusicAttribution
         }
 
-        if (previousHistoryEnabled && !newPlaybackHistoryEnabled) {
+        if (wasHistoryAllowed && !isHistoryAllowedNow) {
             historyJob?.cancel()
             historyJob = null
-        } else if (!previousHistoryEnabled && newPlaybackHistoryEnabled) {
+        } else if (!wasHistoryAllowed && isHistoryAllowedNow) {
             lastRecordedTrackKey = null
             if (eligibleTrack != null && _playbackState.value.isPlaying) {
                 recordSessionIfPlaying(eligibleTrack)
@@ -712,7 +721,7 @@ class MediaSessionPipelineEngine(
     }
 
     private fun recordSessionIfPlaying(track: TrackMetadata?) {
-        if (!playbackHistoryEnabled) return
+        if (!isHistorySavingAllowed()) return
         if (track == null || !track.isValidTrack || !track.hasRealMusicAttribution) return
         val state = _playbackState.value
         val expectedToken = currentSessionToken ?: return
@@ -726,7 +735,7 @@ class MediaSessionPipelineEngine(
         historyJob?.cancel()
         historyJob = scope.launch {
             if (!isActive ||
-                !playbackHistoryEnabled ||
+                !isHistorySavingAllowed() ||
                 sessionGeneration != expectedGen ||
                 currentSessionToken != expectedToken ||
                 !_playbackState.value.isPlaying ||

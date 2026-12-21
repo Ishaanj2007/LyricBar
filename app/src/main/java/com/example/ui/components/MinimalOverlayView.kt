@@ -37,7 +37,8 @@ class MinimalOverlayView(
     private val layoutParams: WindowManager.LayoutParams,
     private val onBoundsChanged: (orientation: HudOrientation, x: Int, y: Int, width: Int, height: Int) -> Unit,
     var onResyncRequested: (() -> Unit)? = null,
-    var onTripleTapRequested: (() -> Unit)? = null
+    var onTripleTapRequested: (() -> Unit)? = null,
+    var onBackdropGeometryChanged: ((android.graphics.RectF?, Float, Int, Int) -> Unit)? = null
 ) : View(context) {
 
     private val containerRect = android.graphics.RectF()
@@ -138,6 +139,13 @@ class MinimalOverlayView(
         style = Paint.Style.FILL
         color = BLACK_BACKDROP_COLOR
     }
+    private val glassRimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val glassShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val glassShaderMatrix = android.graphics.Matrix()
+    private val glassRimRect = android.graphics.RectF()
+    private val glassShapePath = android.graphics.Path()
+    private var rimShader: android.graphics.LinearGradient? = null
+    private var cachedRimIntensity = -1
 
     // Subtle neutral hold-to-reposition feedback paints (pre-allocated)
     private val holdHaloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -501,6 +509,7 @@ class MinimalOverlayView(
         }
 
     var hudBackdropEnabled: Boolean = false
+    var nativeBackdropEnabled: Boolean = false
         set(value) {
             if (field != value) {
                 field = value
@@ -784,6 +793,42 @@ class MinimalOverlayView(
         wordPeakGlowPaint.isFakeBoldText = isBold
         blurRevealPaint.isFakeBoldText = isBold
     }
+
+    var hudBackdropAdvancedPadding = false
+    var hudBackdropLeftPaddingDp = 16f
+    var hudBackdropRightPaddingDp = 16f
+    var hudBackdropTopPaddingDp = 10f
+    var hudBackdropBottomPaddingDp = 10f
+    var glassFinishEnabled = true
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+    var glassRimEnabled = true
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+    var glassRimIntensity = 35
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+    var glassShadowEnabled = true
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+    var glassShadowIntensity = 30
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
 
     var isDragMode: Boolean = false
         set(value) {
@@ -1209,9 +1254,14 @@ class MinimalOverlayView(
         return dpToPx(hudBackdropVerticalPaddingDp.coerceIn(0f, 24f))
     }
 
+    private fun getLeftBackdropPaddingPx() = dpToPx((if (hudBackdropAdvancedPadding) hudBackdropLeftPaddingDp else hudBackdropHorizontalPaddingDp).coerceIn(0f, 32f))
+    private fun getRightBackdropPaddingPx() = dpToPx((if (hudBackdropAdvancedPadding) hudBackdropRightPaddingDp else hudBackdropHorizontalPaddingDp).coerceIn(0f, 32f))
+    private fun getTopBackdropPaddingPx() = dpToPx((if (hudBackdropAdvancedPadding) hudBackdropTopPaddingDp else hudBackdropVerticalPaddingDp).coerceIn(0f, 24f))
+    private fun getBottomBackdropPaddingPx() = dpToPx((if (hudBackdropAdvancedPadding) hudBackdropBottomPaddingDp else hudBackdropVerticalPaddingDp).coerceIn(0f, 24f))
+
     private fun getEffectiveContentHorizontalInsetPx(): Float {
         return if (hudBackdropEnabled) {
-            (getBackdropHorizontalPaddingPx() + 8f).coerceAtLeast(16f)
+            (maxOf(getLeftBackdropPaddingPx(), getRightBackdropPaddingPx()) + 8f).coerceAtLeast(16f)
         } else {
             28f
         }
@@ -1222,7 +1272,7 @@ class MinimalOverlayView(
         scrollY: Float,
         outRect: android.graphics.RectF
     ): Boolean {
-        if (!hudBackdropEnabled || hudBackdropOpacity <= 0f || lines.isEmpty() || width <= 0 || height <= 0) {
+        if (!hudBackdropEnabled || lines.isEmpty() || width <= 0 || height <= 0) {
             return false
         }
         val paddingHorizontal = getEffectiveContentHorizontalInsetPx()
@@ -1247,27 +1297,28 @@ class MinimalOverlayView(
         val rawTop = lines.first().baselineY - scrollY + fontMetrics.ascent
         val rawBottom = lines.last().baselineY - scrollY + fontMetrics.descent
 
-        val horizPadPx = getBackdropHorizontalPaddingPx()
-        val vertPadPx = getBackdropVerticalPaddingPx()
-        val minTopInset = (vertPadPx + 2f).coerceAtMost(height / 3f)
-        val maxBottomInset = (height - vertPadPx - 2f).coerceAtLeast(minTopInset)
+        val topPadPx = getTopBackdropPaddingPx()
+        val bottomPadPx = getBottomBackdropPaddingPx()
+        val minTopInset = (topPadPx + 2f).coerceAtMost(height / 3f)
+        val maxBottomInset = (height - bottomPadPx - 2f).coerceAtLeast(minTopInset)
 
         val textTop = if (maxScrollY > 0f) rawTop.coerceAtLeast(minTopInset) else rawTop
         val textBottom = if (maxScrollY > 0f) rawBottom.coerceAtMost(maxBottomInset) else rawBottom
         if (textBottom <= textTop) return false
 
-        val left = (textLeft - horizPadPx).coerceAtLeast(2f)
-        val top = (textTop - vertPadPx).coerceAtLeast(2f)
-        val right = (textRight + horizPadPx).coerceAtMost((width - 2f).coerceAtLeast(left))
-        val bottom = (textBottom + vertPadPx).coerceAtMost((height - 2f).coerceAtLeast(top))
+        val left = (textLeft - getLeftBackdropPaddingPx()).coerceAtLeast(2f)
+        val top = (textTop - topPadPx).coerceAtLeast(2f)
+        val right = (textRight + getRightBackdropPaddingPx()).coerceAtMost((width - 2f).coerceAtLeast(left))
+        val bottom = (textBottom + bottomPadPx).coerceAtMost((height - 2f).coerceAtLeast(top))
 
         outRect.set(left, top, right, bottom)
         return outRect.width() > 0f && outRect.height() > 0f
     }
 
     private fun drawHudBackdropIfNeeded(canvas: Canvas, currentStyle: String) {
-        if (!hudBackdropEnabled || hudBackdropOpacity <= 0f) {
+        if (!hudBackdropEnabled) {
             drawnBackdropRect.setEmpty()
+            onBackdropGeometryChanged?.invoke(null, 0f, Color.TRANSPARENT, 0)
             return
         }
 
@@ -1284,6 +1335,7 @@ class MinimalOverlayView(
 
         if (!hasCurrent && !hasPrevious) {
             drawnBackdropRect.setEmpty()
+            onBackdropGeometryChanged?.invoke(null, 0f, Color.TRANSPARENT, 0)
             return
         }
 
@@ -1307,14 +1359,61 @@ class MinimalOverlayView(
         val maxRadiusPx = (minOf(drawnBackdropRect.width(), drawnBackdropRect.height()) / 2f).coerceAtLeast(0f)
         val cornerRadiusPx = (hudBackdropCornerRadiusDp.coerceIn(0f, 32f) * density).coerceIn(0f, maxRadiusPx)
 
-        backdropFillPaint.color = appearance.fillColor
-        backdropFillPaint.alpha = appearance.fillAlpha
-        canvas.drawRoundRect(
+        onBackdropGeometryChanged?.invoke(
             drawnBackdropRect,
             cornerRadiusPx,
-            cornerRadiusPx,
-            backdropFillPaint
+            appearance.fillColor,
+            appearance.fillAlpha
         )
+
+        backdropFillPaint.color = appearance.fillColor
+        backdropFillPaint.alpha = appearance.fillAlpha
+        if (!nativeBackdropEnabled) {
+            canvas.drawRoundRect(
+                drawnBackdropRect,
+                cornerRadiusPx,
+                cornerRadiusPx,
+                backdropFillPaint
+            )
+        }
+    }
+
+    private fun drawGlassFinish(canvas: Canvas) {
+        if (!glassFinishEnabled || hudBackdropStyle != "FROSTED" || drawnBackdropRect.isEmpty) return
+        val density = resources.displayMetrics.density
+        val radius = (hudBackdropCornerRadiusDp * density).coerceIn(0f, minOf(drawnBackdropRect.width(), drawnBackdropRect.height()) / 2f)
+        if (glassShadowEnabled && glassShadowIntensity > 0) {
+            val alpha = (glassShadowIntensity.coerceIn(0, 100) * 0.55f).roundToInt()
+            glassShadowPaint.color = Color.argb(alpha, 0, 0, 0)
+            glassShadowPaint.setShadowLayer(7f * density, 0f, 2f * density, Color.argb(alpha, 0, 0, 0))
+            canvas.drawRoundRect(drawnBackdropRect, radius, radius, glassShadowPaint)
+            glassShadowPaint.clearShadowLayer()
+        }
+        if (glassRimEnabled && glassRimIntensity > 0) {
+            if (cachedRimIntensity != glassRimIntensity) {
+                cachedRimIntensity = glassRimIntensity
+                val alpha = (glassRimIntensity.coerceIn(0, 150) * 0.45f).roundToInt().coerceIn(0, 255)
+                rimShader = android.graphics.LinearGradient(
+                    0f, 0f, 1f, 1f,
+                    intArrayOf(Color.argb(alpha, 255, 255, 255), Color.argb(alpha / 5, 255, 255, 255), Color.argb(alpha / 2, 210, 230, 255)),
+                    null, android.graphics.Shader.TileMode.CLAMP
+                )
+            }
+            glassShaderMatrix.setScale(drawnBackdropRect.width().coerceAtLeast(1f), drawnBackdropRect.height().coerceAtLeast(1f))
+            glassShaderMatrix.postTranslate(drawnBackdropRect.left, drawnBackdropRect.top)
+            rimShader?.setLocalMatrix(glassShaderMatrix)
+            glassRimPaint.strokeWidth = density
+            glassRimPaint.shader = rimShader
+            glassRimRect.set(drawnBackdropRect)
+            // Align the single rim to the same shared backdrop boundary. Clip the outside
+            // half of the stroke so the native blur outline and foreground highlight coincide.
+            glassShapePath.reset()
+            glassShapePath.addRoundRect(drawnBackdropRect, radius, radius, android.graphics.Path.Direction.CW)
+            val rimSave = canvas.save()
+            canvas.clipPath(glassShapePath)
+            canvas.drawRoundRect(glassRimRect, radius, radius, glassRimPaint)
+            canvas.restoreToCount(rimSave)
+        }
     }
 
     private fun recalculateLayout(resetScroll: Boolean = false) {
@@ -1549,6 +1648,7 @@ class MinimalOverlayView(
 
         // 0. Draw optional content-wrapping HUD Backdrop behind the lyrics
         drawHudBackdropIfNeeded(canvas, currentStyle)
+        drawGlassFinish(canvas)
 
         val paddingHorizontal = if (hudBackdropEnabled) {
             (getEffectiveContentHorizontalInsetPx() - 2f).coerceAtLeast(4f)

@@ -53,12 +53,13 @@ import kotlinx.coroutines.launch
 internal fun BackupRestoreSettingsContent(
     onOpenCreateBackup: () -> Unit,
     onOpenRestoreBackup: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 18.dp, vertical = 12.dp)
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 12.dp)
+            .padding(contentPadding)
             .testTag("settings_backup_restore_content")
     ) {
         Row(

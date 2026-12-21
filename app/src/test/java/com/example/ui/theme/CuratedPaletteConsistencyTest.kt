@@ -119,6 +119,11 @@ class CuratedPaletteConsistencyTest {
         assertNotNull(darkOnBlack)
         assertEquals(HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR, darkOnBlack!!.suggestedActiveColor)
 
+        // Frosted recommends default white and soft white lyric colours
+        val (frostedActive, frostedInactive) = HudColorSystem.recommendedColorsForBackdrop(HudBackdropStyle.FROSTED)
+        assertEquals(HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR, frostedActive)
+        assertEquals(HudColorSystem.DEFAULT_INACTIVE_LYRIC_COLOR, frostedInactive)
+
         // Bright white on high-opacity Grey backdrop emits warning with dark suggestion
         val whiteOnGrey = HudColorSystem.evaluateReadability(
             backdropEnabled = true,

@@ -466,6 +466,12 @@ class BackupRestoreSystemTest {
         val sourcePrefs = createRealPrefsRepo("r1_src")
         val sourceDb = InMemoryTransactionalDatabaseStore()
         populateRichSourceState(sourcePrefs, sourceDb)
+        sourcePrefs.setHudBackdropStyle(HudBackdropStyle.FROSTED)
+        sourcePrefs.setHudBlurIntensityDp(37)
+        sourcePrefs.setHudBackdropAdvancedPadding(true)
+        sourcePrefs.setHudBackdropSidePadding(left = 7, right = 19, top = 5, bottom = 11)
+        sourcePrefs.setGlassFinishEnabled(true)
+        sourcePrefs.setGlassRim(intensity = 61)
         val sourceMgr = BackupRestoreManager(DataStoreBackupPreferencesStore(sourcePrefs), sourceDb, "2.6.1", 10)
 
         val archiveBytes = ByteArrayOutputStream().also {
@@ -492,7 +498,15 @@ class BackupRestoreSystemTest {
         // HUD
         assertEquals(18f, restoredPrefs.overlayTextSizeSp, 0.01f)
         assertEquals(true, restoredPrefs.clickThroughOverlay)
-        assertEquals(HudBackdropStyle.GREY, restoredPrefs.hudBackdropStyle)
+        assertEquals(HudBackdropStyle.FROSTED, restoredPrefs.hudBackdropStyle)
+        assertTrue(restoredPrefs.hudFrostedBackdropEnabled)
+        assertEquals(37, restoredPrefs.hudBlurIntensityDp)
+        assertTrue(restoredPrefs.hudBackdropAdvancedPadding)
+        assertEquals(7, restoredPrefs.hudBackdropLeftPaddingDp)
+        assertEquals(19, restoredPrefs.hudBackdropRightPaddingDp)
+        assertEquals(5, restoredPrefs.hudBackdropTopPaddingDp)
+        assertEquals(11, restoredPrefs.hudBackdropBottomPaddingDp)
+        assertEquals(61, restoredPrefs.glassRimIntensity)
         assertEquals(42, restoredPrefs.hudPortraitX)
         assertEquals(120, restoredPrefs.hudLandscapeX)
         // Excluded transient / internal keys must remain defaults
@@ -588,7 +602,7 @@ class BackupRestoreSystemTest {
         val after = targetPrefs.userPreferencesFlow.first()
         // HUD restored:
         assertEquals(true, after.clickThroughOverlay)
-        assertEquals(HudBackdropStyle.GREY, after.hudBackdropStyle)
+        assertEquals(HudBackdropStyle.WHITE, after.hudBackdropStyle)
         assertEquals(42, after.hudPortraitX)
         assertEquals(120, after.hudLandscapeX)
         // App Settings untouched:
@@ -1031,7 +1045,7 @@ class BackupRestoreSystemTest {
         assertEquals(OverlayAnimationStyle.SMOOTH_SLIDE.name, migratedPrefs.animationStyle)
         assertEquals(500L, newV270Prefs.getTrackOffsetFlow("queen - bohemian rhapsody").first())
         assertEquals(true, migratedPrefs.clickThroughOverlay)
-        assertEquals(HudBackdropStyle.GREY, migratedPrefs.hudBackdropStyle)
+        assertEquals(HudBackdropStyle.WHITE, migratedPrefs.hudBackdropStyle)
         assertEquals(0xFFFFD166.toInt(), migratedPrefs.hudActiveLyricColor)
         assertEquals(listOf(0xFF00E5FF.toInt()), migratedPrefs.hudCustomColors)
         assertEquals(42, migratedPrefs.hudPortraitX)

@@ -106,34 +106,83 @@ object HudPositioningEngine {
     const val DEFAULT_PORTRAIT_WIDTH_PX = 850
     const val DEFAULT_PORTRAIT_HEIGHT_PX = 130
 
+    const val MIN_HUD_SIZE_DP = 30f
     private const val MIN_WIDTH_DP = 100f
-    private const val MIN_HEIGHT_DP = 24f
+    private const val MIN_HEIGHT_DP = MIN_HUD_SIZE_DP
     private const val DEFAULT_LANDSCAPE_MIN_WIDTH_DP = 240f
     private const val DEFAULT_LANDSCAPE_MAX_WIDTH_DP = 440f
     private const val DEFAULT_LANDSCAPE_HEIGHT_DP = 52f
     private const val DEFAULT_LANDSCAPE_TOP_MARGIN_DP = 12f
 
     fun computeMinBackdropHeightPx(prefs: UserPreferences, density: Float): Int {
-        if (!prefs.hudBackdropEnabled) return 0
-        val safeDensity = density.coerceAtLeast(0.75f)
-        val textPx = prefs.overlayTextSizeSp.coerceIn(6f, 36f) * safeDensity
-        val vertPadPx = prefs.hudBackdropVerticalPaddingDp.coerceIn(0, 24) * safeDensity * 2f
-        return kotlin.math.round(textPx * 2.2f + vertPadPx + 16f * safeDensity).toInt().coerceAtLeast(0)
+        return 0
     }
 
     fun computeMinBackdropHeightPx(
         prefs: UserPreferences,
         displayMetrics: android.util.DisplayMetrics
     ): Int {
-        if (!prefs.hudBackdropEnabled) return 0
-        val safeDensity = displayMetrics.density.coerceAtLeast(0.75f)
-        val textPx = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_SP,
-            prefs.overlayTextSizeSp,
-            displayMetrics
+        return 0
+    }
+
+    /**
+     * Returns bounds only when they were calculated from valid metrics for the requested
+     * orientation. In particular, callers must not pass dimensions swapped from another
+     * orientation and treat them as observed safe geometry.
+     */
+    fun resolveBoundsForObservedGeometry(
+        profile: HudOverlayProfile,
+        geometry: HudDisplayGeometry,
+        orientation: HudOrientation,
+        minBackdropHeightPx: Int = 0
+    ): HudResolvedBounds? {
+        if (!hasValidObservedGeometry(geometry, orientation)) return null
+
+        val bounds = resolveBounds(profile, geometry, minBackdropHeightPx)
+        val constraints = bounds.constraints
+        val constraintsAreValid = constraints.minX <= constraints.maxX &&
+            constraints.minY <= constraints.maxY &&
+            constraints.minWidthPx <= constraints.maxWidthPx &&
+            constraints.minHeightPx <= constraints.maxHeightPx
+        val boundsAreSafe = bounds.x >= geometry.minSafeX &&
+            bounds.y >= 0 &&
+            bounds.x + bounds.widthPx <= geometry.maxSafeRight &&
+            bounds.y + bounds.effectiveHeightPx <= geometry.maxSafeBottom
+
+        return bounds.takeIf { constraintsAreValid && boundsAreSafe }
+    }
+
+    fun hasValidObservedGeometry(
+        geometry: HudDisplayGeometry,
+        orientation: HudOrientation
+    ): Boolean {
+        if (geometry.orientation != orientation) return false
+        if (geometry.windowWidthPx <= 0 || geometry.windowHeightPx <= 0) return false
+        if (!geometry.density.isFinite() || geometry.density <= 0f) return false
+
+        val insets = listOf(
+            geometry.cutoutLeftPx, geometry.cutoutTopPx, geometry.cutoutRightPx, geometry.cutoutBottomPx,
+            geometry.navLeftPx, geometry.navTopPx, geometry.navRightPx, geometry.navBottomPx,
+            geometry.statusTopPx
         )
-        val vertPadPx = prefs.hudBackdropVerticalPaddingDp.coerceIn(0, 24) * safeDensity * 2f
-        return kotlin.math.round(textPx * 2.2f + vertPadPx + 16f * safeDensity).toInt().coerceAtLeast(0)
+        if (insets.any { it < 0 }) return false
+
+        val leftInsets = maxOf(geometry.cutoutLeftPx, geometry.navLeftPx)
+        val rightInsets = maxOf(geometry.cutoutRightPx, geometry.navRightPx)
+        val topInsets = maxOf(geometry.cutoutTopPx, geometry.navTopPx, geometry.statusTopPx)
+        val bottomInsets = maxOf(geometry.cutoutBottomPx, geometry.navBottomPx)
+        if (leftInsets > geometry.windowWidthPx || rightInsets > geometry.windowWidthPx ||
+            topInsets > geometry.windowHeightPx || bottomInsets > geometry.windowHeightPx ||
+            leftInsets + rightInsets >= geometry.windowWidthPx ||
+            topInsets + bottomInsets >= geometry.windowHeightPx
+        ) return false
+
+        return geometry.minSafeX in 0 until geometry.windowWidthPx &&
+            geometry.maxSafeRight in 1..geometry.windowWidthPx &&
+            geometry.minSafeX < geometry.maxSafeRight &&
+            geometry.safeTopInsetPx in 0 until geometry.windowHeightPx &&
+            geometry.maxSafeBottom in 1..geometry.windowHeightPx &&
+            geometry.safeTopInsetPx < geometry.maxSafeBottom
     }
 
     fun computeConstraints(
@@ -144,16 +193,10 @@ object HudPositioningEngine {
     ): HudBoundsConstraints {
         val safeDensity = geometry.density.coerceAtLeast(0.75f)
         val maxWidthPx = geometry.safeWidthPx.coerceAtLeast(1)
-        val minWidthPx = minOf(
-            kotlin.math.round(MIN_WIDTH_DP * safeDensity).toInt().coerceAtLeast(120),
-            maxWidthPx
-        )
+        val minWidthPx = minOf(kotlin.math.round(MIN_WIDTH_DP * safeDensity).toInt().coerceAtLeast(1), maxWidthPx)
 
         val maxHeightPx = geometry.usableHeightForClampingPx.coerceAtLeast(1)
-        val baseMinHeightPx = minOf(
-            kotlin.math.round(MIN_HEIGHT_DP * safeDensity).toInt().coerceAtLeast(40),
-            maxHeightPx
-        )
+        val baseMinHeightPx = minOf(kotlin.math.round(MIN_HEIGHT_DP * safeDensity).toInt().coerceAtLeast(1), maxHeightPx)
         val minHeightPx = maxOf(baseMinHeightPx, minBackdropHeightPx).coerceAtMost(maxHeightPx)
 
         val clampedW = currentWidthPx.coerceIn(minWidthPx, maxWidthPx)
@@ -185,17 +228,11 @@ object HudPositioningEngine {
     ): HudResolvedBounds {
         val safeDensity = geometry.density.coerceAtLeast(0.75f)
         val maxWidthPx = geometry.safeWidthPx.coerceAtLeast(1)
-        val minWidthPx = minOf(
-            kotlin.math.round(MIN_WIDTH_DP * safeDensity).toInt().coerceAtLeast(120),
-            maxWidthPx
-        )
+        val minWidthPx = minOf(kotlin.math.round(MIN_WIDTH_DP * safeDensity).toInt().coerceAtLeast(1), maxWidthPx)
         val resolvedWidth = profile.widthPx.coerceIn(minWidthPx, maxWidthPx)
 
         val maxHeightPx = geometry.usableHeightForClampingPx.coerceAtLeast(1)
-        val baseMinHeightPx = minOf(
-            kotlin.math.round(MIN_HEIGHT_DP * safeDensity).toInt().coerceAtLeast(40),
-            maxHeightPx
-        )
+        val baseMinHeightPx = minOf(kotlin.math.round(MIN_HEIGHT_DP * safeDensity).toInt().coerceAtLeast(1), maxHeightPx)
         val resolvedHeight = profile.heightPx.coerceIn(baseMinHeightPx, maxHeightPx)
         val effectiveHeight = maxOf(resolvedHeight, minBackdropHeightPx)
             .coerceIn(baseMinHeightPx, maxHeightPx)
@@ -233,7 +270,7 @@ object HudPositioningEngine {
 
         val maxWidthPx = geometry.safeWidthPx.coerceAtLeast(1)
         val minWidthPx = minOf(
-            kotlin.math.round(MIN_WIDTH_DP * safeDensity).toInt().coerceAtLeast(120),
+            kotlin.math.round(MIN_WIDTH_DP * safeDensity).toInt().coerceAtLeast(1),
             maxWidthPx
         )
         val widthPx = kotlin.math.round(targetWidthDp * safeDensity).toInt()
@@ -246,7 +283,7 @@ object HudPositioningEngine {
 
         val maxAllowedHeightPx = geometry.usableHeightForClampingPx.coerceAtLeast(1)
         val minHeightPx = minOf(
-            kotlin.math.round(MIN_HEIGHT_DP * safeDensity).toInt().coerceAtLeast(40),
+            kotlin.math.round(MIN_HEIGHT_DP * safeDensity).toInt().coerceAtLeast(1),
             maxAllowedHeightPx
         )
         val heightPx = maxOf(rawHeightPx, minBackdropHeightPx).coerceIn(minHeightPx, maxAllowedHeightPx)
@@ -346,6 +383,43 @@ object HudPositioningEngine {
 
 object HudDisplayMetricsProvider {
 
+    private val observedGeometryByOrientation = mutableMapOf<HudOrientation, HudDisplayGeometry>()
+    private var observedDisplaySizeKey: Pair<Int, Int>? = null
+    private var observedDensity: Float? = null
+
+    /** Returns a previously measured geometry only; it never synthesizes another orientation. */
+    @Synchronized
+    fun getObservedGeometry(orientation: HudOrientation): HudDisplayGeometry? {
+        return observedGeometryByOrientation[orientation]?.takeIf {
+            HudPositioningEngine.hasValidObservedGeometry(it, orientation)
+        }
+    }
+
+    @Synchronized
+    private fun rememberObservedGeometry(geometry: HudDisplayGeometry) {
+        val sizeKey = minOf(geometry.windowWidthPx, geometry.windowHeightPx) to
+            maxOf(geometry.windowWidthPx, geometry.windowHeightPx)
+        if (observedDisplaySizeKey != null && observedDisplaySizeKey != sizeKey ||
+            observedDensity != null && observedDensity != geometry.density
+        ) {
+            observedGeometryByOrientation.clear()
+        }
+
+        val priorSameOrientation = observedGeometryByOrientation[geometry.orientation]
+        if (priorSameOrientation != null && priorSameOrientation != geometry) {
+            // A metrics or inset change in a measured orientation invalidates the other sample.
+            observedGeometryByOrientation.remove(
+                if (geometry.orientation == HudOrientation.PORTRAIT) HudOrientation.LANDSCAPE
+                else HudOrientation.PORTRAIT
+            )
+        }
+        observedDisplaySizeKey = sizeKey
+        observedDensity = geometry.density
+        if (HudPositioningEngine.hasValidObservedGeometry(geometry, geometry.orientation)) {
+            observedGeometryByOrientation[geometry.orientation] = geometry
+        }
+    }
+
     fun getOverlayDisplayGeometry(
         context: Context,
         windowManager: WindowManager? = null,
@@ -430,7 +504,7 @@ object HudDisplayMetricsProvider {
             statusTop = maxOf(statusTop, status.top)
         }
 
-        return HudDisplayGeometry(
+        val geometry = HudDisplayGeometry(
             windowWidthPx = windowWidthPx,
             windowHeightPx = windowHeightPx,
             density = density,
@@ -444,6 +518,8 @@ object HudDisplayMetricsProvider {
             navBottomPx = navBottom,
             statusTopPx = statusTop
         )
+        rememberObservedGeometry(geometry)
+        return geometry
     }
 
     @Suppress("DEPRECATION")

@@ -4,6 +4,7 @@ import android.app.*
 import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
+import android.graphics.RectF
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
@@ -24,6 +25,8 @@ import com.example.R
 import com.example.data.preferences.ThemePreset
 import android.graphics.Bitmap
 import com.example.ui.components.MinimalOverlayView
+import com.example.ui.components.LiveHudBackdropWindow
+import com.example.data.preferences.HudBlurSettings
 import com.example.ui.components.loadArtworkBitmapSafely
 import com.example.ui.theme.*
 import kotlinx.coroutines.*
@@ -36,6 +39,20 @@ class OverlayService : Service() {
     private var windowManager: WindowManager? = null
     private var overlayView: MinimalOverlayView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
+    private var liveBackdropWindow: LiveHudBackdropWindow? = null
+    private var crossWindowBlurEnabled = false
+    private var blurAvailabilityListenerRegistered = false
+    private val lastBackdropRect = RectF()
+    private val backdropScreenRect = RectF()
+    private val backdropTransform = android.graphics.Matrix()
+    private var hasLastBackdropRect = false
+    private var lastBackdropRadiusPx = 0f
+    private var lastBackdropColor = android.graphics.Color.TRANSPARENT
+    private var lastBackdropAlpha = 0
+    private val blurAvailabilityListener = java.util.function.Consumer<Boolean> { enabled ->
+        crossWindowBlurEnabled = enabled
+        applyLiveBackdropState()
+    }
 
     private lateinit var playbackManager: MediaPlaybackManager
     private lateinit var customFontRepository: com.example.data.fonts.CustomFontRepository
@@ -71,14 +88,24 @@ class OverlayService : Service() {
         override fun onDisplayRemoved(displayId: Int) = Unit
         override fun onDisplayChanged(displayId: Int) {
             refreshDisplayGeometry()
+            liveBackdropWindow?.refreshScreenCoordinateOffset()
+            liveBackdropWindow?.refreshBlurSurface()
         }
     }
 
     private val screenReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                Intent.ACTION_SCREEN_OFF -> overlayView?.setScreenOn(false)
-                Intent.ACTION_SCREEN_ON -> overlayView?.setScreenOn(true)
+                Intent.ACTION_SCREEN_OFF -> {
+                    overlayView?.setScreenOn(false)
+                    liveBackdropWindow?.clearBackdrop()
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    overlayView?.setScreenOn(true)
+                    overlayView?.invalidate()
+                    liveBackdropWindow?.refreshBlurSurface()
+                    applyLiveBackdropState()
+                }
             }
         }
     }
@@ -121,6 +148,7 @@ class OverlayService : Service() {
             overlayView?.cancelActiveDrag()
         }
         refreshDisplayGeometry()
+        liveBackdropWindow?.refreshScreenCoordinateOffset()
     }
 
     override fun onCreate() {
@@ -151,6 +179,7 @@ class OverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        liveBackdropWindow?.refreshBlurSurface()
         when (intent?.action) {
             ACTION_TOGGLE_DRAG_MODE -> {
                 if (isClickThroughMode || isInteractionLocked) {
@@ -227,6 +256,14 @@ class OverlayService : Service() {
             },
             onTripleTapRequested = {
                 openMainActivityFromOverlay()
+            },
+            onBackdropGeometryChanged = { rect, cornerRadiusPx, color, alpha ->
+                hasLastBackdropRect = rect != null && !rect.isEmpty
+                if (rect != null && !rect.isEmpty) lastBackdropRect.set(rect) else lastBackdropRect.setEmpty()
+                lastBackdropRadiusPx = cornerRadiusPx
+                lastBackdropColor = color
+                lastBackdropAlpha = alpha
+                applyLiveBackdropState()
             }
         ).apply {
             activeOrientation = initialGeometry.orientation
@@ -254,9 +291,24 @@ class OverlayService : Service() {
         lastTargetVisible = null
 
         try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // Add the backdrop window first so the existing touchable HUD is always above it.
+                try {
+                    val backdropWindow = LiveHudBackdropWindow(
+                        this,
+                        resolveOverlayCutoutMode(Build.VERSION.SDK_INT)
+                    )
+                    backdropWindow.showUnderHud()
+                    liveBackdropWindow = backdropWindow
+                } catch (blurWindowError: Exception) {
+                    android.util.Log.w("OverlayService", "Native HUD blur window unavailable; using tinted backdrop", blurWindowError)
+                }
+            }
             wm.addView(view, params)
         } catch (e: Exception) {
             android.util.Log.e("OverlayService", "Failed to add overlay view: ${e.message}")
+            try { liveBackdropWindow?.dismiss() } catch (_: Exception) { }
+            liveBackdropWindow = null
         }
     }
 
@@ -279,6 +331,8 @@ class OverlayService : Service() {
             view.cancelActiveDrag()
             view.visibility = android.view.View.GONE
             view.alpha = 0f
+            liveBackdropWindow?.setBackdropWindowAlpha(0f)
+            liveBackdropWindow?.clearBackdrop()
             view.scaleX = 0.97f
             view.scaleY = 0.97f
             view.stopLoop()
@@ -317,6 +371,7 @@ class OverlayService : Service() {
             view.alpha = startAlpha
             view.scaleX = startScale
             view.scaleY = startScale
+            liveBackdropWindow?.setBackdropWindowAlpha(startAlpha)
 
             val remaining = (1f - startAlpha).coerceIn(0f, 1f)
             val animDuration = kotlin.math.round(FADE_IN_DURATION_MS.toDouble() * remaining.toDouble()).toLong().coerceIn(30L, FADE_IN_DURATION_MS)
@@ -330,6 +385,7 @@ class OverlayService : Service() {
                     val currentA = startAlpha + (1.0f - startAlpha) * frac
                     val currentS = startScale + (1.0f - startScale) * frac
                     view.alpha = currentA
+                    liveBackdropWindow?.setBackdropWindowAlpha(currentA)
                     view.scaleX = currentS
                     view.scaleY = currentS
                 }
@@ -337,6 +393,7 @@ class OverlayService : Service() {
                     override fun onAnimationEnd(animation: android.animation.Animator) {
                         if (isFadingIn) {
                             view.alpha = 1.0f
+                            liveBackdropWindow?.setBackdropWindowAlpha(1f)
                             view.scaleX = 1.0f
                             view.scaleY = 1.0f
                             isFadingIn = false
@@ -371,6 +428,8 @@ class OverlayService : Service() {
             if (view.visibility != android.view.View.VISIBLE || view.alpha <= 0.01f) {
                 view.visibility = android.view.View.GONE
                 view.alpha = 0f
+                liveBackdropWindow?.setBackdropWindowAlpha(0f)
+                liveBackdropWindow?.clearBackdrop()
                 view.scaleX = 0.97f
                 view.scaleY = 0.97f
                 return
@@ -395,6 +454,7 @@ class OverlayService : Service() {
                     val currentA = startAlpha + (0.0f - startAlpha) * frac
                     val currentS = startScale + (0.97f - startScale) * frac
                     view.alpha = currentA
+                    liveBackdropWindow?.setBackdropWindowAlpha(currentA)
                     view.scaleX = currentS
                     view.scaleY = currentS
                 }
@@ -403,6 +463,8 @@ class OverlayService : Service() {
                         if (isFadingOut) {
                             view.visibility = android.view.View.GONE
                             view.alpha = 0f
+                            liveBackdropWindow?.setBackdropWindowAlpha(0f)
+                            liveBackdropWindow?.clearBackdrop()
                             view.scaleX = 0.97f
                             view.scaleY = 0.97f
                             view.stopLoop()
@@ -444,6 +506,67 @@ class OverlayService : Service() {
             view.invalidate()
             view.startLoopIfNeeded()
         } catch (_: Exception) {}
+    }
+
+    private fun isLiveBlurEffective(prefs: com.example.data.preferences.UserPreferences): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            prefs.hudBackdropStyle == com.example.data.preferences.HudBackdropStyle.FROSTED &&
+            prefs.hudBackdropEnabled &&
+            crossWindowBlurEnabled
+
+    private fun updateBlurAvailabilityListener(required: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            crossWindowBlurEnabled = false
+            applyLiveBackdropState()
+            return
+        }
+        val wm = windowManager ?: return
+        if (required && !blurAvailabilityListenerRegistered) {
+            try {
+                crossWindowBlurEnabled = wm.isCrossWindowBlurEnabled
+                wm.addCrossWindowBlurEnabledListener(mainExecutor, blurAvailabilityListener)
+                blurAvailabilityListenerRegistered = true
+            } catch (e: RuntimeException) {
+                crossWindowBlurEnabled = false
+                android.util.Log.w("OverlayService", "Cross-window blur availability listener unavailable", e)
+            }
+        } else if (!required && blurAvailabilityListenerRegistered) {
+            try { wm.removeCrossWindowBlurEnabledListener(blurAvailabilityListener) } catch (_: RuntimeException) { }
+            blurAvailabilityListenerRegistered = false
+            crossWindowBlurEnabled = false
+        }
+        applyLiveBackdropState()
+    }
+
+    private fun applyLiveBackdropState() {
+        val view = overlayView ?: return
+        val blurWindow = liveBackdropWindow ?: return
+        blurWindow.setBackdropWindowAlpha(view.alpha)
+        val enabled = isLiveBlurEffective(currentPrefs) && view.isShown && view.alpha > 0f
+        val wasEnabled = view.nativeBackdropEnabled
+        view.nativeBackdropEnabled = enabled
+        if (wasEnabled != enabled) view.invalidate()
+        if (!enabled) {
+            blurWindow.clearBackdrop()
+            return
+        }
+        if (!hasLastBackdropRect || lastBackdropRect.isEmpty) {
+            blurWindow.clearBackdrop()
+            return
+        }
+        backdropScreenRect.set(lastBackdropRect)
+        backdropTransform.reset()
+        view.transformMatrixToGlobal(backdropTransform)
+        backdropTransform.mapRect(backdropScreenRect)
+        val screenRadius = backdropTransform.mapRadius(lastBackdropRadiusPx)
+        val radiusPx = HudBlurSettings.toRadiusPx(currentPrefs.hudBlurIntensityDp, resources.displayMetrics.density)
+        blurWindow.updateBackdrop(
+            screenRect = backdropScreenRect,
+            radiusPx = screenRadius,
+            tintColor = lastBackdropColor,
+            tintAlpha = lastBackdropAlpha,
+            blurRadiusPx = radiusPx
+        )
     }
 
     private fun openMainActivityFromOverlay() {
@@ -728,11 +851,22 @@ class OverlayService : Service() {
                         view.textSizeSp = prefs.overlayTextSizeSp
                         view.textOpacity = prefs.overlayTextOpacity
                         view.hudBackdropEnabled = prefs.hudBackdropEnabled
+                        view.nativeBackdropEnabled = isLiveBlurEffective(prefs)
                         view.hudBackdropStyle = prefs.hudBackdropStyle.name
                         view.hudBackdropOpacity = prefs.hudBackdropOpacity
                         view.hudBackdropCornerRadiusDp = prefs.hudBackdropCornerRadiusDp.toFloat()
                         view.hudBackdropHorizontalPaddingDp = prefs.hudBackdropHorizontalPaddingDp.toFloat()
                         view.hudBackdropVerticalPaddingDp = prefs.hudBackdropVerticalPaddingDp.toFloat()
+                        view.hudBackdropAdvancedPadding = prefs.hudBackdropAdvancedPadding
+                        view.hudBackdropLeftPaddingDp = prefs.hudBackdropLeftPaddingDp.toFloat()
+                        view.hudBackdropRightPaddingDp = prefs.hudBackdropRightPaddingDp.toFloat()
+                        view.hudBackdropTopPaddingDp = prefs.hudBackdropTopPaddingDp.toFloat()
+                        view.hudBackdropBottomPaddingDp = prefs.hudBackdropBottomPaddingDp.toFloat()
+                        view.glassFinishEnabled = prefs.glassFinishEnabled
+                        view.glassRimEnabled = prefs.glassRimEnabled
+                        view.glassRimIntensity = prefs.glassRimIntensity
+                        view.glassShadowEnabled = prefs.glassShadowEnabled
+                        view.glassShadowIntensity = prefs.glassShadowIntensity
                         val resolvedAccent = resolveHudAccentColors(prefs, dynamicAccentResult)
                         view.activeLyricColor = resolvedAccent.activeLyricColor
                         view.dynamicGlowColor = resolvedAccent.dynamicGlowColor
@@ -763,6 +897,11 @@ class OverlayService : Service() {
                             resolveThemePrimaryColor(prefs.themePreset).toArgb()
                         }
                         view.primaryColor = resolvedPrimary
+                        updateBlurAvailabilityListener(
+                            prefs.hudBackdropStyle == com.example.data.preferences.HudBackdropStyle.FROSTED &&
+                                prefs.hudBackdropEnabled
+                        )
+                        applyLiveBackdropState()
 
                         // Synchronize click-through and drag modes when preferences load or change
                         val effectiveDrag = resolveEffectiveDragMode(
@@ -970,6 +1109,7 @@ class OverlayService : Service() {
         try {
             displayManager?.unregisterDisplayListener(displayListener)
         } catch (_: Exception) {}
+        updateBlurAvailabilityListener(false)
         try {
             unregisterReceiver(screenReceiver)
         } catch (_: Exception) {}
@@ -981,6 +1121,8 @@ class OverlayService : Service() {
             } catch (_: Exception) {}
         }
         overlayView = null
+        try { liveBackdropWindow?.dismiss() } catch (_: Exception) { }
+        liveBackdropWindow = null
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -1055,7 +1197,9 @@ class OverlayService : Service() {
             prefs: com.example.data.preferences.UserPreferences
         ): Int {
             if (!prefs.hudBackdropEnabled ||
-                prefs.hudBackdropStyle != com.example.data.preferences.HudBackdropStyle.GREY ||
+                (prefs.hudBackdropStyle != com.example.data.preferences.HudBackdropStyle.GREY &&
+                    prefs.hudBackdropStyle != com.example.data.preferences.HudBackdropStyle.WHITE &&
+                    prefs.hudBackdropStyle != com.example.data.preferences.HudBackdropStyle.FROSTED) ||
                 prefs.hudBackdropOpacity < com.example.ui.components.HudColorSystem.MIN_BACKDROP_EVALUATION_OPACITY
             ) {
                 return com.example.ui.components.HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR
@@ -1100,7 +1244,9 @@ class OverlayService : Service() {
                 backdropOpacity = prefs.hudBackdropOpacity
             )
             val effectiveBg = if (prefs.hudBackdropEnabled &&
-                prefs.hudBackdropStyle == com.example.data.preferences.HudBackdropStyle.GREY &&
+                (prefs.hudBackdropStyle == com.example.data.preferences.HudBackdropStyle.GREY ||
+                    prefs.hudBackdropStyle == com.example.data.preferences.HudBackdropStyle.WHITE ||
+                    prefs.hudBackdropStyle == com.example.data.preferences.HudBackdropStyle.FROSTED) &&
                 prefs.hudBackdropOpacity >= com.example.ui.components.HudColorSystem.MIN_BACKDROP_EVALUATION_OPACITY
             ) {
                 com.example.ui.components.HudColorSystem.effectiveBackdropColor(

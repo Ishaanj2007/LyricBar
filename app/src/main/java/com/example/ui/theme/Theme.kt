@@ -8,6 +8,9 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import com.example.data.preferences.FontOption
@@ -255,12 +258,21 @@ fun resolveThemePrimaryColor(themePreset: ThemePreset): Color {
     return resolveThemeScheme(themePreset).primary
 }
 
+/**
+ * Exposes whether the user enabled app-wide Bold Titles so custom title components
+ * can follow the active theme preference cleanly.
+ */
+val LocalAppBoldTitles = compositionLocalOf { false }
+
 @Composable
 fun MyApplicationTheme(
     useWallpaperDynamicColor: Boolean = false,
     themePreset: ThemePreset = ThemePreset.ROSE_QUARTZ,
     themeMode: ThemeMode = ThemeMode.DARK,
     fontOption: FontOption = FontOption.POPPINS,
+    appFontOption: FontOption = FontOption.INTER,
+    appCustomFontPath: String? = null,
+    appBoldTitles: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val context = LocalContext.current
@@ -273,10 +285,19 @@ fun MyApplicationTheme(
         getPreviewColorScheme(themePreset, isDark = true)
     }
 
-    // App-wide UI uses stable AppStandardTypography; fontOption applies to lyric displays
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = AppStandardTypography,
-        content = content
-    )
+    val appTypography = remember(appFontOption, appCustomFontPath, appBoldTitles) {
+        resolveAppTypography(
+            fontOption = appFontOption,
+            customFontPath = appCustomFontPath,
+            boldTitles = appBoldTitles
+        )
+    }
+
+    CompositionLocalProvider(LocalAppBoldTitles provides appBoldTitles) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = appTypography,
+            content = content
+        )
+    }
 }

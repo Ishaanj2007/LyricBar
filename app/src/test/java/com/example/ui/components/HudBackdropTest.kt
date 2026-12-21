@@ -254,7 +254,7 @@ class HudBackdropTest {
 
         val saved = repository.userPreferencesFlow.first()
         assertTrue(saved.hudBackdropEnabled)
-        assertEquals(HudBackdropStyle.GREY, saved.hudBackdropStyle)
+        assertEquals(HudBackdropStyle.WHITE, saved.hudBackdropStyle)
         assertEquals(0.40f, saved.hudBackdropOpacity, 0.001f)
         assertEquals(26, saved.hudBackdropCornerRadiusDp)
         assertEquals(24, saved.hudBackdropHorizontalPaddingDp)
@@ -699,5 +699,31 @@ class HudBackdropTest {
         assertEquals(3.0, HudColorSystem.MIN_ACTIVE_LYRIC_CONTRAST, 0.001)
         assertEquals(2.2, HudColorSystem.MIN_INACTIVE_LYRIC_CONTRAST, 0.001)
         assertEquals(4.5, HudColorSystem.MIN_DYNAMIC_ACCENT_CONTRAST, 0.001)
+    }
+
+    @Test
+    fun `MinimalOverlayView glass properties guard equality and invalidate without refraction`() {
+        fun readProjectFile(path: String): String {
+            val rootRelative = java.io.File("app/$path")
+            val moduleRelative = java.io.File(path)
+            return (if (rootRelative.exists()) rootRelative else moduleRelative).readText()
+        }
+        val overlaySource = readProjectFile("src/main/java/com/example/ui/components/MinimalOverlayView.kt")
+        val previewSource = readProjectFile("src/main/java/com/example/ui/screens/SettingsExperienceComponents.kt")
+
+        listOf(overlaySource, previewSource).forEach { source ->
+            assertFalse("Refraction must be removed from rendering code", source.contains("refract", ignoreCase = true))
+        }
+
+        listOf(
+            "glassFinishEnabled",
+            "glassRimEnabled",
+            "glassRimIntensity",
+            "glassShadowEnabled",
+            "glassShadowIntensity"
+        ).forEach { prop ->
+            val pattern = Regex("""var\s+$prop\s*=\s*[^\r\n]+\r?\n\s*set\(value\)\s*\{\r?\n\s*if\s*\(field\s*==\s*value\)\s*return\r?\n\s*field\s*=\s*value\r?\n\s*invalidate\(\)""")
+            assertTrue("Property $prop must have an equality-guarded invalidate() setter", pattern.containsMatchIn(overlaySource))
+        }
     }
 }

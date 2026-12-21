@@ -114,6 +114,13 @@ class CompositeLyricsRepository internal constructor(
             .toSet()
     }
 
+    @Volatile
+    private var historySavingGate: () -> Boolean = { true }
+
+    internal fun setHistorySavingGate(gate: () -> Boolean) {
+        historySavingGate = gate
+    }
+
     val songHistory: Flow<List<SongHistoryEntity>> = historyDao.getRecentHistory()
 
     internal fun getProviders(): List<LyricsProvider> = providers
@@ -680,7 +687,13 @@ class CompositeLyricsRepository internal constructor(
         ) {
             return@withContext
         }
+        if (!historySavingGate()) {
+            return@withContext
+        }
         try {
+            if (!historySavingGate()) {
+                return@withContext
+            }
             historyDao.insertHistory(
                 SongHistoryEntity(
                     key = identityKey,

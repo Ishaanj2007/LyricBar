@@ -25,71 +25,132 @@ class SettingsScreenStateTest {
     val tempFolder = TemporaryFolder()
 
     @Test
-    fun `all settings accordion sections start closed on initial open and reopen`() {
-        val initialOpen = SettingsAccordionState.initialExpandedSections()
-        assertTrue("Every Settings section must start closed", initialOpen.isEmpty())
-        assertFalse(SettingsAccordionState.SECTION_OVERLAY in initialOpen)
-        assertFalse(SettingsAccordionState.SECTION_HUD_BACKDROP in initialOpen)
-        assertFalse(SettingsAccordionState.SECTION_THEME in initialOpen)
-        assertFalse(SettingsAccordionState.SECTION_TYPOGRAPHY in initialOpen)
-        assertFalse(SettingsAccordionState.SECTION_LYRICS_PROVIDER in initialOpen)
-
-        // Simulating user opening sections then leaving Settings and reopening Settings:
-        var activeSession = initialOpen
-        activeSession = SettingsAccordionState.toggleSection(activeSession, SettingsAccordionState.SECTION_HUD_BACKDROP)
-        assertEquals(setOf(SettingsAccordionState.SECTION_HUD_BACKDROP), activeSession)
-
-        val reopenedSession = SettingsAccordionState.initialExpandedSections()
-        assertTrue("Reopening Settings must not restore prior expanded sections", reopenedSession.isEmpty())
+    fun `new Settings categories default to floating and appearance and expand independently`() {
+        var expanded = SettingsCategoryState.newUserDefaults
+        assertEquals(emptySet<String>(), expanded)
+        expanded = SettingsCategoryState.toggle(expanded, "floating")
+        expanded = SettingsCategoryState.toggle(expanded, "appearance")
+        expanded = SettingsCategoryState.toggle(expanded, "providers")
+        assertTrue("Multiple categories remain expanded", "appearance" in expanded && "providers" in expanded)
+        expanded = SettingsCategoryState.toggle(expanded, "floating")
+        assertFalse("Collapsing one category leaves others open", "floating" in expanded)
+        assertTrue("All six category keys are unique", SettingsCategoryState.allKeys.distinct().size == 6)
+        assertEquals("v2:", SettingsCategoryState.encode(SettingsCategoryState.newUserDefaults))
     }
 
     @Test
-    fun `hud backdrop is registered as a dedicated settings section key`() {
-        val keys = SettingsAccordionState.ALL_SECTION_KEYS
-        assertEquals(12, keys.size)
-        assertEquals(keys.size, keys.distinct().size)
-        assertTrue(SettingsAccordionState.SECTION_OVERLAY in keys)
-        assertTrue(SettingsAccordionState.SECTION_HUD_BACKDROP in keys)
-        assertTrue(SettingsAccordionState.SECTION_BACKUP_RESTORE in keys)
-        assertTrue(SettingsAccordionState.SECTION_FEEDBACK in keys)
+    fun `category expansion state survives tab recreation and rejects unknown category keys`() {
+        val selected = setOf("appearance", "providers", "advanced")
+        val savedState = SettingsCategoryState.encode(selected)
+
+        // SettingsScreen receives this state from the stable MainActivity owner after tab changes.
+        val restoredOnReturn = SettingsCategoryState.decode(savedState)
+
+        assertEquals(setOf("appearance", "providers", "advanced"), restoredOnReturn)
         assertEquals(
-            "HUD Backdrop section should sit right after Floating Overlay & Timeline",
-            keys.indexOf(SettingsAccordionState.SECTION_OVERLAY) + 1,
-            keys.indexOf(SettingsAccordionState.SECTION_HUD_BACKDROP)
+            setOf("floating", "appearance", "animation", "lyrics", "providers", "advanced"),
+            SettingsCategoryState.decode("floating,appearance,colors,lyrics,providers,advanced,unknown")
         )
-    }
-
-    @Test
-    fun `toggling any accordion section is strictly independent`() {
-        var expanded = SettingsAccordionState.initialExpandedSections()
-
-        expanded = SettingsAccordionState.toggleSection(expanded, SettingsAccordionState.SECTION_HUD_BACKDROP)
-        assertEquals(setOf(SettingsAccordionState.SECTION_HUD_BACKDROP), expanded)
-        assertFalse(SettingsAccordionState.SECTION_OVERLAY in expanded)
-        assertFalse(SettingsAccordionState.SECTION_TYPOGRAPHY in expanded)
-
-        expanded = SettingsAccordionState.toggleSection(expanded, SettingsAccordionState.SECTION_TYPOGRAPHY)
+        assertEquals(setOf("appearance"), SettingsCategoryState.decode("colors"))
+        assertEquals(setOf("animation", "lyrics"), SettingsCategoryState.decode("lyrics"))
         assertEquals(
-            setOf(SettingsAccordionState.SECTION_HUD_BACKDROP, SettingsAccordionState.SECTION_TYPOGRAPHY),
-            expanded
+            setOf("floating", "lyrics"),
+            SettingsCategoryState.decode(SettingsCategoryState.encode(setOf("floating", "lyrics")))
         )
-
-        expanded = SettingsAccordionState.toggleSection(expanded, SettingsAccordionState.SECTION_HUD_BACKDROP)
-        assertEquals(setOf(SettingsAccordionState.SECTION_TYPOGRAPHY), expanded)
+        assertTrue(SettingsCategoryState.decode("").isEmpty())
+        assertTrue(SettingsCategoryState.decode("v2:").isEmpty())
     }
 
     @Test
-    fun `expand all and collapse all toggle cleanly across all sections including hud backdrop`() {
-        var expanded = SettingsAccordionState.initialExpandedSections()
-        assertFalse(SettingsAccordionState.isAllExpanded(expanded))
+    fun `all categories expand together and collapse without changing defaults`() {
+        val allExpandedSet = SettingsCategoryState.toggleAll(SettingsCategoryState.newUserDefaults)
+        assertTrue(SettingsCategoryState.isAllExpanded(allExpandedSet))
+        val allExpanded = SettingsCategoryState.encode(allExpandedSet)
+        assertEquals(SettingsCategoryState.allKeys.toSet(), SettingsCategoryState.decode(allExpanded))
+        val collapsed = SettingsCategoryState.toggleAll(SettingsCategoryState.decode(allExpanded))
+        assertTrue(collapsed.isEmpty())
+        assertFalse(SettingsCategoryState.isAllExpanded(collapsed))
+        assertEquals(SettingsCategoryState.newUserDefaults, SettingsCategoryState.decode(SettingsCategoryState.encode(SettingsCategoryState.newUserDefaults)))
+    }
 
-        expanded = SettingsAccordionState.toggleAllSections(expanded)
-        assertTrue(SettingsAccordionState.isAllExpanded(expanded))
-        assertEquals(SettingsAccordionState.ALL_SECTION_KEYS.toSet(), expanded)
+    @Test
+    fun `settings routes keep layout and backdrop controls out of expandable categories`() {
+        fun readSource(fileName: String): String {
+            val rootRelative = java.io.File("app/src/main/java/com/example/ui/screens/$fileName")
+            val moduleRelative = java.io.File("src/main/java/com/example/ui/screens/$fileName")
+            return (if (rootRelative.exists()) rootRelative else moduleRelative).readText()
+        }
+        val settings = readSource("SettingsScreen.kt")
+        val categoryStart = settings.indexOf("Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp))")
+        val categoryEnd = settings.indexOf("Spacer(modifier = Modifier.height(if (hasBottomNavPill)", categoryStart)
+        assertTrue("Main category container exists", categoryStart >= 0 && categoryEnd > categoryStart)
+        val categories = settings.substring(categoryStart, categoryEnd)
 
-        expanded = SettingsAccordionState.toggleAllSections(expanded)
-        assertFalse(SettingsAccordionState.isAllExpanded(expanded))
-        assertTrue(expanded.isEmpty())
+        val orderedCategories = listOf(
+            "category(\"floating\"",
+            "category(\"appearance\"",
+            "category(\"animation\"",
+            "category(\"lyrics\"",
+            "category(\"providers\"",
+            "category(\"advanced\""
+        )
+        val positions = orderedCategories.map(categories::indexOf)
+        assertTrue("All six categories remain on the main page", positions.all { it >= 0 })
+        assertEquals("The six categories retain the agreed order", positions.sorted(), positions)
+        assertFalse("HUD size/alignment are routed to HUD Layout", categories.contains("sectionSizeAlign("))
+        assertFalse("HUD position is routed to HUD Layout", categories.contains("sectionPosition("))
+        assertFalse("Backdrop controls are routed to Backdrop Adjustments", categories.contains("sectionHudBackdrop()"))
+        assertFalse("Duplicate standalone Backup & Restore section is removed", categories.contains("sectionBackupRestore()"))
+        assertFalse("Duplicate standalone Feedback Centre section is removed", categories.contains("sectionFeedback()"))
+        assertTrue("HUD Colors navigation row exists under Appearance", categories.contains("settings_open_hud_colors"))
+        assertTrue("Lyrics Animation is separated from Lyrics & Typography", categories.indexOf("sectionAnimation()") in categories.indexOf("category(\"animation\"") until categories.indexOf("category(\"lyrics\""))
+        assertTrue("Theme & Material Style moved into Advanced & Other", categories.indexOf("sectionTheme()") > categories.indexOf("category(\"advanced\""))
+        assertTrue(settings.contains("SettingsDestination.HUD_LAYOUT"))
+        assertTrue(settings.contains("SettingsDestination.BACKDROP_ADJUSTMENTS"))
+        assertTrue(settings.contains("SettingsDestination.HUD_COLORS"))
+        assertTrue(settings.contains("BackHandler(enabled = settingsDestination != null)"))
+        assertFalse("Custom appearance label beneath presets is removed", settings.contains("hud_visual_preset_status"))
+
+        // Text Contrast Shadow moved into Floating group
+        val shadowPos = settings.indexOf("text = \"Text Contrast Shadow\"")
+        val colorsGroupStart = settings.indexOf("if (group == OverlaySettingsGroup.COLORS)")
+        assertTrue("Text Contrast Shadow sits before COLORS group", shadowPos in 0 until colorsGroupStart)
+
+        val preview = readSource("SettingsExperienceComponents.kt")
+        assertTrue(preview.contains("Stay for the song"))
+        assertTrue(preview.contains("Until the morning"))
+        assertTrue(preview.contains("When the lights come on"))
+        assertTrue(preview.contains("Sample preview · Live blur may differ"))
+        assertTrue("Preview caption must stay compact with ellipsis", preview.contains("maxLines = 1") && preview.contains("overflow = TextOverflow.Ellipsis"))
+        assertTrue("Preview keeps its testTag and position callback", preview.contains("testTag(\"settings_hud_preview\")") && preview.contains("onGloballyPositioned"))
+        assertTrue("Preview draws no fill when backdrop is disabled", preview.contains("!backdropEnabled -> Modifier"))
+        assertFalse("Preview must not draw a fake grey fill when backdrop is off", preview.contains("surface.copy(alpha = 0.18f)"))
+        assertFalse("Destination scaffold must not mask Haze with opaque background", preview.contains(".background(MaterialTheme.colorScheme.background)"))
+        assertFalse("The sample preview must not depend on playback or the live overlay", preview.contains("currentLyrics") || preview.contains("OverlayService") || preview.contains("WindowManager"))
+
+        val about = readSource("AboutDeveloperSection.kt")
+        assertTrue(about.contains("developer_github_profile_link"))
+        assertTrue(about.contains("developer_source_code_link"))
+        assertTrue(about.contains("developer_feedback_centre_link"))
+        assertTrue("Backup & Restore sits inside About immediately after Links", about.indexOf("BackupRestoreSettingsContent(") > about.indexOf("developer_feedback_centre_link"))
+    }
+
+    @Test
+    fun `backdrop UI mode maps four modes and preserves legacy Grey to White`() {
+        assertEquals(BackdropUiMode.NONE, BackdropUiMode.fromPreferences(enabled = false, style = HudBackdropStyle.FROSTED))
+        assertEquals(BackdropUiMode.FROSTED, BackdropUiMode.fromPreferences(enabled = true, style = HudBackdropStyle.FROSTED))
+        assertEquals(BackdropUiMode.BLACK, BackdropUiMode.fromPreferences(enabled = true, style = HudBackdropStyle.BLACK))
+        assertEquals(BackdropUiMode.WHITE, BackdropUiMode.fromPreferences(enabled = true, style = HudBackdropStyle.WHITE))
+        assertEquals(BackdropUiMode.WHITE, BackdropUiMode.fromPreferences(enabled = true, style = HudBackdropStyle.GREY))
+    }
+
+    @Test
+    fun `typewriterSlice reveals text progressively and handles bounds safely`() {
+        assertEquals("", typewriterSlice("", 0.5f))
+        assertEquals("", typewriterSlice("Hello", 0f))
+        assertEquals("Hel", typewriterSlice("Hello", 0.5f))
+        assertEquals("Hello", typewriterSlice("Hello", 1f))
+        assertEquals("Hello", typewriterSlice("Hello", 2f))
     }
 
     @Test
@@ -110,7 +171,7 @@ class SettingsScreenStateTest {
 
         val prefs = repo.userPreferencesFlow.first()
         assertTrue(prefs.hudBackdropEnabled)
-        assertEquals(HudBackdropStyle.GREY, prefs.hudBackdropStyle)
+        assertEquals(HudBackdropStyle.WHITE, prefs.hudBackdropStyle)
         assertEquals(0.50f, prefs.hudBackdropOpacity, 0.001f)
         assertEquals(24, prefs.hudBackdropCornerRadiusDp)
         assertEquals(20, prefs.hudBackdropHorizontalPaddingDp)

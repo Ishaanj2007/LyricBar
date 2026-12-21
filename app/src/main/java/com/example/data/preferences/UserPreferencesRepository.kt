@@ -22,6 +22,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.io.IOException
 import java.security.MessageDigest
+import kotlin.math.roundToInt
 
 val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "lyricbar_prefs")
 
@@ -175,7 +176,24 @@ enum class FontOption(val title: String, val fontResId: Int?) {
     PLUS_JAKARTA_SANS("Plus Jakarta Sans", R.font.plus_jakarta_sans),
     SPACE_GROTESK("Space Grotesk", R.font.space_grotesk),
     COMFORTAA("Comfortaa Soft", R.font.comfortaa),
-    CINZEL("Cinzel Elegant Serif", R.font.cinzel)
+    CINZEL("Cinzel Elegant Serif", R.font.cinzel);
+
+    companion object {
+        /**
+         * Curated 8 bundled fonts permitted in the Whole App Font selector.
+         * Other enum entries remain preserved for HUD lyrics, backups, and custom fonts.
+         */
+        val APP_WIDE_FONT_OPTIONS: List<FontOption> = listOf(
+            INTER,
+            POPPINS,
+            MONTSERRAT,
+            OUTFIT,
+            RUBIK,
+            PLUS_JAKARTA_SANS,
+            SPACE_GROTESK,
+            COMFORTAA
+        )
+    }
 }
 
 enum class OverlayAnimationStyle(val title: String, val description: String) {
@@ -188,17 +206,38 @@ enum class OverlayAnimationStyle(val title: String, val description: String) {
 }
 
 enum class HudBackdropStyle(val title: String, val description: String) {
+    FROSTED("Frosted", "Live native blur of content behind the HUD"),
     BLACK("Black", "Deep neutral black surface with crisp contrast"),
-    GREY("Grey", "Clean balanced neutral grey surface");
+    GREY("Grey", "Clean balanced neutral grey surface"),
+    WHITE("White", "Light neutral surface with crisp contrast");
 
     companion object {
         fun fromName(name: String?): HudBackdropStyle {
             if (name.isNullOrBlank()) return BLACK
             return when (name.trim().uppercase(java.util.Locale.US)) {
-                "GREY", "GRAY" -> GREY
+                "FROSTED" -> FROSTED
+                "GREY", "GRAY", "WHITE" -> WHITE
                 // Legacy GLASS defaults to BLACK; legacy SOLID used deep dark #121216 -> maps reliably to BLACK
                 "BLACK", "GLASS", "SOLID" -> BLACK
                 else -> BLACK
+            }
+        }
+
+        /**
+         * Normalizes the previous backdrop-enabled + Frosted toggle + Black/Grey style model
+         * into the current exclusive style value without changing any persisted appearance values.
+         * The old Frosted preset persisted its explicit Frosted flag; Grey therefore always maps
+         * to White, including when a user's other appearance values happen to match preset defaults.
+         */
+        fun fromPersistedValues(
+            rawStyle: String?,
+            frostedBackdropEnabled: Boolean?
+        ): HudBackdropStyle {
+            val normalizedStyle = rawStyle?.trim()?.uppercase(java.util.Locale.US)
+            return if (frostedBackdropEnabled == true || normalizedStyle == "FROSTED") {
+                FROSTED
+            } else {
+                fromName(rawStyle)
             }
         }
 
@@ -223,11 +262,16 @@ enum class HudVisualPreset(
     val hudDynamicAccentEnabled: Boolean,
     val hudActiveLyricColor: Int,
     val hudInactiveLyricColor: Int,
-    val karaokeEnhancedGlow: Boolean
+    val karaokeEnhancedGlow: Boolean,
+    val glassFinishEnabled: Boolean? = null,
+    val glassRimEnabled: Boolean? = null,
+    val glassRimIntensity: Int? = null,
+    val glassShadowEnabled: Boolean? = null,
+    val glassShadowIntensity: Int? = null
 ) {
     MINIMAL(
         title = "Minimal",
-        description = "Clean, distraction-free lyrics with restrained styling",
+        description = "Clean and distraction-free",
         hudBackdropEnabled = false,
         hudBackdropStyle = HudBackdropStyle.BLACK,
         hudBackdropOpacity = 0.65f,
@@ -242,22 +286,27 @@ enum class HudVisualPreset(
     ),
     FROSTED(
         title = "Frosted",
-        description = "Muted grey pill with crisp dark typography",
+        description = "Soft blur and glass",
         hudBackdropEnabled = true,
-        hudBackdropStyle = HudBackdropStyle.GREY,
+        hudBackdropStyle = HudBackdropStyle.FROSTED,
         hudBackdropOpacity = 0.70f,
         overlayTextSizeSp = 15f,
         overlayTextOpacity = 1.0f,
-        hudBoldLyrics = false,
+        hudBoldLyrics = true,
         textShadowEnabled = false,
         hudDynamicAccentEnabled = false,
-        hudActiveLyricColor = HudColorSystem.GREY_BACKDROP_ACTIVE_LYRIC_COLOR,
-        hudInactiveLyricColor = HudColorSystem.GREY_BACKDROP_INACTIVE_LYRIC_COLOR,
-        karaokeEnhancedGlow = false
+        hudActiveLyricColor = HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR,
+        hudInactiveLyricColor = HudColorSystem.DEFAULT_INACTIVE_LYRIC_COLOR,
+        karaokeEnhancedGlow = true,
+        glassFinishEnabled = true,
+        glassRimEnabled = true,
+        glassRimIntensity = 35,
+        glassShadowEnabled = true,
+        glassShadowIntensity = 30
     ),
     MIDNIGHT(
         title = "Midnight",
-        description = "Dark, cinematic lyrics with stronger visual emphasis",
+        description = "Deep cinematic styling",
         hudBackdropEnabled = true,
         hudBackdropStyle = HudBackdropStyle.BLACK,
         hudBackdropOpacity = 0.85f,
@@ -272,7 +321,7 @@ enum class HudVisualPreset(
     ),
     KARAOKE(
         title = "Karaoke",
-        description = "High-visibility active lyrics with dynamic artwork accent",
+        description = "Dynamic lyric highlighting",
         hudBackdropEnabled = true,
         hudBackdropStyle = HudBackdropStyle.BLACK,
         hudBackdropOpacity = 0.75f,
@@ -289,6 +338,7 @@ enum class HudVisualPreset(
     fun matches(prefs: UserPreferences): Boolean {
         return prefs.hudBackdropEnabled == hudBackdropEnabled &&
             prefs.hudBackdropStyle == hudBackdropStyle &&
+            (this != FROSTED || prefs.hudBlurIntensityDp == HudBlurSettings.DEFAULT_INTENSITY_DP) &&
             kotlin.math.abs(prefs.hudBackdropOpacity - hudBackdropOpacity) < 0.005f &&
             kotlin.math.abs(prefs.overlayTextSizeSp - overlayTextSizeSp) < 0.05f &&
             kotlin.math.abs(prefs.overlayTextOpacity - overlayTextOpacity) < 0.005f &&
@@ -297,7 +347,12 @@ enum class HudVisualPreset(
             prefs.hudDynamicAccentEnabled == hudDynamicAccentEnabled &&
             prefs.hudActiveLyricColor == hudActiveLyricColor &&
             prefs.hudInactiveLyricColor == hudInactiveLyricColor &&
-            prefs.karaokeEnhancedGlow == karaokeEnhancedGlow
+            prefs.karaokeEnhancedGlow == karaokeEnhancedGlow &&
+            (glassFinishEnabled == null || prefs.glassFinishEnabled == glassFinishEnabled) &&
+            (glassRimEnabled == null || prefs.glassRimEnabled == glassRimEnabled) &&
+            (glassRimIntensity == null || prefs.glassRimIntensity == glassRimIntensity) &&
+            (glassShadowEnabled == null || prefs.glassShadowEnabled == glassShadowEnabled) &&
+            (glassShadowIntensity == null || prefs.glassShadowIntensity == glassShadowIntensity)
     }
 
     companion object {
@@ -305,6 +360,18 @@ enum class HudVisualPreset(
             return entries.firstOrNull { it.matches(prefs) }
         }
     }
+}
+
+/** User-facing live blur radius is kept in dp; the platform API conversion is centralized. */
+object HudBlurSettings {
+    const val MIN_INTENSITY_DP = 0
+    const val MAX_INTENSITY_DP = 48
+    const val DEFAULT_INTENSITY_DP = 24
+
+    fun validateIntensityDp(value: Int): Int = value.coerceIn(MIN_INTENSITY_DP, MAX_INTENSITY_DP)
+
+    fun toRadiusPx(intensityDp: Int, density: Float): Int =
+        (validateIntensityDp(intensityDp) * density.coerceAtLeast(0f)).roundToInt()
 }
 
 enum class LyricsAlignment(val code: String, val displayName: String) {
@@ -365,11 +432,23 @@ data class UserPreferences(
     val karaokeEnhancedGlow: Boolean = false,
     val textShadowEnabled: Boolean = true,
     val hudBackdropEnabled: Boolean = false,
+    val hudFrostedBackdropEnabled: Boolean = false,
+    val hudBlurIntensityDp: Int = HudBlurSettings.DEFAULT_INTENSITY_DP,
     val hudBackdropStyle: HudBackdropStyle = HudBackdropStyle.BLACK,
     val hudBackdropOpacity: Float = 0.65f, // 0.0f to 1.0f (0% to 100%, default 65%)
     val hudBackdropCornerRadiusDp: Int = 18, // 0 to 32 dp (default 18dp)
     val hudBackdropHorizontalPaddingDp: Int = 16, // 0 to 32 dp (default 16dp)
     val hudBackdropVerticalPaddingDp: Int = 10, // 0 to 24 dp (default 10dp)
+    val hudBackdropAdvancedPadding: Boolean = false,
+    val hudBackdropLeftPaddingDp: Int = 16,
+    val hudBackdropRightPaddingDp: Int = 16,
+    val hudBackdropTopPaddingDp: Int = 10,
+    val hudBackdropBottomPaddingDp: Int = 10,
+    val glassFinishEnabled: Boolean = true,
+    val glassRimEnabled: Boolean = true,
+    val glassRimIntensity: Int = 35,
+    val glassShadowEnabled: Boolean = true,
+    val glassShadowIntensity: Int = 30,
     val hudDynamicAccentEnabled: Boolean = false,
     val hudActiveLyricColor: Int = HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR,
     val hudInactiveLyricColor: Int = HudColorSystem.DEFAULT_INACTIVE_LYRIC_COLOR,
@@ -401,6 +480,9 @@ data class UserPreferences(
     val useWallpaperDynamicColor: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.FOLLOW_SYSTEM,
     val themePreset: ThemePreset = ThemePreset.ROSE_QUARTZ,
+    val appFontOption: FontOption = FontOption.INTER,
+    val appCustomFontId: String? = null,
+    val appBoldTitles: Boolean = false,
     val selectedFont: FontOption = FontOption.POPPINS,
     val selectedCustomFontId: String? = null,
     val hudBoldLyrics: Boolean = false,
@@ -481,11 +563,23 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         val KARAOKE_ENHANCED_GLOW = booleanPreferencesKey("karaoke_enhanced_glow")
         val OVERLAY_TEXT_SHADOW = booleanPreferencesKey("overlay_text_shadow")
         val HUD_BACKDROP_ENABLED = booleanPreferencesKey("hud_backdrop_enabled")
+        val HUD_FROSTED_BACKDROP_ENABLED = booleanPreferencesKey("hud_frosted_backdrop_enabled")
+        val HUD_BLUR_INTENSITY_DP = intPreferencesKey("hud_blur_intensity_dp")
         val HUD_BACKDROP_STYLE = stringPreferencesKey("hud_backdrop_style")
         val HUD_BACKDROP_OPACITY = floatPreferencesKey("hud_backdrop_opacity")
         val HUD_BACKDROP_CORNER_RADIUS_DP = intPreferencesKey("hud_backdrop_corner_radius_dp")
         val HUD_BACKDROP_HORIZONTAL_PADDING_DP = intPreferencesKey("hud_backdrop_horizontal_padding_dp")
         val HUD_BACKDROP_VERTICAL_PADDING_DP = intPreferencesKey("hud_backdrop_vertical_padding_dp")
+        val HUD_BACKDROP_ADVANCED_PADDING = booleanPreferencesKey("hud_backdrop_advanced_padding")
+        val HUD_BACKDROP_LEFT_PADDING_DP = intPreferencesKey("hud_backdrop_left_padding_dp")
+        val HUD_BACKDROP_RIGHT_PADDING_DP = intPreferencesKey("hud_backdrop_right_padding_dp")
+        val HUD_BACKDROP_TOP_PADDING_DP = intPreferencesKey("hud_backdrop_top_padding_dp")
+        val HUD_BACKDROP_BOTTOM_PADDING_DP = intPreferencesKey("hud_backdrop_bottom_padding_dp")
+        val GLASS_FINISH_ENABLED = booleanPreferencesKey("glass_finish_enabled")
+        val GLASS_RIM_ENABLED = booleanPreferencesKey("glass_rim_enabled")
+        val GLASS_RIM_INTENSITY = intPreferencesKey("glass_rim_intensity")
+        val GLASS_SHADOW_ENABLED = booleanPreferencesKey("glass_shadow_enabled")
+        val GLASS_SHADOW_INTENSITY = intPreferencesKey("glass_shadow_intensity")
         val HUD_DYNAMIC_ACCENT_ENABLED = booleanPreferencesKey("hud_dynamic_accent_enabled")
         val HUD_ACTIVE_LYRIC_COLOR = intPreferencesKey("hud_active_lyric_color")
         val HUD_INACTIVE_LYRIC_COLOR = intPreferencesKey("hud_inactive_lyric_color")
@@ -519,6 +613,9 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         val USE_WALLPAPER_DYNAMIC_COLOR = booleanPreferencesKey("use_wallpaper_dynamic_color")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val THEME_PRESET = stringPreferencesKey("theme_preset")
+        val APP_FONT_OPTION = stringPreferencesKey("app_font_option")
+        val APP_CUSTOM_FONT_ID = stringPreferencesKey("app_custom_font_id")
+        val APP_BOLD_TITLES = booleanPreferencesKey("app_bold_titles")
         val SELECTED_FONT = stringPreferencesKey("selected_font")
         val SELECTED_CUSTOM_FONT_ID = stringPreferencesKey("selected_custom_font_id")
         val HUD_BOLD_LYRICS = booleanPreferencesKey("hud_bold_lyrics")
@@ -570,6 +667,12 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
             } catch (_: Exception) {
                 FontOption.POPPINS
             }
+            val appFontName = preferences[PreferencesKeys.APP_FONT_OPTION] ?: FontOption.INTER.name
+            val appFont = try {
+                FontOption.valueOf(appFontName)
+            } catch (_: Exception) {
+                FontOption.INTER
+            }
 
             val rawPortraitY = preferences[PreferencesKeys.HUD_PORTRAIT_Y]
                 ?: preferences[PreferencesKeys.OVERLAY_Y_POS]
@@ -613,6 +716,10 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
             val lyricsProvider = LyricsProviderPreference.fromPersistedValue(
                 preferences[PreferencesKeys.LYRICS_PROVIDER]
             )
+            val resolvedBackdropStyle = HudBackdropStyle.fromPersistedValues(
+                rawStyle = preferences[PreferencesKeys.HUD_BACKDROP_STYLE],
+                frostedBackdropEnabled = preferences[PreferencesKeys.HUD_FROSTED_BACKDROP_ENABLED]
+            )
 
             UserPreferences(
                 overlayEnabled = preferences[PreferencesKeys.OVERLAY_ENABLED] ?: true,
@@ -627,11 +734,25 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                 karaokeEnhancedGlow = preferences[PreferencesKeys.KARAOKE_ENHANCED_GLOW] ?: false,
                 textShadowEnabled = preferences[PreferencesKeys.OVERLAY_TEXT_SHADOW] ?: true,
                 hudBackdropEnabled = preferences[PreferencesKeys.HUD_BACKDROP_ENABLED] ?: false,
-                hudBackdropStyle = HudBackdropStyle.fromName(preferences[PreferencesKeys.HUD_BACKDROP_STYLE]),
+                hudFrostedBackdropEnabled = resolvedBackdropStyle == HudBackdropStyle.FROSTED,
+                hudBlurIntensityDp = HudBlurSettings.validateIntensityDp(
+                    preferences[PreferencesKeys.HUD_BLUR_INTENSITY_DP] ?: HudBlurSettings.DEFAULT_INTENSITY_DP
+                ),
+                hudBackdropStyle = resolvedBackdropStyle,
                 hudBackdropOpacity = (preferences[PreferencesKeys.HUD_BACKDROP_OPACITY] ?: 0.65f).coerceIn(0.0f, 1.0f),
                 hudBackdropCornerRadiusDp = (preferences[PreferencesKeys.HUD_BACKDROP_CORNER_RADIUS_DP] ?: 18).coerceIn(0, 32),
                 hudBackdropHorizontalPaddingDp = (preferences[PreferencesKeys.HUD_BACKDROP_HORIZONTAL_PADDING_DP] ?: 16).coerceIn(0, 32),
                 hudBackdropVerticalPaddingDp = (preferences[PreferencesKeys.HUD_BACKDROP_VERTICAL_PADDING_DP] ?: 10).coerceIn(0, 24),
+                hudBackdropAdvancedPadding = preferences[PreferencesKeys.HUD_BACKDROP_ADVANCED_PADDING] ?: false,
+                hudBackdropLeftPaddingDp = (preferences[PreferencesKeys.HUD_BACKDROP_LEFT_PADDING_DP] ?: 16).coerceIn(0, 32),
+                hudBackdropRightPaddingDp = (preferences[PreferencesKeys.HUD_BACKDROP_RIGHT_PADDING_DP] ?: 16).coerceIn(0, 32),
+                hudBackdropTopPaddingDp = (preferences[PreferencesKeys.HUD_BACKDROP_TOP_PADDING_DP] ?: 10).coerceIn(0, 24),
+                hudBackdropBottomPaddingDp = (preferences[PreferencesKeys.HUD_BACKDROP_BOTTOM_PADDING_DP] ?: 10).coerceIn(0, 24),
+                glassFinishEnabled = preferences[PreferencesKeys.GLASS_FINISH_ENABLED] ?: true,
+                glassRimEnabled = preferences[PreferencesKeys.GLASS_RIM_ENABLED] ?: true,
+                glassRimIntensity = (preferences[PreferencesKeys.GLASS_RIM_INTENSITY] ?: 35).coerceIn(0, 150),
+                glassShadowEnabled = preferences[PreferencesKeys.GLASS_SHADOW_ENABLED] ?: true,
+                glassShadowIntensity = (preferences[PreferencesKeys.GLASS_SHADOW_INTENSITY] ?: 30).coerceIn(0, 100),
                 hudDynamicAccentEnabled = preferences[PreferencesKeys.HUD_DYNAMIC_ACCENT_ENABLED] ?: false,
                 hudActiveLyricColor = HudColorSystem.sanitizeOpaqueColor(
                     preferences[PreferencesKeys.HUD_ACTIVE_LYRIC_COLOR],
@@ -673,6 +794,9 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                 useWallpaperDynamicColor = preferences[PreferencesKeys.USE_WALLPAPER_DYNAMIC_COLOR] ?: false,
                 themeMode = themeMode,
                 themePreset = preset,
+                appFontOption = appFont,
+                appCustomFontId = preferences[PreferencesKeys.APP_CUSTOM_FONT_ID]?.takeIf { it.isNotBlank() },
+                appBoldTitles = preferences[PreferencesKeys.APP_BOLD_TITLES] ?: false,
                 selectedFont = font,
                 selectedCustomFontId = preferences[PreferencesKeys.SELECTED_CUSTOM_FONT_ID]?.takeIf { it.isNotBlank() },
                 hudBoldLyrics = preferences[PreferencesKeys.HUD_BOLD_LYRICS] ?: false,
@@ -794,8 +918,20 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[PreferencesKeys.HUD_BACKDROP_ENABLED] = enabled }
     }
 
+    suspend fun setHudFrostedBackdropEnabled(enabled: Boolean) {
+        dataStore.edit { it[PreferencesKeys.HUD_FROSTED_BACKDROP_ENABLED] = enabled }
+    }
+
+    suspend fun setHudBlurIntensityDp(intensityDp: Int) {
+        dataStore.edit { it[PreferencesKeys.HUD_BLUR_INTENSITY_DP] = HudBlurSettings.validateIntensityDp(intensityDp) }
+    }
+
     suspend fun setHudBackdropStyle(style: HudBackdropStyle) {
-        dataStore.edit { it[PreferencesKeys.HUD_BACKDROP_STYLE] = style.name }
+        dataStore.edit {
+            it[PreferencesKeys.HUD_BACKDROP_STYLE] = style.name
+            it[PreferencesKeys.HUD_BACKDROP_ENABLED] = true
+            it[PreferencesKeys.HUD_FROSTED_BACKDROP_ENABLED] = style == HudBackdropStyle.FROSTED
+        }
     }
 
     suspend fun setHudBackdropOpacity(opacity: Float) {
@@ -817,6 +953,19 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         val bounded = verticalPaddingDp.coerceIn(0, 24)
         dataStore.edit { it[PreferencesKeys.HUD_BACKDROP_VERTICAL_PADDING_DP] = bounded }
     }
+
+    suspend fun setHudBackdropAdvancedPadding(enabled: Boolean) { dataStore.edit { it[PreferencesKeys.HUD_BACKDROP_ADVANCED_PADDING] = enabled } }
+    suspend fun setHudBackdropSidePadding(left: Int? = null, right: Int? = null, top: Int? = null, bottom: Int? = null) {
+        dataStore.edit { prefs ->
+            left?.let { prefs[PreferencesKeys.HUD_BACKDROP_LEFT_PADDING_DP] = it.coerceIn(0, 32) }
+            right?.let { prefs[PreferencesKeys.HUD_BACKDROP_RIGHT_PADDING_DP] = it.coerceIn(0, 32) }
+            top?.let { prefs[PreferencesKeys.HUD_BACKDROP_TOP_PADDING_DP] = it.coerceIn(0, 24) }
+            bottom?.let { prefs[PreferencesKeys.HUD_BACKDROP_BOTTOM_PADDING_DP] = it.coerceIn(0, 24) }
+        }
+    }
+    suspend fun setGlassFinishEnabled(enabled: Boolean) { dataStore.edit { it[PreferencesKeys.GLASS_FINISH_ENABLED] = enabled } }
+    suspend fun setGlassRim(enabled: Boolean? = null, intensity: Int? = null) { dataStore.edit { p -> enabled?.let { p[PreferencesKeys.GLASS_RIM_ENABLED] = it }; intensity?.let { p[PreferencesKeys.GLASS_RIM_INTENSITY] = it.coerceIn(0, 150) } } }
+    suspend fun setGlassShadow(enabled: Boolean? = null, intensity: Int? = null) { dataStore.edit { p -> enabled?.let { p[PreferencesKeys.GLASS_SHADOW_ENABLED] = it }; intensity?.let { p[PreferencesKeys.GLASS_SHADOW_INTENSITY] = it.coerceIn(0, 100) } } }
 
     suspend fun setHudDynamicAccentEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
@@ -849,6 +998,10 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
     suspend fun applyHudVisualPreset(preset: HudVisualPreset) {
         dataStore.edit { prefs ->
             prefs[PreferencesKeys.HUD_BACKDROP_ENABLED] = preset.hudBackdropEnabled
+            prefs[PreferencesKeys.HUD_FROSTED_BACKDROP_ENABLED] = preset == HudVisualPreset.FROSTED
+            if (preset == HudVisualPreset.FROSTED) {
+                prefs[PreferencesKeys.HUD_BLUR_INTENSITY_DP] = HudBlurSettings.DEFAULT_INTENSITY_DP
+            }
             prefs[PreferencesKeys.HUD_BACKDROP_STYLE] = preset.hudBackdropStyle.name
             prefs[PreferencesKeys.HUD_BACKDROP_OPACITY] = preset.hudBackdropOpacity
             prefs[PreferencesKeys.OVERLAY_TEXT_SIZE] = preset.overlayTextSizeSp
@@ -859,6 +1012,11 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
             prefs[PreferencesKeys.HUD_ACTIVE_LYRIC_COLOR] = preset.hudActiveLyricColor
             prefs[PreferencesKeys.HUD_INACTIVE_LYRIC_COLOR] = preset.hudInactiveLyricColor
             prefs[PreferencesKeys.KARAOKE_ENHANCED_GLOW] = preset.karaokeEnhancedGlow
+            preset.glassFinishEnabled?.let { prefs[PreferencesKeys.GLASS_FINISH_ENABLED] = it }
+            preset.glassRimEnabled?.let { prefs[PreferencesKeys.GLASS_RIM_ENABLED] = it }
+            preset.glassRimIntensity?.let { prefs[PreferencesKeys.GLASS_RIM_INTENSITY] = it.coerceIn(0, 150) }
+            preset.glassShadowEnabled?.let { prefs[PreferencesKeys.GLASS_SHADOW_ENABLED] = it }
+            preset.glassShadowIntensity?.let { prefs[PreferencesKeys.GLASS_SHADOW_INTENSITY] = it.coerceIn(0, 100) }
         }
     }
 
@@ -1102,8 +1260,8 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         private const val CURRENT_HUD_STYLE_MIGRATION_VERSION = 1
         private const val MIN_STORED_X_PX = -4000
         private const val MAX_STORED_POS_PX = 8000
-        private const val MIN_STORED_WIDTH_PX = 120
-        private const val MIN_STORED_HEIGHT_PX = 40
+        private const val MIN_STORED_WIDTH_PX = 1
+        private const val MIN_STORED_HEIGHT_PX = 1
         private const val MAX_STORED_HEIGHT_PX = 4000
 
         const val TRACK_OFFSET_PREFIX_SHA256 = "offset_sha256_"
@@ -1198,6 +1356,28 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.edit { it[PreferencesKeys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setAppFontOption(font: FontOption) {
+        dataStore.edit {
+            it[PreferencesKeys.APP_FONT_OPTION] = font.name
+            it.remove(PreferencesKeys.APP_CUSTOM_FONT_ID)
+        }
+    }
+
+    suspend fun setAppCustomFontId(fontId: String?) {
+        dataStore.edit {
+            val cleaned = fontId?.trim()?.takeIf { id -> id.isNotEmpty() }
+            if (cleaned != null) {
+                it[PreferencesKeys.APP_CUSTOM_FONT_ID] = cleaned
+            } else {
+                it.remove(PreferencesKeys.APP_CUSTOM_FONT_ID)
+            }
+        }
+    }
+
+    suspend fun setAppBoldTitles(enabled: Boolean) {
+        dataStore.edit { it[PreferencesKeys.APP_BOLD_TITLES] = enabled }
     }
 
     suspend fun setSelectedFont(font: FontOption) {
@@ -1468,7 +1648,10 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                     "RIGHT" -> "RIGHT"
                     else -> "CENTER"
                 }
-                val safeBackdropStyle = HudBackdropStyle.fromName(hudConfig.hudBackdropStyle)
+                val safeBackdropStyle = HudBackdropStyle.fromPersistedValues(
+                    rawStyle = hudConfig.hudBackdropStyle,
+                    frostedBackdropEnabled = hudConfig.hudFrostedBackdropEnabled
+                )
                 val safeActiveColor = HudColorSystem.sanitizeOpaqueColor(
                     hudConfig.hudActiveLyricColor,
                     HudColorSystem.DEFAULT_ACTIVE_LYRIC_COLOR
@@ -1503,11 +1686,23 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                     prefs[PreferencesKeys.IS_DRAG_MODE] = false
                 }
                 prefs[PreferencesKeys.HUD_BACKDROP_ENABLED] = hudConfig.hudBackdropEnabled
+                prefs[PreferencesKeys.HUD_FROSTED_BACKDROP_ENABLED] = hudConfig.hudFrostedBackdropEnabled
+                prefs[PreferencesKeys.HUD_BLUR_INTENSITY_DP] = HudBlurSettings.validateIntensityDp(hudConfig.hudBlurIntensityDp)
                 prefs[PreferencesKeys.HUD_BACKDROP_STYLE] = safeBackdropStyle.name
                 prefs[PreferencesKeys.HUD_BACKDROP_OPACITY] = hudConfig.hudBackdropOpacity.coerceIn(0.0f, 1.0f)
                 prefs[PreferencesKeys.HUD_BACKDROP_CORNER_RADIUS_DP] = hudConfig.hudBackdropCornerRadiusDp.coerceIn(0, 32)
                 prefs[PreferencesKeys.HUD_BACKDROP_HORIZONTAL_PADDING_DP] = hudConfig.hudBackdropHorizontalPaddingDp.coerceIn(0, 32)
                 prefs[PreferencesKeys.HUD_BACKDROP_VERTICAL_PADDING_DP] = hudConfig.hudBackdropVerticalPaddingDp.coerceIn(0, 24)
+                prefs[PreferencesKeys.HUD_BACKDROP_ADVANCED_PADDING] = hudConfig.hudBackdropAdvancedPadding
+                prefs[PreferencesKeys.HUD_BACKDROP_LEFT_PADDING_DP] = hudConfig.hudBackdropLeftPaddingDp.coerceIn(0, 32)
+                prefs[PreferencesKeys.HUD_BACKDROP_RIGHT_PADDING_DP] = hudConfig.hudBackdropRightPaddingDp.coerceIn(0, 32)
+                prefs[PreferencesKeys.HUD_BACKDROP_TOP_PADDING_DP] = hudConfig.hudBackdropTopPaddingDp.coerceIn(0, 24)
+                prefs[PreferencesKeys.HUD_BACKDROP_BOTTOM_PADDING_DP] = hudConfig.hudBackdropBottomPaddingDp.coerceIn(0, 24)
+                prefs[PreferencesKeys.GLASS_FINISH_ENABLED] = hudConfig.glassFinishEnabled
+                prefs[PreferencesKeys.GLASS_RIM_ENABLED] = hudConfig.glassRimEnabled
+                prefs[PreferencesKeys.GLASS_RIM_INTENSITY] = hudConfig.glassRimIntensity.coerceIn(0, 150)
+                prefs[PreferencesKeys.GLASS_SHADOW_ENABLED] = hudConfig.glassShadowEnabled
+                prefs[PreferencesKeys.GLASS_SHADOW_INTENSITY] = hudConfig.glassShadowIntensity.coerceIn(0, 100)
                 prefs[PreferencesKeys.HUD_DYNAMIC_ACCENT_ENABLED] = hudConfig.hudDynamicAccentEnabled
                 prefs[PreferencesKeys.HUD_ACTIVE_LYRIC_COLOR] = safeActiveColor
                 prefs[PreferencesKeys.HUD_INACTIVE_LYRIC_COLOR] = safeInactiveColor
@@ -1667,11 +1862,28 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
             clickThroughOverlay = raw[PreferencesKeys.CLICK_THROUGH_OVERLAY] ?: false,
             hudInteractionLocked = raw[PreferencesKeys.HUD_INTERACTION_LOCKED] ?: false,
             hudBackdropEnabled = raw[PreferencesKeys.HUD_BACKDROP_ENABLED] ?: false,
-            hudBackdropStyle = HudBackdropStyle.fromName(raw[PreferencesKeys.HUD_BACKDROP_STYLE]).name,
+            hudFrostedBackdropEnabled = raw[PreferencesKeys.HUD_FROSTED_BACKDROP_ENABLED] ?: false,
+            hudBlurIntensityDp = HudBlurSettings.validateIntensityDp(
+                raw[PreferencesKeys.HUD_BLUR_INTENSITY_DP] ?: HudBlurSettings.DEFAULT_INTENSITY_DP
+            ),
+            hudBackdropStyle = HudBackdropStyle.fromPersistedValues(
+                rawStyle = raw[PreferencesKeys.HUD_BACKDROP_STYLE],
+                frostedBackdropEnabled = raw[PreferencesKeys.HUD_FROSTED_BACKDROP_ENABLED]
+            ).name,
             hudBackdropOpacity = (raw[PreferencesKeys.HUD_BACKDROP_OPACITY] ?: 0.65f).coerceIn(0.0f, 1.0f),
             hudBackdropCornerRadiusDp = (raw[PreferencesKeys.HUD_BACKDROP_CORNER_RADIUS_DP] ?: 18).coerceIn(0, 32),
             hudBackdropHorizontalPaddingDp = (raw[PreferencesKeys.HUD_BACKDROP_HORIZONTAL_PADDING_DP] ?: 16).coerceIn(0, 32),
             hudBackdropVerticalPaddingDp = (raw[PreferencesKeys.HUD_BACKDROP_VERTICAL_PADDING_DP] ?: 10).coerceIn(0, 24),
+            hudBackdropAdvancedPadding = raw[PreferencesKeys.HUD_BACKDROP_ADVANCED_PADDING] ?: false,
+            hudBackdropLeftPaddingDp = (raw[PreferencesKeys.HUD_BACKDROP_LEFT_PADDING_DP] ?: 16).coerceIn(0, 32),
+            hudBackdropRightPaddingDp = (raw[PreferencesKeys.HUD_BACKDROP_RIGHT_PADDING_DP] ?: 16).coerceIn(0, 32),
+            hudBackdropTopPaddingDp = (raw[PreferencesKeys.HUD_BACKDROP_TOP_PADDING_DP] ?: 10).coerceIn(0, 24),
+            hudBackdropBottomPaddingDp = (raw[PreferencesKeys.HUD_BACKDROP_BOTTOM_PADDING_DP] ?: 10).coerceIn(0, 24),
+            glassFinishEnabled = raw[PreferencesKeys.GLASS_FINISH_ENABLED] ?: true,
+            glassRimEnabled = raw[PreferencesKeys.GLASS_RIM_ENABLED] ?: true,
+            glassRimIntensity = (raw[PreferencesKeys.GLASS_RIM_INTENSITY] ?: 35).coerceIn(0, 150),
+            glassShadowEnabled = raw[PreferencesKeys.GLASS_SHADOW_ENABLED] ?: true,
+            glassShadowIntensity = (raw[PreferencesKeys.GLASS_SHADOW_INTENSITY] ?: 30).coerceIn(0, 100),
             hudDynamicAccentEnabled = raw[PreferencesKeys.HUD_DYNAMIC_ACCENT_ENABLED] ?: false,
             hudActiveLyricColor = HudColorSystem.sanitizeOpaqueColor(
                 raw[PreferencesKeys.HUD_ACTIVE_LYRIC_COLOR],

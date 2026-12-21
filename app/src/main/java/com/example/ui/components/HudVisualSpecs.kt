@@ -89,6 +89,10 @@ object HudVisualSpecs {
     fun normalizeBackdropStyle(style: String?): String {
         if (style.isNullOrBlank()) return "BLACK"
         return when (style.trim().uppercase(java.util.Locale.US)) {
+            "FROSTED" -> "FROSTED"
+            "WHITE" -> "WHITE"
+            // GREY remains a rendering alias for old in-memory callers; persisted legacy values
+            // are migrated by HudBackdropStyle.fromName to the new White mode.
             "GREY", "GRAY" -> "GREY"
             else -> "BLACK"
         }
@@ -97,8 +101,13 @@ object HudVisualSpecs {
     fun computeBackdropAppearance(style: String, opacity: Float): BackdropAppearanceSpec {
         val normalizedStyle = normalizeBackdropStyle(style)
         val clampedOpacity = opacity.coerceIn(0f, 1f)
-        val fillColor = if (normalizedStyle == "GREY") GREY_BACKDROP_COLOR else BLACK_BACKDROP_COLOR
-        val fillAlpha = (clampedOpacity * 255f).roundToInt().coerceIn(0, 255)
+        val fillColor = when (normalizedStyle) {
+            "FROSTED" -> android.graphics.Color.TRANSPARENT
+            "WHITE" -> android.graphics.Color.WHITE
+            "GREY" -> GREY_BACKDROP_COLOR
+            else -> BLACK_BACKDROP_COLOR
+        }
+        val fillAlpha = if (normalizedStyle == "FROSTED") 0 else (clampedOpacity * 255f).roundToInt().coerceIn(0, 255)
         return BackdropAppearanceSpec(
             style = normalizedStyle,
             fillColor = fillColor,

@@ -25,6 +25,22 @@ class HudOrientationPositioningTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
+    @Test
+    fun `HUD dimensions allow 100dp width and 30dp height with dynamic display maximum`() {
+        val geom = geometryDp(390, 844, 3f, cutoutLeftDp = 8, navRightDp = 6)
+        val constraints = HudPositioningEngine.computeConstraints(geom, 300, 100)
+        assertEquals((100f * geom.density).toInt(), constraints.minWidthPx)
+        assertEquals(geom.safeWidthPx, constraints.maxWidthPx)
+        assertEquals((HudPositioningEngine.MIN_HUD_SIZE_DP * geom.density).toInt(), constraints.minHeightPx)
+        assertEquals(geom.usableHeightForClampingPx, constraints.maxHeightPx)
+        val bounds = HudPositioningEngine.resolveBounds(
+            HudOverlayProfile(x = 0, y = 0, widthPx = constraints.minWidthPx, heightPx = constraints.minHeightPx),
+            geom
+        )
+        assertEquals(constraints.minWidthPx, bounds.widthPx)
+        assertEquals(constraints.minHeightPx, bounds.effectiveHeightPx)
+    }
+
     private fun geometryDp(
         widthDp: Int,
         heightDp: Int,
@@ -73,6 +89,34 @@ class HudOrientationPositioningTest {
         assertEquals(HudOrientation.LANDSCAPE, landscape915.orientation)
         assertEquals(HudOrientation.PORTRAIT, squareMultiWindow.orientation)
         assertEquals(HudOrientation.LANDSCAPE, wideMultiWindow.orientation)
+    }
+
+    @Test
+    fun `profile editor accepts only valid metrics and engine bounds for the requested orientation`() {
+        val portrait = geometryDp(393, 873, 2.625f, cutoutTopDp = 28, navBottomDp = 24, statusTopDp = 28)
+        val landscape = geometryDp(873, 393, 2.625f, cutoutLeftDp = 28, navRightDp = 24, statusTopDp = 20)
+        val profile = HudOverlayProfile(40, 60, 520, 120)
+
+        assertNull(
+            "Portrait metrics must not be treated as observed Landscape geometry",
+            HudPositioningEngine.resolveBoundsForObservedGeometry(profile, portrait, HudOrientation.LANDSCAPE)
+        )
+        assertNotNull(
+            HudPositioningEngine.resolveBoundsForObservedGeometry(profile, portrait, HudOrientation.PORTRAIT)
+        )
+        assertNotNull(
+            HudPositioningEngine.resolveBoundsForObservedGeometry(profile, landscape, HudOrientation.LANDSCAPE)
+        )
+
+        val invalidInsets = landscape.copy(cutoutLeftPx = landscape.windowWidthPx + 1)
+        assertNull(
+            "Out-of-window safe insets cannot enable X/Y editing",
+            HudPositioningEngine.resolveBoundsForObservedGeometry(profile, invalidInsets, HudOrientation.LANDSCAPE)
+        )
+        assertNull(
+            "Invalid density cannot produce trustworthy engine bounds",
+            HudPositioningEngine.resolveBoundsForObservedGeometry(profile, landscape.copy(density = Float.NaN), HudOrientation.LANDSCAPE)
+        )
     }
 
     @Test
@@ -233,6 +277,29 @@ class HudOrientationPositioningTest {
         val reloaded = repo2.userPreferencesFlow.first()
         assertEquals(HudOverlayProfile(220, 420, 760, 140), reloaded.portraitProfile())
         assertEquals(HudOverlayProfile(980, 620, 640, 160), reloaded.landscapeProfileOrNull())
+    }
+
+    @Test
+    fun `editing inactive profile never changes the profile resolved for physical orientation`() = runBlocking {
+        val testFile = tempFolder.newFile("inactive_profile_edit.preferences_pb")
+        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val dataStore = PreferenceDataStoreFactory.create(scope = scope, produceFile = { testFile })
+        val repo = UserPreferencesRepository(dataStore)
+        val portraitGeometry = geometryDp(393, 873, 2.625f)
+        val landscapeGeometry = geometryDp(873, 393, 2.625f)
+
+        repo.setOverlayBounds(120, 300, 620, 120, HudOrientation.PORTRAIT)
+        repo.ensureLandscapeProfile(HudPositioningEngine.createDefaultLandscapeProfile(landscapeGeometry))
+        val originalPortrait = repo.userPreferencesFlow.first().resolveProfile(HudOrientation.PORTRAIT, portraitGeometry)
+
+        repo.setOverlayPosition(250, 140, HudOrientation.LANDSCAPE)
+        val updated = repo.userPreferencesFlow.first()
+        val stillActivePortrait = updated.resolveProfile(HudOrientation.PORTRAIT, portraitGeometry)
+        val landscapeAfterEdit = updated.resolveProfile(HudOrientation.LANDSCAPE, landscapeGeometry)
+
+        assertEquals(originalPortrait, stillActivePortrait)
+        assertEquals(250, landscapeAfterEdit.x)
+        assertEquals(140, landscapeAfterEdit.y)
     }
 
     @Test
@@ -434,5 +501,28 @@ class HudOrientationPositioningTest {
         val defaultLandscape = HudPositioningEngine.createDefaultLandscapeProfile(landscapeGeom)
         assertTrue(defaultLandscape.x >= 110)
         assertTrue(defaultLandscape.y >= 72)
+    }
+
+    @Test
+    fun `minimum HUD height is 30dp and clamps legacy smaller persisted sizes`() {
+        assertEquals(30f, HudPositioningEngine.MIN_HUD_SIZE_DP, 0.01f)
+        val density = 2.5f
+        val geom = geometryDp(412, 915, density, navBottomDp = 24)
+        val constraints = HudPositioningEngine.computeConstraints(
+            geometry = geom,
+            currentWidthPx = 600,
+            currentEffectiveHeightPx = (10f * density).roundToInt()
+        )
+        assertEquals((30f * density).roundToInt(), constraints.minHeightPx)
+
+        // Legacy 10dp height profile resolves safely to 30dp without altering valid width/position.
+        val legacyBounds = HudPositioningEngine.resolveBounds(
+            profile = HudOverlayProfile(x = 50, y = 200, widthPx = 600, heightPx = (10f * density).roundToInt()),
+            geometry = geom
+        )
+        assertEquals((30f * density).roundToInt(), legacyBounds.heightPx)
+        assertEquals(600, legacyBounds.widthPx)
+        assertEquals(50, legacyBounds.x)
+        assertEquals(200, legacyBounds.y)
     }
 }
