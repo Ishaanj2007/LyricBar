@@ -28,6 +28,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.time.Duration.Companion.milliseconds
 
 class MediaSessionPipelineIntegrationTest {
 
@@ -99,7 +100,7 @@ class MediaSessionPipelineIntegrationTest {
         }
 
         override suspend fun setTrackOffset(trackKey: String, offsetMs: Long) {
-            offsets.value = offsets.value + (trackKey to offsetMs)
+            offsets.value += (trackKey to offsetMs)
         }
     }
 
@@ -154,7 +155,7 @@ class MediaSessionPipelineIntegrationTest {
             if (System.currentTimeMillis() >= deadline) {
                 throw AssertionError("Timed out after ${timeoutMs}ms waiting for expected pipeline state")
             }
-            delay(10)
+            delay(10.milliseconds)
         }
     }
 
@@ -294,7 +295,7 @@ class MediaSessionPipelineIntegrationTest {
             )
             assertEquals("tokA", selection.selected?.token)
             engine.attachSession(selection.selected?.token, selection.selected?.snapshot)
-            delay(40)
+            delay(40.milliseconds)
 
             assertFalse(engine.playbackState.value.isPlaying) // Overlay stays hidden
             assertEquals("Song A", engine.playbackState.value.track?.title)
@@ -303,7 +304,7 @@ class MediaSessionPipelineIntegrationTest {
 
             // 4. Song A resumes -> resumes cleanly without duplicate history
             engine.updatePlaybackState("tokA", PlaybackState.STATE_PLAYING, 10_500L, 1.0f)
-            delay(40)
+            delay(40.milliseconds)
             assertTrue(engine.playbackState.value.isPlaying)
             assertEquals("Song A", engine.playbackState.value.track?.title)
             assertEquals(1, historyDao.snapshot().size)
@@ -357,7 +358,7 @@ class MediaSessionPipelineIntegrationTest {
                     )
                 )
             )
-            delay(50)
+            delay(50.milliseconds)
 
             // Generation guard must keep Song B intact
             assertEquals("Song B", engine.playbackState.value.track?.title)
@@ -411,7 +412,7 @@ class MediaSessionPipelineIntegrationTest {
                     )
                 )
             )
-            delay(50)
+            delay(50.milliseconds)
 
             assertNull(engine.playbackState.value.track)
             assertNull(engine.currentLyrics.value)
@@ -480,7 +481,7 @@ class MediaSessionPipelineIntegrationTest {
             )
             assertNull(selection.selected)
             assertFalse(engine.attachSession("tokYT", ytVideo))
-            delay(40)
+            delay(40.milliseconds)
 
             assertTrue(provider.fetchedQueries.isEmpty())
             assertTrue(lyricsDao.allKeys().isEmpty())
@@ -556,7 +557,7 @@ class MediaSessionPipelineIntegrationTest {
             // Repeated playback callbacks for same track do NOT duplicate history
             engine.updatePlaybackState("tokB", PlaybackState.STATE_PLAYING, 8_000L, 1.0f)
             engine.updatePlaybackState("tokB", PlaybackState.STATE_PLAYING, 12_000L, 1.0f)
-            delay(40)
+            delay(40.milliseconds)
             assertEquals(1, historyDao.snapshot().size)
 
             // Stopping session clears stale track and lyrics
@@ -886,7 +887,7 @@ class MediaSessionPipelineIntegrationTest {
                     )
                 )
             )
-            delay(50)
+            delay(50.milliseconds)
 
             assertEquals("Song Gamma", engine.playbackState.value.track?.title)
             assertEquals("Fresh Gamma lyric", engine.activeLyricLine.value)
