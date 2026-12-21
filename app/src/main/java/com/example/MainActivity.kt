@@ -15,7 +15,20 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.FormatQuote
@@ -24,7 +37,9 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -33,7 +48,14 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.preferences.UserPreferences
@@ -41,6 +63,8 @@ import com.example.data.updater.UpdateNotifier
 import com.example.service.OverlayService
 import com.example.ui.components.AdaptiveNavRail
 import com.example.ui.components.FloatingBottomNavPill
+import com.example.ui.components.HorizontalSwipeDirection
+import com.example.ui.components.HorizontalSwipeNavigation
 import com.example.ui.components.LocalHazeState
 import com.example.ui.screens.*
 import com.example.ui.theme.MyApplicationTheme
@@ -177,7 +201,36 @@ fun MainAppScaffold(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val hapticFeedback = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val saveableStateHolder = rememberSaveableStateHolder()
+    val boundaryOffsetPx = remember { Animatable(0f) }
     var currentTab by rememberSaveable { mutableStateOf(AppTab.NOW_PLAYING) }
+    val latestCurrentTab by rememberUpdatedState(currentTab)
+    val onHorizontalSwipe: (HorizontalSwipeDirection) -> Unit = { direction ->
+        val resolution = HorizontalSwipeNavigation.resolveTabSwipe(latestCurrentTab, direction)
+        if (resolution.navigated) {
+            currentTab = resolution.targetTab
+        } else if (resolution.hitBoundary) {
+            val nudge = HorizontalSwipeNavigation.computeBoundaryNudgePx(direction, density.density)
+            hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            coroutineScope.launch {
+                boundaryOffsetPx.stop()
+                boundaryOffsetPx.animateTo(
+                    targetValue = nudge,
+                    animationSpec = tween(durationMillis = 110, easing = FastOutSlowInEasing)
+                )
+                boundaryOffsetPx.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(
+                        dampingRatio = Spring.DampingRatioNoBouncy,
+                        stiffness = Spring.StiffnessMedium
+                    )
+                )
+            }
+        }
+    }
     var settingsCategoryExpansionState by remember {
         mutableStateOf(SettingsCategoryState.encode(SettingsCategoryState.newUserDefaults))
     }
@@ -247,6 +300,23 @@ fun MainAppScaffold(
             )
         }
 
+        val systemGesturesInsets = WindowInsets.systemGestures
+        val statusBarInsets = WindowInsets.statusBars
+        val navigationBarInsets = WindowInsets.navigationBars
+        val minEdgePx = with(density) { HorizontalSwipeNavigation.MIN_SYSTEM_EDGE_EXCLUSION_DP.dp.toPx() }
+        val bottomNavClearancePx = with(density) { HorizontalSwipeNavigation.BOTTOM_NAV_CLEARANCE_DP.dp.toPx() }
+        val leftEdgeExclusionPx = maxOf(systemGesturesInsets.getLeft(density, layoutDirection).toFloat(), minEdgePx)
+        val rightEdgeExclusionPx = maxOf(systemGesturesInsets.getRight(density, layoutDirection).toFloat(), minEdgePx)
+        val topExclusionPx = maxOf(
+            systemGesturesInsets.getTop(density).toFloat(),
+            statusBarInsets.getTop(density).toFloat()
+        )
+        val baseBottomExclusionPx = maxOf(
+            systemGesturesInsets.getBottom(density).toFloat(),
+            navigationBarInsets.getBottom(density).toFloat()
+        )
+        val compactBottomExclusionPx = baseBottomExclusionPx + bottomNavClearancePx
+
         CompositionLocalProvider(LocalHazeState provides navHazeState) {
             if (isExpanded) {
                 // Adaptive Navigation Rail for Expanded / Tablet / Landscape mode
@@ -267,9 +337,19 @@ fun MainAppScaffold(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
+                            .horizontalTabSwipeNavigation(
+                                leftExclusionPx = leftEdgeExclusionPx,
+                                rightExclusionPx = rightEdgeExclusionPx,
+                                topExclusionPx = 0f,
+                                bottomExclusionPx = 0f,
+                                density = density.density,
+                                onSwipe = onHorizontalSwipe
+                            )
+                            .graphicsLayer { translationX = boundaryOffsetPx.value }
                     ) {
                         TabContent(
                             currentTab = currentTab,
+                            saveableStateHolder = saveableStateHolder,
                             playbackManager = playbackManager,
                             userPreferences = userPreferences,
                             hasBottomNavPill = false,
@@ -298,9 +378,19 @@ fun MainAppScaffold(
                                         .padding(bottom = 76.dp)
                                 }
                             )
+                            .horizontalTabSwipeNavigation(
+                                leftExclusionPx = leftEdgeExclusionPx,
+                                rightExclusionPx = rightEdgeExclusionPx,
+                                topExclusionPx = topExclusionPx,
+                                bottomExclusionPx = compactBottomExclusionPx,
+                                density = density.density,
+                                onSwipe = onHorizontalSwipe
+                            )
+                            .graphicsLayer { translationX = boundaryOffsetPx.value }
                     ) {
                         TabContent(
                             currentTab = currentTab,
+                            saveableStateHolder = saveableStateHolder,
                             playbackManager = playbackManager,
                             userPreferences = userPreferences,
                             hasBottomNavPill = true,
@@ -331,9 +421,96 @@ fun MainAppScaffold(
     }
 }
 
+/**
+ * Detects intentional horizontal swipes on the main pass after child controls (sliders, text fields,
+ * horizontal carousels, buttons) have had first chance to consume pointer events. Excludes system
+ * Back edges, status bar, and bottom navigation regions so platform gestures keep priority.
+ */
+private fun Modifier.horizontalTabSwipeNavigation(
+    leftExclusionPx: Float,
+    rightExclusionPx: Float,
+    topExclusionPx: Float,
+    bottomExclusionPx: Float,
+    density: Float,
+    onSwipe: (HorizontalSwipeDirection) -> Unit
+): Modifier = pointerInput(leftExclusionPx, rightExclusionPx, topExclusionPx, bottomExclusionPx, density) {
+    awaitEachGesture {
+        // Observe DOWN on Initial without consuming so child controls (verticalScroll, LazyColumn,
+        // clickable, Slider, TextField) receive the gesture first on the Main pass.
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val widthPx = size.width.toFloat()
+        val heightPx = size.height.toFloat()
+        val insideSafeZone = HorizontalSwipeNavigation.isWithinAppSwipeRegion(
+            startX = down.position.x,
+            startY = down.position.y,
+            widthPx = widthPx,
+            heightPx = heightPx,
+            leftExclusionPx = leftExclusionPx,
+            rightExclusionPx = rightExclusionPx,
+            topExclusionPx = topExclusionPx,
+            bottomExclusionPx = bottomExclusionPx
+        )
+        if (!insideSafeZone) return@awaitEachGesture
+
+        val thresholdPx = HorizontalSwipeNavigation.computeSwipeThresholdPx(widthPx, density)
+        val touchSlopPx = viewConfiguration.touchSlop
+        val pointerId = down.id
+        var totalDragX = 0f
+        var totalDragY = 0f
+        var aborted = false
+        var triggered = false
+
+        while (true) {
+            // Observe MOVE/UP on Final (after children had their turn on Main). If a child
+            // Slider, horizontal pager, or scroll container consumed the move, abort immediately.
+            val event = awaitPointerEvent(pass = PointerEventPass.Final)
+            if (event.changes.count { it.pressed } > 1) {
+                aborted = true
+                break
+            }
+            val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+            if (!change.pressed) break
+            if (change.isConsumed) {
+                aborted = true
+                break
+            }
+            val delta = change.position - change.previousPosition
+            totalDragX += delta.x
+            totalDragY += delta.y
+
+            if (HorizontalSwipeNavigation.isVerticalScrollIntent(totalDragX, totalDragY, touchSlopPx)) {
+                aborted = true
+                break
+            }
+
+            if (!triggered) {
+                val direction = HorizontalSwipeNavigation.classifyHorizontalSwipe(
+                    totalDragX = totalDragX,
+                    totalDragY = totalDragY,
+                    thresholdPx = thresholdPx
+                )
+                if (direction != null) {
+                    triggered = true
+                    change.consume()
+                    onSwipe(direction)
+                    break
+                }
+            }
+        }
+        // Drain remaining events for this gesture so a single drag never re-triggers.
+        if (triggered || aborted) {
+            while (true) {
+                val event = awaitPointerEvent(pass = PointerEventPass.Main)
+                if (event.changes.none { it.pressed }) break
+            }
+        }
+    }
+}
+
 @Composable
 private fun TabContent(
     currentTab: AppTab,
+    saveableStateHolder: SaveableStateHolder,
     playbackManager: com.example.service.MediaPlaybackManager,
     userPreferences: UserPreferences,
     hasBottomNavPill: Boolean,
@@ -343,31 +520,50 @@ private fun TabContent(
     settingsCategoryExpansionState: String,
     onSettingsCategoryExpansionStateChange: (String) -> Unit
 ) {
-    AnimatedContent(targetState = currentTab, label = "tab_animation") { target ->
-        when (target) {
-            AppTab.NOW_PLAYING -> NowPlayingScreen(
-                playbackManager = playbackManager,
-                userPreferences = userPreferences,
-                onNavigateToLyrics = onNavigateToLyrics,
-                hasBottomNavPill = hasBottomNavPill
-            )
-            AppTab.LYRICS -> LyricsScreen(
-                playbackManager = playbackManager,
-                userPreferences = userPreferences,
-                hasBottomNavPill = hasBottomNavPill
-            )
-            AppTab.SETTINGS -> SettingsScreen(
-                playbackManager = playbackManager,
-                userPreferences = userPreferences,
-                hasBottomNavPill = hasBottomNavPill,
-                openUpdaterSignal = openUpdaterSignal,
-                onOpenUpdaterConsumed = onOpenUpdaterConsumed,
-                categoryExpansionState = settingsCategoryExpansionState,
-                onCategoryExpansionStateChange = onSettingsCategoryExpansionStateChange
-            )
-            AppTab.HISTORY -> HistoryScreen(
-                hasBottomNavPill = hasBottomNavPill
-            )
+    AnimatedContent(
+        targetState = currentTab,
+        transitionSpec = {
+            val movingForward = targetState.ordinal >= initialState.ordinal
+            val enter = slideInHorizontally(
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+            ) { fullWidth ->
+                if (movingForward) fullWidth / 5 else -fullWidth / 5
+            } + fadeIn(animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
+            val exit = slideOutHorizontally(
+                animationSpec = tween(durationMillis = 200, easing = FastOutLinearInEasing)
+            ) { fullWidth ->
+                if (movingForward) -fullWidth / 5 else fullWidth / 5
+            } + fadeOut(animationSpec = tween(durationMillis = 160, easing = FastOutLinearInEasing))
+            enter togetherWith exit
+        },
+        label = "tab_animation"
+    ) { target ->
+        saveableStateHolder.SaveableStateProvider(key = target.name) {
+            when (target) {
+                AppTab.NOW_PLAYING -> NowPlayingScreen(
+                    playbackManager = playbackManager,
+                    userPreferences = userPreferences,
+                    onNavigateToLyrics = onNavigateToLyrics,
+                    hasBottomNavPill = hasBottomNavPill
+                )
+                AppTab.LYRICS -> LyricsScreen(
+                    playbackManager = playbackManager,
+                    userPreferences = userPreferences,
+                    hasBottomNavPill = hasBottomNavPill
+                )
+                AppTab.SETTINGS -> SettingsScreen(
+                    playbackManager = playbackManager,
+                    userPreferences = userPreferences,
+                    hasBottomNavPill = hasBottomNavPill,
+                    openUpdaterSignal = openUpdaterSignal,
+                    onOpenUpdaterConsumed = onOpenUpdaterConsumed,
+                    categoryExpansionState = settingsCategoryExpansionState,
+                    onCategoryExpansionStateChange = onSettingsCategoryExpansionStateChange
+                )
+                AppTab.HISTORY -> HistoryScreen(
+                    hasBottomNavPill = hasBottomNavPill
+                )
+            }
         }
     }
 }
