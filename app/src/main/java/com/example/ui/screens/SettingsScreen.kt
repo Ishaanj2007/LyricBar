@@ -3813,7 +3813,7 @@ fun SettingsScreen(
                     density = density,
                     onPositioned = { top, bottom -> previewBoundsInRoot = top to bottom }
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(14.dp))
                 Text(
                     text = "HUD Presets",
                     modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),

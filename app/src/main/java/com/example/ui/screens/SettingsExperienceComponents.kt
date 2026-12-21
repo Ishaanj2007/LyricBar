@@ -456,9 +456,11 @@ internal fun HudSettingsPreview(
     }
 
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Box(
             modifier = Modifier
@@ -493,11 +495,11 @@ internal fun HudSettingsPreview(
                     .fillMaxWidth()
                     .padding(
                         start = startPadding.dp,
-                        top = (topPadding + 2).dp,
+                        top = (topPadding + 4).dp,
                         end = endPadding.dp,
-                        bottom = (bottomPadding + 2).dp
+                        bottom = (bottomPadding + 4).dp
                     ),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
                     text = previousLine,
@@ -580,7 +582,7 @@ internal fun HudSettingsPreview(
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 4.dp)
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
         )
     }
 }
