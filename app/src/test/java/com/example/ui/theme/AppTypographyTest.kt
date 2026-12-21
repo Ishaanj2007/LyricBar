@@ -57,15 +57,19 @@ class AppTypographyTest {
         val normal = buildAppTypography(FontFamily.SansSerif, boldTitles = false)
         val bold = buildAppTypography(FontFamily.SansSerif, boldTitles = true)
 
-        // Default weights preserved
-        assertEquals(FontWeight.SemiBold, normal.titleLarge.fontWeight)
-        assertEquals(FontWeight.SemiBold, normal.titleMedium.fontWeight)
-        assertEquals(FontWeight.Medium, normal.titleSmall.fontWeight)
+        // Default weights are Normal/Medium so single-weight bundled TTFs do not pre-synthesize bold
+        assertEquals(FontWeight.Normal, normal.titleLarge.fontWeight)
+        assertEquals(FontWeight.Normal, normal.titleMedium.fontWeight)
+        assertEquals(FontWeight.Normal, normal.titleSmall.fontWeight)
+        assertEquals(FontWeight.Medium, normal.headlineSmall.fontWeight)
 
-        // Bold Titles promotes title-level styles
+        // Bold Titles promotes title and headline styles visibly
         assertEquals(FontWeight.Bold, bold.titleLarge.fontWeight)
         assertEquals(FontWeight.Bold, bold.titleMedium.fontWeight)
         assertEquals(FontWeight.Bold, bold.titleSmall.fontWeight)
+        assertEquals(FontWeight.ExtraBold, bold.headlineSmall.fontWeight)
+        assertTrue(bold.titleSmall.fontWeight!!.weight > normal.titleSmall.fontWeight!!.weight)
+        assertTrue(bold.headlineSmall.fontWeight!!.weight > normal.headlineSmall.fontWeight!!.weight)
 
         // Body and label styles remain untouched
         assertEquals(normal.bodyLarge.fontWeight, bold.bodyLarge.fontWeight)
@@ -79,6 +83,26 @@ class AppTypographyTest {
         assertEquals(normal.titleLarge.fontSize, bold.titleLarge.fontSize)
         assertEquals(normal.titleMedium.lineHeight, bold.titleMedium.lineHeight)
         assertEquals(normal.titleSmall.letterSpacing, bold.titleSmall.letterSpacing)
+    }
+
+    @Test
+    fun `app wide font options are strictly limited to the 8 requested bundled fonts`() {
+        val expected = listOf(
+            FontOption.INTER,
+            FontOption.POPPINS,
+            FontOption.MONTSERRAT,
+            FontOption.OUTFIT,
+            FontOption.RUBIK,
+            FontOption.PLUS_JAKARTA_SANS,
+            FontOption.SPACE_GROTESK,
+            FontOption.COMFORTAA
+        )
+        assertEquals(expected, FontOption.APP_WIDE_FONT_OPTIONS)
+        assertEquals(8, FontOption.APP_WIDE_FONT_OPTIONS.size)
+        // Every allowed option maps to a distinct bundled font resource
+        val resIds = FontOption.APP_WIDE_FONT_OPTIONS.map { it.fontResId }
+        assertTrue(resIds.all { it != null })
+        assertEquals(8, resIds.toSet().size)
     }
 
     @Test

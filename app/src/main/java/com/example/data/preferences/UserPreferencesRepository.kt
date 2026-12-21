@@ -176,7 +176,24 @@ enum class FontOption(val title: String, val fontResId: Int?) {
     PLUS_JAKARTA_SANS("Plus Jakarta Sans", R.font.plus_jakarta_sans),
     SPACE_GROTESK("Space Grotesk", R.font.space_grotesk),
     COMFORTAA("Comfortaa Soft", R.font.comfortaa),
-    CINZEL("Cinzel Elegant Serif", R.font.cinzel)
+    CINZEL("Cinzel Elegant Serif", R.font.cinzel);
+
+    companion object {
+        /**
+         * Curated 8 bundled fonts permitted in the Whole App Font selector.
+         * Other enum entries remain preserved for HUD lyrics, backups, and custom fonts.
+         */
+        val APP_WIDE_FONT_OPTIONS: List<FontOption> = listOf(
+            INTER,
+            POPPINS,
+            MONTSERRAT,
+            OUTFIT,
+            RUBIK,
+            PLUS_JAKARTA_SANS,
+            SPACE_GROTESK,
+            COMFORTAA
+        )
+    }
 }
 
 enum class OverlayAnimationStyle(val title: String, val description: String) {

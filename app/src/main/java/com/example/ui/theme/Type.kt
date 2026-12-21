@@ -141,55 +141,57 @@ fun buildAppTypography(
     fontFamily: FontFamily,
     boldTitles: Boolean = false
 ): Typography {
-    val titleLargeWeight = if (boldTitles) FontWeight.Bold else FontWeight.SemiBold
-    val titleMediumWeight = if (boldTitles) FontWeight.Bold else FontWeight.SemiBold
-    val titleSmallWeight = if (boldTitles) FontWeight.Bold else FontWeight.Medium
+    // Bundled app fonts are single-weight TTFs where Skia synthesizes bold identically for
+    // SemiBold (600) and Bold (700). Using Normal/Medium when OFF and Bold/ExtraBold when ON
+    // ensures Bold Titles produces a clear visual difference across every allowed font.
+    val headlineWeight = if (boldTitles) FontWeight.ExtraBold else FontWeight.Medium
+    val titleWeight = if (boldTitles) FontWeight.Bold else FontWeight.Normal
     return Typography(
         displayLarge = TextStyle(
             fontFamily = fontFamily,
-            fontWeight = FontWeight.Bold,
+            fontWeight = headlineWeight,
             fontSize = 36.sp,
             lineHeight = 44.sp,
             letterSpacing = (-0.25).sp
         ),
         headlineLarge = TextStyle(
             fontFamily = fontFamily,
-            fontWeight = FontWeight.Bold,
+            fontWeight = headlineWeight,
             fontSize = 30.sp,
             lineHeight = 38.sp,
             letterSpacing = 0.sp
         ),
         headlineMedium = TextStyle(
             fontFamily = fontFamily,
-            fontWeight = FontWeight.Bold,
+            fontWeight = headlineWeight,
             fontSize = 24.sp,
             lineHeight = 32.sp,
             letterSpacing = 0.sp
         ),
         headlineSmall = TextStyle(
             fontFamily = fontFamily,
-            fontWeight = FontWeight.Bold,
+            fontWeight = headlineWeight,
             fontSize = 20.sp,
             lineHeight = 28.sp,
             letterSpacing = 0.1.sp
         ),
         titleLarge = TextStyle(
             fontFamily = fontFamily,
-            fontWeight = titleLargeWeight,
+            fontWeight = titleWeight,
             fontSize = 18.sp,
             lineHeight = 26.sp,
             letterSpacing = 0.15.sp
         ),
         titleMedium = TextStyle(
             fontFamily = fontFamily,
-            fontWeight = titleMediumWeight,
+            fontWeight = titleWeight,
             fontSize = 16.sp,
             lineHeight = 24.sp,
             letterSpacing = 0.15.sp
         ),
         titleSmall = TextStyle(
             fontFamily = fontFamily,
-            fontWeight = titleSmallWeight,
+            fontWeight = titleWeight,
             fontSize = 14.sp,
             lineHeight = 20.sp,
             letterSpacing = 0.1.sp

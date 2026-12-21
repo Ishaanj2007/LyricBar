@@ -150,7 +150,6 @@ internal fun SettingsDestinationScaffold(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -225,7 +224,6 @@ internal fun SettingsNavigationRow(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -715,14 +713,14 @@ internal fun HudLayoutUnavailableGeometry(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TonalSurface(shape = RoundedCornerShape(16.dp), backgroundAlpha = 0.42f) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("$profileName profile", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                Text("$profileName profile", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                 Text("Size", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(profile?.let { "${(it.widthPx / density).roundToInt()} × ${(it.heightPx / density).roundToInt()} dp" } ?: "Not configured", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
             }
         }
         TonalSurface(shape = RoundedCornerShape(16.dp), backgroundAlpha = 0.42f) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Lyrics Alignment", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                Text("Lyrics Alignment", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                 Text("This preference applies to both orientation profiles.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Left" to "LEFT", "Center" to "CENTER", "Right" to "RIGHT").forEach { (label, code) ->
@@ -741,7 +739,7 @@ internal fun HudLayoutUnavailableGeometry(
         }
         TonalSurface(shape = RoundedCornerShape(16.dp), backgroundAlpha = 0.42f) {
             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Overlay Position", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                Text("Overlay Position", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                 Text("Horizontal Position (X)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(profile?.let { "${it.x} px · ${(it.x / density).roundToInt()} dp" } ?: "Not configured", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
                 Text("Vertical Position (Y)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -215,7 +215,6 @@ fun AboutDeveloperContent(
                             Text(
                                 text = stringResource(R.string.developer_section_about),
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
                                 color = onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -389,7 +388,6 @@ fun AboutDeveloperContent(
                         Text(
                             text = stringResource(R.string.developer_auto_update_title),
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Spacer(modifier = Modifier.height(3.dp))
@@ -447,7 +445,6 @@ fun AboutDeveloperContent(
                     Text(
                         text = stringResource(R.string.developer_auto_update_frequency_title),
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.height(3.dp))
