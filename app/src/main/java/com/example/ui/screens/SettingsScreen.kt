@@ -2563,7 +2563,189 @@ fun SettingsScreen(
             icon = Icons.Default.FontDownload,
         ) {
             var isFontListExpanded by remember { mutableStateOf(false) }
+            var isAppFontMenuExpanded by remember { mutableStateOf(false) }
+            val activeAppCustomRecord = remember(livePreferences.appCustomFontId, customFonts) {
+                livePreferences.appCustomFontId?.let { id ->
+                    customFonts.firstOrNull { it.id == id }
+                }
+            }
+            val activeAppFontLabel = activeAppCustomRecord?.displayName ?: livePreferences.appFontOption.title
             Column(modifier = Modifier.padding(18.dp)) {
+                Text(
+                    text = "App Font",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (livePreferences.appBoldTitles) FontWeight.Bold else FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Applies across app screens, dialogs, menus & buttons. HUD lyrics font stays separate.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(
+                                role = Role.DropdownList,
+                                onClick = { isAppFontMenuExpanded = true }
+                            )
+                            .testTag("settings_app_font_dropdown"),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        border = BorderStroke(
+                            width = 0.75.dp,
+                            color = if (isAppFontMenuExpanded) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+                            }
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = activeAppFontLabel,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp)
+                            )
+                            Icon(
+                                imageVector = if (isAppFontMenuExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                                contentDescription = if (isAppFontMenuExpanded) "Collapse app font menu" else "Expand app font menu",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = isAppFontMenuExpanded,
+                        onDismissRequest = { isAppFontMenuExpanded = false },
+                        modifier = Modifier.testTag("settings_app_font_menu")
+                    ) {
+                        com.example.data.preferences.FontOption.entries.forEach { fontOption ->
+                            val isSelected = activeAppCustomRecord == null && livePreferences.appFontOption == fontOption
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = fontOption.title,
+                                        fontFamily = com.example.ui.theme.getFontFamily(fontOption),
+                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                },
+                                trailingIcon = if (isSelected) {
+                                    {
+                                        Icon(
+                                            imageVector = Icons.Default.Check,
+                                            contentDescription = "Selected",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                } else {
+                                    null
+                                },
+                                onClick = {
+                                    isAppFontMenuExpanded = false
+                                    coroutineScope.launch {
+                                        playbackManager.preferencesRepository.setAppFontOption(fontOption)
+                                    }
+                                },
+                                modifier = Modifier.testTag("settings_app_font_option_${fontOption.name.lowercase(java.util.Locale.US)}")
+                            )
+                        }
+                        if (customFonts.isNotEmpty()) {
+                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                            customFonts.forEach { customFont ->
+                                val isSelected = livePreferences.appCustomFontId == customFont.id
+                                val customPath = customFontRepo.resolveValidFontFile(customFont.id)?.absolutePath
+                                val customFamily = resolveLyricsFontFamily(livePreferences.appFontOption, customPath)
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = customFont.displayName,
+                                            fontFamily = customFamily,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    },
+                                    trailingIcon = if (isSelected) {
+                                        {
+                                            Icon(
+                                                imageVector = Icons.Default.Check,
+                                                contentDescription = "Selected",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    onClick = {
+                                        isAppFontMenuExpanded = false
+                                        coroutineScope.launch {
+                                            playbackManager.preferencesRepository.setAppCustomFontId(customFont.id)
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
+                    ) {
+                        Text(
+                            text = "Bold Titles",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Use bolder weight for screen, section, card & dialog titles",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = livePreferences.appBoldTitles,
+                        onCheckedChange = { enabled ->
+                            coroutineScope.launch {
+                                playbackManager.preferencesRepository.setAppBoldTitles(enabled)
+                            }
+                        },
+                        modifier = Modifier.testTag("settings_app_bold_titles_switch")
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Spacer(modifier = Modifier.height(14.dp))
+
                 Text(
                     text = "Overlay Typography Scale (${livePreferences.overlayTextSizeSp.toInt()} sp)",
                     fontWeight = FontWeight.SemiBold,

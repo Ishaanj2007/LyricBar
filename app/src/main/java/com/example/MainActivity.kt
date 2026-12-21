@@ -78,12 +78,22 @@ class MainActivity : ComponentActivity() {
             val prefs by app.preferencesRepository.userPreferencesFlow.collectAsStateWithLifecycle(
                 initialValue = UserPreferences()
             )
+            val customFontRepo = remember(context) {
+                com.example.data.fonts.CustomFontRepository.getInstance(context)
+            }
+            val customFonts by customFontRepo.customFontsFlow.collectAsStateWithLifecycle()
+            val appCustomFontPath = remember(prefs.appCustomFontId, customFonts) {
+                customFontRepo.resolveValidFontFile(prefs.appCustomFontId)?.absolutePath
+            }
 
             MyApplicationTheme(
                 useWallpaperDynamicColor = prefs.useWallpaperDynamicColor,
                 themePreset = prefs.themePreset,
                 themeMode = prefs.themeMode,
-                fontOption = prefs.selectedFont
+                fontOption = prefs.selectedFont,
+                appFontOption = prefs.appFontOption,
+                appCustomFontPath = appCustomFontPath,
+                appBoldTitles = prefs.appBoldTitles
             ) {
 
                 var hasCheckedPermissions by rememberSaveable { mutableStateOf(false) }

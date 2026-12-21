@@ -463,6 +463,9 @@ data class UserPreferences(
     val useWallpaperDynamicColor: Boolean = false,
     val themeMode: ThemeMode = ThemeMode.FOLLOW_SYSTEM,
     val themePreset: ThemePreset = ThemePreset.ROSE_QUARTZ,
+    val appFontOption: FontOption = FontOption.INTER,
+    val appCustomFontId: String? = null,
+    val appBoldTitles: Boolean = false,
     val selectedFont: FontOption = FontOption.POPPINS,
     val selectedCustomFontId: String? = null,
     val hudBoldLyrics: Boolean = false,
@@ -593,6 +596,9 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         val USE_WALLPAPER_DYNAMIC_COLOR = booleanPreferencesKey("use_wallpaper_dynamic_color")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val THEME_PRESET = stringPreferencesKey("theme_preset")
+        val APP_FONT_OPTION = stringPreferencesKey("app_font_option")
+        val APP_CUSTOM_FONT_ID = stringPreferencesKey("app_custom_font_id")
+        val APP_BOLD_TITLES = booleanPreferencesKey("app_bold_titles")
         val SELECTED_FONT = stringPreferencesKey("selected_font")
         val SELECTED_CUSTOM_FONT_ID = stringPreferencesKey("selected_custom_font_id")
         val HUD_BOLD_LYRICS = booleanPreferencesKey("hud_bold_lyrics")
@@ -643,6 +649,12 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                 FontOption.valueOf(fontName)
             } catch (_: Exception) {
                 FontOption.POPPINS
+            }
+            val appFontName = preferences[PreferencesKeys.APP_FONT_OPTION] ?: FontOption.INTER.name
+            val appFont = try {
+                FontOption.valueOf(appFontName)
+            } catch (_: Exception) {
+                FontOption.INTER
             }
 
             val rawPortraitY = preferences[PreferencesKeys.HUD_PORTRAIT_Y]
@@ -765,6 +777,9 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                 useWallpaperDynamicColor = preferences[PreferencesKeys.USE_WALLPAPER_DYNAMIC_COLOR] ?: false,
                 themeMode = themeMode,
                 themePreset = preset,
+                appFontOption = appFont,
+                appCustomFontId = preferences[PreferencesKeys.APP_CUSTOM_FONT_ID]?.takeIf { it.isNotBlank() },
+                appBoldTitles = preferences[PreferencesKeys.APP_BOLD_TITLES] ?: false,
                 selectedFont = font,
                 selectedCustomFontId = preferences[PreferencesKeys.SELECTED_CUSTOM_FONT_ID]?.takeIf { it.isNotBlank() },
                 hudBoldLyrics = preferences[PreferencesKeys.HUD_BOLD_LYRICS] ?: false,
@@ -1324,6 +1339,28 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         dataStore.edit { it[PreferencesKeys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setAppFontOption(font: FontOption) {
+        dataStore.edit {
+            it[PreferencesKeys.APP_FONT_OPTION] = font.name
+            it.remove(PreferencesKeys.APP_CUSTOM_FONT_ID)
+        }
+    }
+
+    suspend fun setAppCustomFontId(fontId: String?) {
+        dataStore.edit {
+            val cleaned = fontId?.trim()?.takeIf { id -> id.isNotEmpty() }
+            if (cleaned != null) {
+                it[PreferencesKeys.APP_CUSTOM_FONT_ID] = cleaned
+            } else {
+                it.remove(PreferencesKeys.APP_CUSTOM_FONT_ID)
+            }
+        }
+    }
+
+    suspend fun setAppBoldTitles(enabled: Boolean) {
+        dataStore.edit { it[PreferencesKeys.APP_BOLD_TITLES] = enabled }
     }
 
     suspend fun setSelectedFont(font: FontOption) {
