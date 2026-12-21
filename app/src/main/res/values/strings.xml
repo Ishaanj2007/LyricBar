@@ -11,7 +11,7 @@
     <string name="developer_section_project_updates">Project &amp; Updates</string>
     <string name="developer_more_projects_hint">Visit GitHub to explore more open-source projects.</string>
     <string name="about_lastwave_title">LastWave Lyrics</string>
-    <string name="about_lastwave_subtitle">https://clashgram.org</string>
+    <string name="about_lastwave_subtitle">Synchronized LRC lyrics via clashgram.org</string>
     <string name="developer_profile_title">Developer</string>
     <string name="developer_source_code_title">Source Code</string>
     <string name="developer_auto_update_title">Automatic update checks</string>

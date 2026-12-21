@@ -33,7 +33,7 @@ enum class LyricsProviderPreference(
 ) {
     AUTO(
         displayName = "Automatic",
-        description = "Tries LRCLIB → lrc.red → LyricsPlus → KuGou → Lyrica → LiriQo → Unison in order",
+        description = "Tries LRCLIB → lrc.red → LastWave → LyricsPlus → KuGou → Lyrica → LiriQo → Unison in order",
         providerName = null
     ),
     LRCLIB(
@@ -45,6 +45,11 @@ enum class LyricsProviderPreference(
         displayName = "lrc.red",
         description = "ISRC-matched synchronized LRC lyrics catalog",
         providerName = "lrc.red"
+    ),
+    LASTWAVE(
+        displayName = "LastWave",
+        description = "Fast synchronized LRC lyrics catalog via clashgram.org",
+        providerName = "LastWave"
     ),
     LYRICS_PLUS(
         displayName = "LyricsPlus",
@@ -73,9 +78,20 @@ enum class LyricsProviderPreference(
     );
 
     companion object {
+        internal val LEGACY_DEFAULT_PROVIDER_ORDER_PRE_LASTWAVE: List<LyricsProviderPreference> = listOf(
+            LRCLIB,
+            LRC_RED,
+            LYRICS_PLUS,
+            KUGOU,
+            LYRICA,
+            LIRIQO,
+            UNISON
+        )
+
         val DEFAULT_PROVIDER_ORDER: List<LyricsProviderPreference> = listOf(
             LRCLIB,
             LRC_RED,
+            LASTWAVE,
             LYRICS_PLUS,
             KUGOU,
             LYRICA,
@@ -132,10 +148,42 @@ enum class LyricsProviderPreference(
             return ordered.toList()
         }
 
+        /**
+         * Migrates a persisted or restored provider order for the introduction of [LASTWAVE]:
+         * - Empty / fresh install: returns [DEFAULT_PROVIDER_ORDER] (LastWave at position 3).
+         * - Already contains [LASTWAVE]: preserves exact order, deduplicates, appends any other missing defaults.
+         * - Exact legacy 7-provider default order: inserts [LASTWAVE] at position 3 ([DEFAULT_PROVIDER_ORDER]).
+         * - Customized order missing [LASTWAVE]: preserves exact custom order, fills any missing legacy providers,
+         *   and appends [LASTWAVE] at the end.
+         */
+        fun migrateProviderOrderForLastWave(rawIds: Iterable<String>): List<LyricsProviderPreference> {
+            val ordered = LinkedHashSet<LyricsProviderPreference>(DEFAULT_PROVIDER_ORDER.size)
+            for (raw in rawIds) {
+                val resolved = resolveSelectableProviderOrNull(raw) ?: continue
+                ordered.add(resolved)
+            }
+            if (ordered.isEmpty()) return DEFAULT_PROVIDER_ORDER
+            if (ordered.contains(LASTWAVE)) {
+                for (fallback in DEFAULT_PROVIDER_ORDER) {
+                    ordered.add(fallback)
+                }
+                return ordered.toList()
+            }
+            val parsedList = ordered.toList()
+            if (parsedList == LEGACY_DEFAULT_PROVIDER_ORDER_PRE_LASTWAVE) {
+                return DEFAULT_PROVIDER_ORDER
+            }
+            for (fallback in LEGACY_DEFAULT_PROVIDER_ORDER_PRE_LASTWAVE) {
+                ordered.add(fallback)
+            }
+            ordered.add(LASTWAVE)
+            return ordered.toList()
+        }
+
         fun parseProviderOrder(rawSavedValue: String?): List<LyricsProviderPreference> {
             if (rawSavedValue.isNullOrBlank()) return DEFAULT_PROVIDER_ORDER
             val tokens = rawSavedValue.split(',', ';', '|', '\n')
-            return normalizeProviderOrder(tokens)
+            return migrateProviderOrderForLastWave(tokens)
         }
 
         fun serializeProviderOrder(order: List<LyricsProviderPreference>): String {
@@ -585,6 +633,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         val HUD_INACTIVE_LYRIC_COLOR = intPreferencesKey("hud_inactive_lyric_color")
         val HUD_CUSTOM_COLORS = stringPreferencesKey("hud_custom_colors")
         val HUD_STYLE_MIGRATION_VERSION = intPreferencesKey("hud_style_migration_version")
+        val PROVIDER_ORDER_MIGRATION_VERSION = intPreferencesKey("provider_order_migration_version")
         val OVERLAY_Y_POS = intPreferencesKey("overlay_y_position")
         val OVERLAY_X_POS = intPreferencesKey("overlay_x_position")
         val OVERLAY_WIDTH = intPreferencesKey("overlay_width")
@@ -1050,14 +1099,24 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
             if (legacyMigrationChecked) return
             dataStore.edit { prefs ->
                 val migratedVersion = prefs[PreferencesKeys.HUD_STYLE_MIGRATION_VERSION] ?: 0
-                if (migratedVersion >= CURRENT_HUD_STYLE_MIGRATION_VERSION) {
-                    return@edit
+                if (migratedVersion < CURRENT_HUD_STYLE_MIGRATION_VERSION) {
+                    val rawStyle = prefs[PreferencesKeys.HUD_BACKDROP_STYLE]
+                    if (HudBackdropStyle.shouldMigrateLegacyValue(rawStyle)) {
+                        prefs[PreferencesKeys.HUD_BACKDROP_STYLE] = HudBackdropStyle.BLACK.name
+                    }
+                    prefs[PreferencesKeys.HUD_STYLE_MIGRATION_VERSION] = CURRENT_HUD_STYLE_MIGRATION_VERSION
                 }
-                val rawStyle = prefs[PreferencesKeys.HUD_BACKDROP_STYLE]
-                if (HudBackdropStyle.shouldMigrateLegacyValue(rawStyle)) {
-                    prefs[PreferencesKeys.HUD_BACKDROP_STYLE] = HudBackdropStyle.BLACK.name
+
+                val providerOrderMigratedVersion = prefs[PreferencesKeys.PROVIDER_ORDER_MIGRATION_VERSION] ?: 0
+                if (providerOrderMigratedVersion < CURRENT_PROVIDER_ORDER_MIGRATION_VERSION) {
+                    val rawOrder = prefs[PreferencesKeys.LYRICS_PROVIDER_ORDER]
+                    if (!rawOrder.isNullOrBlank()) {
+                        val migratedOrder = LyricsProviderPreference.parseProviderOrder(rawOrder)
+                        prefs[PreferencesKeys.LYRICS_PROVIDER_ORDER] =
+                            LyricsProviderPreference.serializeProviderOrder(migratedOrder)
+                    }
+                    prefs[PreferencesKeys.PROVIDER_ORDER_MIGRATION_VERSION] = CURRENT_PROVIDER_ORDER_MIGRATION_VERSION
                 }
-                prefs[PreferencesKeys.HUD_STYLE_MIGRATION_VERSION] = CURRENT_HUD_STYLE_MIGRATION_VERSION
             }
             legacyMigrationChecked = true
         } finally {
@@ -1258,6 +1317,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         }
 
         private const val CURRENT_HUD_STYLE_MIGRATION_VERSION = 1
+        private const val CURRENT_PROVIDER_ORDER_MIGRATION_VERSION = 1
         private const val MIN_STORED_X_PX = -4000
         private const val MAX_STORED_POS_PX = 8000
         private const val MIN_STORED_WIDTH_PX = 1
@@ -1607,7 +1667,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                 prefs[PreferencesKeys.LYRICS_SCREEN_ALIGNMENT] = LyricsAlignment.fromCode(appSettings.lyricsScreenAlignment).code
                 val incomingOrder = appSettings.lyricsProviderOrder
                 if (incomingOrder != null) {
-                    val normalizedOrder = LyricsProviderPreference.normalizeProviderOrder(incomingOrder)
+                    val normalizedOrder = LyricsProviderPreference.migrateProviderOrderForLastWave(incomingOrder)
                     prefs[PreferencesKeys.LYRICS_PROVIDER_ORDER] =
                         LyricsProviderPreference.serializeProviderOrder(normalizedOrder)
                 } else {

@@ -128,10 +128,11 @@ class LyricsProviderPriorityTest {
     // -------------------------------------------------------------------------
 
     @Test
-    fun `default provider order matches exact existing 7-provider waterfall`() {
+    fun `default provider order matches exact existing 8-provider waterfall`() {
         val expected = listOf(
             LyricsProviderPreference.LRCLIB,
             LyricsProviderPreference.LRC_RED,
+            LyricsProviderPreference.LASTWAVE,
             LyricsProviderPreference.LYRICS_PLUS,
             LyricsProviderPreference.KUGOU,
             LyricsProviderPreference.LYRICA,
@@ -162,6 +163,7 @@ class LyricsProviderPriorityTest {
                 LyricsProviderPreference.KUGOU,
                 LyricsProviderPreference.LRCLIB,
                 LyricsProviderPreference.LRC_RED,
+                LyricsProviderPreference.LASTWAVE,
                 LyricsProviderPreference.LYRICS_PLUS,
                 LyricsProviderPreference.LYRICA,
                 LyricsProviderPreference.LIRIQO
@@ -182,7 +184,8 @@ class LyricsProviderPriorityTest {
                 LyricsProviderPreference.LYRICS_PLUS,
                 LyricsProviderPreference.KUGOU,
                 LyricsProviderPreference.LYRICA,
-                LyricsProviderPreference.UNISON
+                LyricsProviderPreference.UNISON,
+                LyricsProviderPreference.LASTWAVE
             ),
             parsed
         )
@@ -449,6 +452,7 @@ class LyricsProviderPriorityTest {
             LyricsProviderPreference.LRCLIB,
             LyricsProviderPreference.LIRIQO,
             LyricsProviderPreference.KUGOU,
+            LyricsProviderPreference.LASTWAVE,
             LyricsProviderPreference.LYRICS_PLUS,
             LyricsProviderPreference.LRC_RED
         )
@@ -549,6 +553,7 @@ class LyricsProviderPriorityTest {
             LyricsProviderPreference.LYRICA,
             LyricsProviderPreference.KUGOU,
             LyricsProviderPreference.LYRICS_PLUS,
+            LyricsProviderPreference.LASTWAVE,
             LyricsProviderPreference.LRC_RED,
             LyricsProviderPreference.LRCLIB
         )
@@ -646,9 +651,128 @@ class LyricsProviderPriorityTest {
                 LyricsProviderPreference.KUGOU,
                 LyricsProviderPreference.LYRICA,
                 LyricsProviderPreference.LIRIQO,
-                LyricsProviderPreference.UNISON
+                LyricsProviderPreference.UNISON,
+                LyricsProviderPreference.LASTWAVE
             ),
             dstPrefs.userPreferencesFlow.first().lyricsProviderOrder
         )
+    }
+
+    @Test
+    fun `LastWave migration handles fresh install, legacy default, custom order, duplicates, and idempotence`() {
+        // 1. Fresh install / empty
+        assertEquals(
+            LyricsProviderPreference.DEFAULT_PROVIDER_ORDER,
+            LyricsProviderPreference.migrateProviderOrderForLastWave(emptyList())
+        )
+        assertEquals(LyricsProviderPreference.LASTWAVE, LyricsProviderPreference.DEFAULT_PROVIDER_ORDER[2])
+
+        // 2. Existing installation using exact legacy 7-provider default order -> LastWave inserted at position 3
+        val legacyDefault = listOf("LRCLIB", "LRC_RED", "LYRICS_PLUS", "KUGOU", "LYRICA", "LIRIQO", "UNISON")
+        val migratedDefault = LyricsProviderPreference.migrateProviderOrderForLastWave(legacyDefault)
+        assertEquals(LyricsProviderPreference.DEFAULT_PROVIDER_ORDER, migratedDefault)
+        assertEquals(LyricsProviderPreference.LASTWAVE, migratedDefault[2])
+
+        // 3. Existing installation with customized 7-provider order -> exact order preserved and LastWave appended
+        val customOld = listOf("LYRICA", "UNISON", "LRCLIB", "LIRIQO", "KUGOU", "LYRICS_PLUS", "LRC_RED")
+        val migratedCustom = LyricsProviderPreference.migrateProviderOrderForLastWave(customOld)
+        assertEquals(
+            listOf(
+                LyricsProviderPreference.LYRICA,
+                LyricsProviderPreference.UNISON,
+                LyricsProviderPreference.LRCLIB,
+                LyricsProviderPreference.LIRIQO,
+                LyricsProviderPreference.KUGOU,
+                LyricsProviderPreference.LYRICS_PLUS,
+                LyricsProviderPreference.LRC_RED,
+                LyricsProviderPreference.LASTWAVE
+            ),
+            migratedCustom
+        )
+
+        // 4. Existing LastWave entry -> preserved in place without duplication
+        val alreadyHasLastWave = listOf(
+            "LRCLIB", "LRC_RED", "LYRICS_PLUS", "KUGOU", "LYRICA", "LIRIQO", "UNISON", "LASTWAVE", "LastWave"
+        )
+        val migratedExisting = LyricsProviderPreference.migrateProviderOrderForLastWave(alreadyHasLastWave)
+        assertEquals(8, migratedExisting.size)
+        assertEquals(1, migratedExisting.count { it == LyricsProviderPreference.LASTWAVE })
+        assertEquals(LyricsProviderPreference.LASTWAVE, migratedExisting.last())
+
+        // 5. Idempotence: migrating an already-migrated order yields the exact same result
+        assertEquals(
+            migratedDefault,
+            LyricsProviderPreference.migrateProviderOrderForLastWave(migratedDefault.map { it.name })
+        )
+        assertEquals(
+            migratedCustom,
+            LyricsProviderPreference.migrateProviderOrderForLastWave(migratedCustom.map { it.name })
+        )
+    }
+
+    @Test
+    fun `single-provider selection supports LastWave and persists across DataStore restart`() = runBlocking {
+        val dsFile = createDataStoreFile("lastwave_single_select")
+        val scope1 = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val ds1 = PreferenceDataStoreFactory.create(scope = scope1, produceFile = { dsFile })
+        val repo1 = UserPreferencesRepository(ds1)
+        repo1.setLyricsProvider(LyricsProviderPreference.LASTWAVE)
+        assertEquals(LyricsProviderPreference.LASTWAVE, repo1.userPreferencesFlow.first().lyricsProvider)
+
+        scope1.coroutineContext[Job]?.cancelAndJoin()
+        val scope2 = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val ds2 = PreferenceDataStoreFactory.create(scope = scope2, produceFile = { dsFile })
+        val repo2 = UserPreferencesRepository(ds2)
+        assertEquals(LyricsProviderPreference.LASTWAVE, repo2.userPreferencesFlow.first().lyricsProvider)
+        scope2.coroutineContext[Job]?.cancelAndJoin()
+        Unit
+    }
+
+    @Test
+    fun `migrateLegacyPreferencesIfNeeded persists legacy default and custom orders without overwriting`() = runBlocking {
+        // Case A: legacy default order persisted on disk -> migrated to position 3
+        val dsFileA = createDataStoreFile("lastwave_mig_default")
+        val scopeA = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val dsA = PreferenceDataStoreFactory.create(scope = scopeA, produceFile = { dsFileA })
+        dsA.edit { prefs ->
+            prefs[stringPreferencesKey("lyrics_provider_order")] =
+                "LRCLIB,LRC_RED,LYRICS_PLUS,KUGOU,LYRICA,LIRIQO,UNISON"
+        }
+        val repoA = UserPreferencesRepository(dsA)
+        repoA.migrateLegacyPreferencesIfNeeded()
+        assertEquals(LyricsProviderPreference.DEFAULT_PROVIDER_ORDER, repoA.userPreferencesFlow.first().lyricsProviderOrder)
+        // Re-running is idempotent
+        repoA.migrateLegacyPreferencesIfNeeded()
+        assertEquals(LyricsProviderPreference.DEFAULT_PROVIDER_ORDER, repoA.userPreferencesFlow.first().lyricsProviderOrder)
+        scopeA.coroutineContext[Job]?.cancelAndJoin()
+
+        // Case B: custom order persisted on disk -> exact order preserved and LastWave appended
+        val dsFileB = createDataStoreFile("lastwave_mig_custom")
+        val scopeB = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        val dsB = PreferenceDataStoreFactory.create(scope = scopeB, produceFile = { dsFileB })
+        dsB.edit { prefs ->
+            prefs[stringPreferencesKey("lyrics_provider_order")] =
+                "UNISON,LYRICA,LRCLIB,LRC_RED,LYRICS_PLUS,KUGOU,LIRIQO"
+        }
+        val repoB = UserPreferencesRepository(dsB)
+        repoB.migrateLegacyPreferencesIfNeeded()
+        val expectedCustom = listOf(
+            LyricsProviderPreference.UNISON,
+            LyricsProviderPreference.LYRICA,
+            LyricsProviderPreference.LRCLIB,
+            LyricsProviderPreference.LRC_RED,
+            LyricsProviderPreference.LYRICS_PLUS,
+            LyricsProviderPreference.KUGOU,
+            LyricsProviderPreference.LIRIQO,
+            LyricsProviderPreference.LASTWAVE
+        )
+        assertEquals(expectedCustom, repoB.userPreferencesFlow.first().lyricsProviderOrder)
+        // User manually reorders LastWave to #1 afterwards -> preserved across restarts
+        val reordered = listOf(LyricsProviderPreference.LASTWAVE) + expectedCustom.dropLast(1)
+        repoB.setLyricsProviderOrder(reordered)
+        repoB.migrateLegacyPreferencesIfNeeded()
+        assertEquals(reordered, repoB.userPreferencesFlow.first().lyricsProviderOrder)
+        scopeB.coroutineContext[Job]?.cancelAndJoin()
+        Unit
     }
 }

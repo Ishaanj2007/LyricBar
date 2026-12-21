@@ -72,28 +72,28 @@ class ProviderReorderLogicTest {
     @Test
     fun `dragging upward past neighbor midpoint moves provider to higher priority cleanly`() {
         val slots = uniformSlots(defaultOrder)
-        // Last item (idx 6) dragged upward to idx 1 (center 98f -> 80f < 98 - 6)
+        // Last item (idx 7) dragged upward to idx 1 (center 98f -> 80f < 98 - 6)
         val target = ProviderReorderLogic.computeSwapTargetIndex(
             order = defaultOrder,
-            currentIndex = 6,
+            currentIndex = 7,
             draggedCenterY = 80f,
             slotBounds = slots,
             hysteresisPx = 6f
         )
         assertEquals(1, target)
 
-        val reordered = ProviderReorderLogic.moveItem(defaultOrder, 6, target)
+        val reordered = ProviderReorderLogic.moveItem(defaultOrder, 7, target)
         assertEquals(LyricsProviderPreference.UNISON, reordered[1])
         assertEquals(LyricsProviderPreference.LRCLIB, reordered[0])
     }
 
     @Test
-    fun `repeated sequential drags preserve all 7 providers cleanly without dropping or duplicating`() {
+    fun `repeated sequential drags preserve all 8 providers cleanly without dropping or duplicating`() {
         var order = defaultOrder
-        order = ProviderReorderLogic.moveItem(order, 6, 0) // UNISON -> #1
-        order = ProviderReorderLogic.moveItem(order, 4, 2) // KUGOU -> #3
-        order = ProviderReorderLogic.moveItem(order, 0, 5) // UNISON -> #6
-        assertEquals(7, order.size)
+        order = ProviderReorderLogic.moveItem(order, 7, 0) // UNISON -> #1
+        order = ProviderReorderLogic.moveItem(order, 5, 2) // KUGOU -> #3
+        order = ProviderReorderLogic.moveItem(order, 0, 6) // UNISON -> #7
+        assertEquals(8, order.size)
         assertEquals(defaultOrder.toSet(), order.toSet())
     }
 

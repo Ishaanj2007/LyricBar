@@ -2435,6 +2435,7 @@ private fun com.example.data.preferences.LyricsProviderPreference.compactMenuDes
     com.example.data.preferences.LyricsProviderPreference.AUTO -> "Tries providers in priority order."
     com.example.data.preferences.LyricsProviderPreference.LRCLIB -> "Synchronized LRC catalog."
     com.example.data.preferences.LyricsProviderPreference.LRC_RED -> "ISRC-based lyrics."
+    com.example.data.preferences.LyricsProviderPreference.LASTWAVE -> "Synchronized LRC catalog."
     com.example.data.preferences.LyricsProviderPreference.LYRICS_PLUS -> "Multi-mirror lyrics."
     com.example.data.preferences.LyricsProviderPreference.KUGOU -> "Title and artist matching."
     com.example.data.preferences.LyricsProviderPreference.LYRICA -> "Hindi, Bollywood & global sync."
