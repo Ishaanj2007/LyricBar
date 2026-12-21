@@ -3819,6 +3819,7 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 HudPresetGrid(
