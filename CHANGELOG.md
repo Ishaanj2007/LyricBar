@@ -1,5 +1,34 @@
 # Changelog
 
+## [2.8.0] - 2026-12-21
+
+### Added
+- **LastWave Lyrics Provider**: Added LastWave (`https://clashgram.org`) as an LRC-only synchronized lyrics provider at default priority **#3** in Automatic mode (`LRCLIB → lrc.red → LastWave → LyricsPlus → KuGou → Lyrica → LiriQo → Unison`), with single-provider selection, drag-and-drop priority reordering, rate-limit (`HTTP 429` / `Retry-After`) handling, active source attribution, and safe migration (inserts at #3 for legacy default orders while preserving custom provider orders and preventing duplicates). Available in both **Settings** and the **Lyrics** screen provider menu.
+- **Horizontal Swipe Navigation**: Swipe left or right inside the safe central screen area to move smoothly between primary destinations with synchronized bottom navigation, subtle boundary feedback, preserved screen state, and system Back gesture priority.
+- **Live Frosted HUD Backdrop**: Added real native cross-window blur support for the Frosted HUD backdrop preset, refined Glass Rim (extended `0%–150%` range) and Soft Shadow controls, and removed Glass Refraction for a cleaner frosted surface.
+- **Whole App Font**: Added a global app font selector under **Settings → Advanced & Other** directly below the theme presets, featuring **8 curated bundled fonts**: *Inter*, *Poppins*, *Montserrat*, *Outfit Neo-Clean*, *Rubik*, *Plus Jakarta Sans*, *Space Grotesk*, and *Comfortaa Soft*. Applies across app screens, dialogs, menus, buttons, and navigation while keeping HUD lyrics typography completely independent.
+- **Bold Titles**: Added an independent **Bold Titles** toggle alongside Whole App Font that visibly strengthens title and heading weights across the application (returning to regular/medium weights when turned off) without affecting body text, labels, sizes, or HUD lyrics typography.
+
+### Improved
+- **Redesigned Settings Experience**: Reorganized Settings into collapsible categories with dedicated sub-screens (**HUD Layout**, **Backdrop Adjustments**, **HUD Colors & Dynamic Accent**), improved proportional `180dp` HUD Layout preview with a `30dp` minimum height, moved **HUD Layout** above **2D Drag Reposition Mode**, moved **Single-Line Lyrics** into **Floating HUD & Interaction**, placed the **Animation Style** preview above the selector grid with standardized container sizing across all 6 styles, improved sample preview spacing, centered the **HUD Presets** heading, and streamlined **About** into a single compact card with **LastWave Lyrics** attribution.
+- **Navigation & Dropdown Defaults**: Settings category dropdowns, Glass Finish, and Advanced Adjustments now start collapsed when opening or returning to Settings while remembering all selected user preferences.
+- **Removed HUD Visibility Switch from Settings UI**: Simplified Floating HUD controls by removing the redundant visibility switch from Settings while preserving underlying overlay visibility functionality.
+
+### Fixed
+- **History Saving Disabled Leak**: Prevented automatic playback history writes before initial preferences finish loading on cold start and enforced a persistence-boundary guard so queued or delayed writes cannot add entries when History Saving is turned OFF (existing saved entries remain intact).
+- **Dynamic Accent Confirmation Dialog**: Restored the explicit **Dynamic Accent Color** confirmation dialog on the **HUD Colors & Dynamic Accent** sub-screen so it appears reliably when enabling Dynamic Accent Color and enables only after confirmation.
+- **Frosted Preset & Glass Invalidation**: Included explicit glass effect intensity defaults in the Frosted preset and added direct invalidation setters for Glass Finish properties so changes redraw immediately.
+- **Horizontal Swipe Gesture Handling**: Fixed pointer-event propagation so horizontal swipes between tabs work reliably without hijacking vertical scrolling, sliders, or system Back gestures.
+
+### Typography
+- Added **Whole App Font** (8 bundled fonts: Inter, Poppins, Montserrat, Outfit Neo-Clean, Rubik, Plus Jakarta Sans, Space Grotesk, Comfortaa Soft) and **Bold Titles** under **Settings → Advanced & Other**.
+- Resolved single-weight bundled TTF bold synthesis and removed hardcoded title font-weight overrides so **Bold Titles** produces a clear visual difference across all 8 font choices without altering body text or HUD lyrics font settings.
+
+### Compatibility
+- Minimum Android version remains **Android 8.0 (API 26)**; target SDK **35**.
+- Existing HUD lyrics fonts, custom fonts, backup/restore archives, Material/Frosted themes, and user-customized lyrics provider ordering remain fully compatible.
+- LastWave integration is **LRC-only** in v2.8.0 (word-level/TTML support from LastWave is deferred).
+
 ## [2.7.5] - 2026-12-18
 
 ### HUD Visual Presets & Interaction

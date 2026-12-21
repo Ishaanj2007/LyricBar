@@ -53,9 +53,9 @@
 
 ## Features ✨
 
-- **Multi-Provider Lyrics Engine & Custom Priority** — Broad song coverage powered by seven synchronized providers (`LRCLIB`, `lrc.red`, `LyricsPlus`, `KuGou`, `Lyrica`, `LiriQo`, `Unison`) with safe TTML-to-line-synced conversion (`TtmlParser`) and long-press drag-and-drop `AUTO` priority ordering in **Settings → Lyrics Provider**.
+- **Multi-Provider Lyrics Engine & Custom Priority** — Broad song coverage powered by eight synchronized providers (`LRCLIB`, `lrc.red`, `LastWave`, `LyricsPlus`, `KuGou`, `Lyrica`, `LiriQo`, `Unison`) with safe TTML-to-line-synced conversion for supported providers (`TtmlParser`) and long-press drag-and-drop `AUTO` priority ordering in **Settings → Lyrics Providers**. LastWave (`https://clashgram.org`) operates in LRC-only mode at default priority **#3**.
 - **Synchronized Provider Selection** — Choose between `Automatic` and any individual provider directly from either the **Lyrics Screen** (priority-ordered frosted floating dropdown) or **Settings Screen**, sharing the same persistent DataStore preference.
-- **Responsive Portrait & Landscape UI** — Streamlined **Now Playing**, **Lyrics**, **History**, and **Settings** screens that adapt cleanly between compact phones (`FloatingBottomNavPill`) and landscape/wide screens (`AdaptiveNavRail`, two-pane Lyrics, and two-column Settings).
+- **Horizontal Swipe Navigation & Responsive UI** — Swipe left or right in the central screen area to navigate between **Now Playing**, **Lyrics**, **History**, and **Settings** with synchronized navigation state, preserved scroll/screen state, subtle boundary feedback, and full system Back priority. Adapts cleanly between compact phones (`FloatingBottomNavPill`) and landscape/wide screens (`AdaptiveNavRail`, two-pane Lyrics, and two-column Settings).
 - **Smooth Live Lyrics & Dynamic Loading Messages** — Fluid vertical rolling lyric transitions on Now Playing, smooth active-line auto-scrolling on the Lyrics screen (with pause-on-scroll and one-tap resume), subtle accent-tinted active-line glow, and calm rotating loading messages while searching for lyrics.
 - **Orientation-Aware Floating Lyrics Overlay** — Live synchronized lyrics rendered above any active music or media app (Spotify, YouTube Music, Apple Music, local players, etc.) with separate persistent **Portrait** and **Landscape** positioning profiles.
 - **Interactive HUD Gestures, Interaction Lock & Click-through Mode** — Short-tap the HUD to resync, triple-tap anywhere on the interactive HUD to open LyricBar, hold for `1000 ms` to reposition safely (with automatic rollback on cancellation), toggle 2D Drag & Resize handles, enable **Lock HUD Position & Size** to prevent accidental movement/resizing while keeping tap-to-resync and triple-tap active, or enable **Click-through Overlay** to pass all touches to the app underneath.
@@ -64,7 +64,8 @@
 - **Eligible MediaSession Detection** — Filters active `MediaSession` updates by app context, playback state, duration, and metadata signals (`MediaSessionEligibility`) to ignore non-music video/browser sessions and prevent stale lyrics or history pollution.
 - **Safe & Bounded Local LRC Import** — Bounded, memory-safe local `.lrc` import system with UTF-8/UTF-16/BOM auto-detection and file-size protection.
 - **Multiple Animation Styles & Apple Karaoke** — Apple-style Karaoke active-word highlighting with sweep-speed control and an optional **Enhanced Glow** toggle, plus Smooth Line Transitions, Fade, Blur Reveal, Typewriter, and Instant animations synchronized to playback timing.
-- **Typography, Custom Fonts & Timing Precision** — Customize HUD text size, opacity, optional **Bold Lyrics** HUD typography, separate Lyrics-screen and HUD alignment, single-line mode, 12 bundled Google Fonts (`Inter`, `Poppins`, `Montserrat`, `Lora`, `Roboto Mono`, etc.), a **Custom Font Manager** (single `.ttf`/`.otf` & `.zip` batch import with SHA-256 deduplication, multi-select delete, and backup support), and per-track lyric offsets (`-0.5s`, `-0.1s`, `+0.1s`, `+0.5s`).
+- **Whole App Font & Bold Titles (v2.8.0)** — Customize the app-wide UI font under **Settings → Advanced & Other** using 8 curated bundled fonts (*Inter*, *Poppins*, *Montserrat*, *Outfit Neo-Clean*, *Rubik*, *Plus Jakarta Sans*, *Space Grotesk*, *Comfortaa Soft*), plus an independent **Bold Titles** toggle that strengthens screen, section, card, and dialog headings without affecting body text or HUD lyrics typography.
+- **HUD Typography, Custom Fonts & Timing Precision** — Independently customize HUD text size, opacity, optional **Bold Lyrics** HUD typography, separate Lyrics-screen and HUD alignment, single-line mode, 12 bundled Google Fonts (`Inter`, `Poppins`, `Montserrat`, `Lora`, `Roboto Mono`, etc.), a **Custom Font Manager** (single `.ttf`/`.otf` & `.zip` batch import with SHA-256 deduplication, multi-select delete, and backup support), and per-track lyric offsets (`-0.5s`, `-0.1s`, `+0.1s`, `+0.5s`).
 - **Portable Backup & Restore** — Export and restore App Settings (including custom fonts), HUD Configuration, Playback History, and Imported `.lrc` Lyrics as a portable `.zip` archive, alongside Android Auto Backup and Device-to-Device transfer support.
 - **Curated & Dynamic Dark Theming** — Dark-only Material 3 experience with curated pastel palettes (*Rose Quartz*, *Lavender Mist*, *Peach Ember*, *Sage Serenity*) and Android 12+ Material You dynamic colors.
 - **Playback History & Recording Toggle** — Chronological timeline grouping (*Today*, *Yesterday*, *Earlier This Week*, *Earlier This Month*, *Older*) with 12h/24h & timezone-aware timestamps, cached artwork thumbnails, and a **Playback History** toggle under **Settings → Automation & Cache**.
@@ -75,24 +76,25 @@
 
 ## Multi-Provider Lyrics Architecture 🎵
 
-LyricBar uses a modular, 7-tier lyrics provider architecture to maximize regional, international, and community-curated synchronized lyrics coverage:
+LyricBar uses a modular, 8-tier lyrics provider architecture to maximize regional, international, and community-curated synchronized lyrics coverage:
 
 | Priority | Provider | Identification Method | Strengths |
 | :---: | :--- | :--- | :--- |
 | **1** | **LRCLIB** | Title, Artist, Album, Duration | Community-driven synchronized LRC catalog with broad international coverage. |
 | **2** | **lrc.red** | ISRC, Title, Artist | Exact recording identification via ISRC with synchronized line timing. |
-| **3** | **LyricsPlus** | Title, Artist, Album, Duration | Fast multi-mirror synchronized lyrics aggregator with slow-mirror cancellation. |
-| **4** | **KuGou** | Title, Artist, Duration | Large catalog with fuzzy candidate scoring and decrypted KRC line-level timing. |
-| **5** | **Lyrica** | Artist, Title (`fast=true`) | Strong coverage across Hindi, Bollywood, Marathi, Punjabi, Tamil, Telugu, and global tracks. |
-| **6** | **LiriQo** | Title, Artist, Duration, Album, ISRC | International and Asian catalog with strict recording-version and artist validation across multi-track candidates. |
-| **7** | **Unison** | ISRC, Title, Artist, Search + Video ID | Community-submitted LRC and TTML lyrics (`TtmlParser`) with `ETag`/`304` caching and clickable song & curator attribution. |
+| **3** | **LastWave** | Title, Artist, Duration (`clashgram.org`) | Fast synchronized LRC catalog with rate-limit awareness and source attribution (LRC-only in v2.8.0). |
+| **4** | **LyricsPlus** | Title, Artist, Album, Duration | Fast multi-mirror synchronized lyrics aggregator with slow-mirror cancellation. |
+| **5** | **KuGou** | Title, Artist, Duration | Large catalog with fuzzy candidate scoring and decrypted KRC line-level timing. |
+| **6** | **Lyrica** | Artist, Title (`fast=true`) | Strong coverage across Hindi, Bollywood, Marathi, Punjabi, Tamil, Telugu, and global tracks. |
+| **7** | **LiriQo** | Title, Artist, Duration, Album, ISRC | International and Asian catalog with strict recording-version and artist validation across multi-track candidates. |
+| **8** | **Unison** | ISRC, Title, Artist, Search + Video ID | Community-submitted LRC and TTML lyrics (`TtmlParser`) with `ETag`/`304` caching and clickable song & curator attribution. |
 
 ### Provider Selection & Cache Isolation
-- **Automatic Mode (`AUTO`):** Queries `LRCLIB → lrc.red → LyricsPlus → KuGou → Lyrica → LiriQo → Unison` in fallback priority order and stops at the first valid synchronized lyrics result.
-- **Manual Mode:** When a specific provider (`LRCLIB`, `lrc.red`, `LyricsPlus`, `KuGou`, `Lyrica`, `LiriQo`, or `Unison`) is selected, LyricBar queries **only** that provider without falling back, presenting the missing-lyrics state if unavailable.
+- **Automatic Mode (`AUTO`):** Queries `LRCLIB → lrc.red → LastWave → LyricsPlus → KuGou → Lyrica → LiriQo → Unison` in fallback priority order and stops at the first valid synchronized lyrics result.
+- **Manual Mode:** When a specific provider (`LRCLIB`, `lrc.red`, `LastWave`, `LyricsPlus`, `KuGou`, `Lyrica`, `LiriQo`, or `Unison`) is selected, LyricBar queries **only** that provider without falling back, presenting the missing-lyrics state if unavailable.
 - **Dual-Screen Synchronization:** The provider selector is accessible from both the **Lyrics Screen** (scrollable frosted floating menu) and the **Settings Screen** (*Lyrics Provider* section), backed by a shared Jetpack DataStore preference.
 - **Cache Isolation & Attribution Persistence:** Room database caching isolates entries by provider (`<identityKey>::provider::<name>`). Manual provider selection never returns cached lyrics from a different provider, switching providers preserves existing cache records, and Unison song/curator attribution metadata (`[x-attribution-*]`) survives offline Room cache reloads.
-- **Transparent Source Attribution:** The active lyrics source is displayed on Now Playing (`LRCLIB`, `lrc.red`, `LyricsPlus`, `KuGou`, `Lyrica`, `LiriQo`, `Unison`, or `Local Import`), and Unison tracks render clickable **Lyrics from Unison** and **Curated by &lt;name&gt;** links directly below the lyrics.
+- **Transparent Source Attribution:** The active lyrics source is displayed on Now Playing (`LRCLIB`, `lrc.red`, `LastWave`, `LyricsPlus`, `KuGou`, `Lyrica`, `LiriQo`, `Unison`, or `Local Import`). LastWave credits **LastWave Lyrics** (`https://clashgram.org`) both in the About card and on active LastWave badges, and Unison tracks render clickable **Lyrics from Unison** and **Curated by &lt;name&gt;** links directly below the lyrics.
 
 ---
 

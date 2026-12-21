@@ -1,10 +1,10 @@
 # LYRICBAR — Master Repository Context & Architecture Reference
 
 > **Document Purpose:** Permanent technical architecture, codebase map, and operational rulebook for AI coding agents and maintainers working on **LyricBar**.
-> **Audit Date:** 2026-12-18
+> **Audit Date:** 2026-12-21
 > **Repository Root:** `c:\AndroidProjects\LyricBar-main` (remote `origin`: `https://github.com/Ishaanj2007/LyricBar.git`)
 > **Inspected Branch:** `main`
-> **Inspected Commit:** `e1aea3d` (`v2.7.5`, `versionCode = 16`, `versionName = "2.7.5"`)
+> **Release Version:** `v2.8.0` (`versionCode = 17`, `versionName = "2.8.0"`)
 > **Primary Source of Truth:** Current source code overrides `README.md`, release notes, and historical commit descriptions wherever they diverge.
 
 ---
@@ -46,8 +46,11 @@
 
 ### Core Capabilities Implemented in Source Code
 - **Real-Time Media Session Tracking:** Selects the highest-priority active music session across installed players while filtering placeholders, podcasts/audiobooks, and non-music sources.
-- **7-Provider Sequential Lyrics Waterfall:** Fetches synchronized lyrics from `LRCLIB`, `lrc.red` (via `BiniLyricsApi` ISRC resolution), `LyricsPlus` (6 concurrent mirrors), `KuGou` (KRC XOR+ZLIB decryption), `Lyrica`, `LiriQo`, and `Unison` (with rich attribution). Users can choose `AUTO` or pin a single provider, and reorder `AUTO` priority via long-press drag-and-drop.
-- **Floating Hardware-Accelerated HUD Overlay:** Custom `View` (`MinimalOverlayView`) attached via `WindowManager` (`TYPE_APPLICATION_OVERLAY`) with a `postOnAnimation`-synchronized draw loop, zero-allocation paints, 6 animation styles (`KARAOKE`, `SMOOTH_SLIDE`, `FADE`, `BLUR_REVEAL`, `TYPEWRITER`, `INSTANT`), independent Portrait/Landscape placement profiles, 1-second hold-to-reposition, 2D resize handles, click-through mode, triple-tap launch, customizable backdrop (`BLACK`/`GREY`), custom colors, and dynamic accent extraction from album artwork.
+- **8-Provider Sequential Lyrics Waterfall:** Fetches synchronized lyrics from `LRCLIB`, `lrc.red` (via `BiniLyricsApi` ISRC resolution), `LastWave` (`https://clashgram.org/api/get`, strictly LRC-only in v2.8.0, priority #3 with one-time migration preserving custom orders), `LyricsPlus` (6 concurrent mirrors), `KuGou` (KRC XOR+ZLIB decryption), `Lyrica`, `LiriQo`, and `Unison` (with rich attribution). Users can choose `AUTO` or pin a single provider, and reorder `AUTO` priority via long-press drag-and-drop.
+- **Horizontal Swipe Navigation:** `HorizontalSwipeNavigation.kt` enables smooth horizontal swipe navigation across primary tabs in the safe central screen area (non-consuming DOWN on `Initial`, MOVE/UP on `Final`), preserving `SaveableStateHolder` state and Android system Back priority.
+- **Live Frosted HUD Backdrop & Glass Effects:** `LiveHudBackdropWindow.kt` provides native cross-window blur for the Frosted preset with explicit glass invalidation setters, `0%–150%` Glass Rim intensity, Soft Shadow, and `HudPositioningEngine.MIN_HUD_SIZE_DP = 30f` (Glass Refraction was permanently removed in v2.8.0).
+- **App-Wide Typography & Bold Titles (Separate from HUD Typography):** `UserPreferencesRepository` persists `appFontOption` (default `INTER`, selector restricted to 8 bundled fonts via `FontOption.APP_WIDE_FONT_OPTIONS`: `INTER`, `POPPINS`, `MONTSERRAT`, `OUTFIT`, `RUBIK`, `PLUS_JAKARTA_SANS`, `SPACE_GROTESK`, `COMFORTAA`), `appCustomFontId`, and `appBoldTitles` (default `false`). `Type.kt` / `Theme.kt` apply these globally via `MaterialTheme.typography` (`Normal`/`Medium` when OFF, `Bold`/`ExtraBold` when ON to visibly differentiate single-weight bundled TTFs) while leaving body text, labels, and HUD lyrics typography (`selectedFont`, `selectedCustomFontId`, `hudBoldLyrics`, `overlayTextSizeSp`) untouched.
+- **Floating Hardware-Accelerated HUD Overlay:** Custom `View` (`MinimalOverlayView`) attached via `WindowManager` (`TYPE_APPLICATION_OVERLAY`) with a `postOnAnimation`-synchronized draw loop, zero-allocation paints, 6 animation styles (`KARAOKE`, `SMOOTH_SLIDE`, `FADE`, `BLUR_REVEAL`, `TYPEWRITER`, `INSTANT`), independent Portrait/Landscape placement profiles, 1-second hold-to-reposition, 2D resize handles, click-through mode, triple-tap launch, customizable backdrop (`BLACK`/`GREY`/`FROSTED`), custom colors, and dynamic accent extraction from album artwork.
 - **In-App Synced Reader & Player Controls:** `NowPlayingScreen` (ambient blurred artwork background, 3-line rolling lyrics preview, 11-bar instrumental indicator, interactive seek bar) and `LyricsScreen` (auto-scrolling synced list, word-synced highlighting, delay offset tuning `-0.5s`/`-0.1s`/`Reset`/`+0.1s`/`+0.5s`, manual search, local `.lrc`/`.txt` import, alignment cycling, Unison attribution links).
 - **Custom Fonts Manager:** Single `.ttf`/`.otf` import, multi-entry `.zip` font scanner/importer with ZIP-bomb guards, SFNT magic-header validation, and multi-select batch deletion.
 - **Playback History & Toggle:** Room-backed playback history grouped by date (`HistoryScreen`) with a Settings toggle (`Playback History`, DataStore key `PLAYBACK_HISTORY_ENABLED`) that guards new recording without clearing stored rows.
@@ -66,16 +69,18 @@
 | **Module Structure** | Single-module Gradle project (`include(":app")`) |
 | **Application ID** | `com.ishaan.lyricbar` (`app/build.gradle.kts`) |
 | **Kotlin / Android Namespace** | `com.example` (`app/build.gradle.kts`) |
-| **Version Name / Code** | `2.7.5` / `16` (`app/build.gradle.kts`, `strings.xml`) |
+| **Version Name / Code** | `2.8.0` / `17` (`app/build.gradle.kts`) |
 | **SDK Levels** | `minSdk = 26`, `compileSdk = 35`, `targetSdk = 35` |
 | **Git Remote (`origin`)** | `https://github.com/Ishaanj2007/LyricBar.git` |
-| **Branches** | `main` (checked out), `dev/v2.7.0` (`00be842` local / `b93b83d` on `origin`) |
-| **HEAD Commit on `main`** | `e1aea3d` (`chore(release): prepare LyricBar v2.7.5`) |
-| **Untracked Secret/Local Files Present** | `keystore.properties` (present, contents excluded), `local.properties` (present, contents excluded), `debug.keystore` (absent), `debug.keystore.base64` (absent) |
+| **Primary Release Branch** | `main` (merged `feature/v2.8.0-settings-redesign`, `feature/v2.8.0-lastwave-provider`, and `feature/v2.8.0-horizontal-swipe-navigation`) |
+| **Deferred / Excluded from v2.8.0** | LastWave TTML/word-level timing, album artwork ambient colour animation, new background colour/animation modes, upward karaoke word animation |
+| **Untracked Secret/Local Files Present** | `keystore.properties` (present, contents excluded), `local.properties` (present, contents excluded) |
 
-### Working Tree Status at Latest Update (`v2.7.5`)
-- Released `v2.7.5` (`versionCode = 16`, commit `e1aea3d`), verified locally (`620` unit tests across `75` suites passing, `:app:lintDebug` `0` errors, signed `:app:assembleRelease` APK `app/build/outputs/apk/release/app-release.apk` `3,337,801` bytes) and on GitHub Actions CI (run `50305477846` green).
-- Key `v2.7.5` additions on `main`: HUD Interaction Lock (`83b26c4`), four curated HUD Visual Presets (`5394dda`, `56df297`), unified curated palette & semantic colour system (`5633fdf`, `e210db7`), standardized opacity-aware HUD contrast policy (`519a976`, `5e66e7b`, `ba4a46b`), backdrop-aware Dynamic Accent resolution & neutral fallback (`66b4151`, `60a52d8`, `02c764d`, `6fdea85`), Enhanced Glow automatic disablement & explicit **"OK, got it"** Dynamic Accent dialog (`7f7587f`, `2990dbc`, `34d8817`), bounded 256-entry LRU `triedAutoProviders` miss tracking (`09b5579`), hardened HTTPS/path/size APK download boundaries (`f777c38`), and scoped exception/logging cleanup (`01f57d2`).
+### Release Highlights (`v2.8.0`)
+- Merged **Settings Redesign & Fixes** (`SettingsCategorySections.kt`, `SettingsExperienceComponents.kt`, collapsed-by-default dropdowns, restored Dynamic Accent confirmation dialog on `HUD_COLORS` sub-screen, History Saving cold-start & persistence-boundary guard, HUD Layout moved above 2D Drag Reposition Mode, HUD Visibility toggle removed from Settings UI while preserving runtime behavior, standardized `52dp` animation preview container, improved sample preview spacing, centered `"HUD Presets"` label, compact unified About card with LastWave attribution).
+- Merged **LastWave LRC Provider** (`LastWaveProvider.kt`, priority #3 in `AUTO`, one-time migration preserving custom order, `HTTP 429` / `Retry-After` handling, Lyrics & Settings UI integration, source badge link to `https://clashgram.org`).
+- Merged **Horizontal Swipe Navigation** (`HorizontalSwipeNavigation.kt`, primary tab swipes with `SaveableStateHolder` and boundary feedback).
+- Added **Live Frosted HUD Backdrop** (`LiveHudBackdropWindow.kt`), extended **Glass Rim** to `0%–150%`, enforced `30dp` minimum HUD height with `180dp` layout preview, removed **Glass Refraction**, and added **Whole App Font** (8 bundled fonts) + **Bold Titles** under **Settings → Advanced & Other**.
 
 ---
 
