@@ -37,9 +37,13 @@
 
 ## Screenshots 📸
 
-| Now Playing | Synchronized Lyrics | Playback History | Settings & Themes |
-| :---: | :---: | :---: | :---: |
-| <img src="Screenshots/Screenshot1_NowPlaying.jpg" width="210" alt="Now Playing Screen" /> | <img src="Screenshots/Screenshot2_Lyrics.jpg" width="210" alt="Synchronized Lyrics View" /> | <img src="Screenshots/Screenshot3_History.jpg" width="210" alt="Playback History Log" /> | <img src="Screenshots/Screenshot4_Settings.jpg" width="210" alt="Settings & Themes" /> |
+| Now Playing | Synchronized Lyrics | Playback History |
+| :---: | :---: | :---: |
+| <img src="Screenshots/Screenshot1_NowPlaying.jpg" width="210" alt="Now Playing Screen" /> | <img src="Screenshots/Screenshot2_Lyrics.jpg" width="210" alt="Synchronized Lyrics View" /> | <img src="Screenshots/Screenshot3_History.jpg" width="210" alt="Playback History Log" /> |
+
+| Settings & HUD Presets | Floating HUD & Interaction | Lyrics Animation |
+| :---: | :---: | :---: |
+| <img src="Screenshots/Screenshot4_Settings.jpg" width="210" alt="Settings & HUD Presets" /> | <img src="Screenshots/Screenshot5_HudInteraction.jpg" width="210" alt="Floating HUD & Interaction" /> | <img src="Screenshots/Screenshot6_LyricsAnimation.jpg" width="210" alt="Lyrics Animation Settings" /> |
 
 ---
 
@@ -234,11 +238,13 @@ LyricBar maintains automated test coverage across its data, parsing, HUD positio
 │   │   └── ci.yml                    # Automated GitHub Actions CI workflow
 │   └── ISSUE_TEMPLATE/
 ├── Screenshots/
-│   ├── Screenshot1_NowPlaying.jpg    # Now Playing Screen
-│   ├── Screenshot2_Lyrics.jpg        # Synchronized Lyrics View
-│   ├── Screenshot3_History.jpg       # Playback History Log
-│   ├── Screenshot4_Settings.jpg      # Settings & Material Themes
-│   └── lyricbarlogo.png              # App Brand Logo
+│   ├── Screenshot1_NowPlaying.jpg      # Now Playing Screen
+│   ├── Screenshot2_Lyrics.jpg          # Synchronized Lyrics View
+│   ├── Screenshot3_History.jpg         # Playback History Log
+│   ├── Screenshot4_Settings.jpg        # Settings & HUD Presets
+│   ├── Screenshot5_HudInteraction.jpg  # Floating HUD & Interaction
+│   ├── Screenshot6_LyricsAnimation.jpg # Lyrics Animation Settings
+│   └── lyricbarlogo.png                # App Brand Logo
 ├── app/
 │   ├── build.gradle.kts              # Application build config & dependencies
 │   └── src/
