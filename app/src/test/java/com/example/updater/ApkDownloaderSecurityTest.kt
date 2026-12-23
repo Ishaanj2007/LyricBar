@@ -6,6 +6,11 @@ import com.example.data.updater.DownloadState
 import com.example.data.updater.ReleaseAsset
 import com.example.data.updater.ReleaseInfo
 import com.example.data.updater.UpdateRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -18,6 +23,7 @@ import okio.source
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -28,6 +34,10 @@ import java.io.IOException
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class ApkDownloaderSecurityTest {
 
@@ -329,6 +339,220 @@ class ApkDownloaderSecurityTest {
             "All partial .tmp and .apk files must be cleaned up after failure",
             downloader.updatesDir.listFiles().isNullOrEmpty()
         )
+    }
+
+    @Test
+    fun `cancelDownload cancels active OkHttp call while waiting for response`() {
+        val cacheDir = tempFolder.newFolder("cache_cancel_headers")
+        val enteredInterceptor = CountDownLatch(1)
+        val releaseResponse = CountDownLatch(1)
+        val capturedCall = AtomicReference<Call?>(null)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        try {
+            val client = OkHttpClient.Builder()
+                .readTimeout(60, TimeUnit.SECONDS)
+                .addInterceptor { chain ->
+                    capturedCall.set(chain.call())
+                    enteredInterceptor.countDown()
+                    releaseResponse.await(5, TimeUnit.SECONDS)
+                    if (chain.call().isCanceled()) {
+                        throw IOException("Canceled")
+                    }
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body("late".toResponseBody())
+                        .build()
+                }
+                .build()
+
+            val downloader = ApkDownloader(cacheDir = cacheDir, client = client)
+            val asset = ReleaseAsset(
+                name = "LyricBar-cancel-headers.apk",
+                downloadUrl = "https://github.com/Ishaanj2007/LyricBar/releases/download/v2.8.0/LyricBar-cancel-headers.apk",
+                sizeBytes = 100L,
+                contentType = "application/vnd.android.package-archive"
+            )
+
+            downloader.startDownload(asset, scope)
+            assertTrue("Request must enter interceptor", enteredInterceptor.await(5, TimeUnit.SECONDS))
+
+            val startNs = System.nanoTime()
+            downloader.cancelDownload()
+            val cancelElapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs)
+
+            val call = capturedCall.get()
+            assertNotNull("Active OkHttp Call should have been captured", call)
+            assertTrue("Active OkHttp Call must be cancelled", call!!.isCanceled())
+            assertTrue("cancelDownload must return promptly, took ${cancelElapsedMs}ms", cancelElapsedMs < 1_000L)
+            assertEquals(DownloadState.Cancelled, downloader.downloadState.value)
+
+            releaseResponse.countDown()
+            assertTrue(downloader.updatesDir.listFiles().isNullOrEmpty())
+        } finally {
+            releaseResponse.countDown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `cancelDownload interrupts stalled body read and removes partial temp file`() {
+        val cacheDir = tempFolder.newFolder("cache_cancel_body")
+        val firstChunkWritten = CountDownLatch(1)
+        val releaseSecondRead = CountDownLatch(1)
+        val callDone = CountDownLatch(1)
+        val capturedCall = AtomicReference<Call?>(null)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        try {
+            val client = OkHttpClient.Builder()
+                .readTimeout(60, TimeUnit.SECONDS)
+                .addInterceptor { chain ->
+                    val call = chain.call()
+                    capturedCall.set(call)
+                    val stalledStream = object : InputStream() {
+                        private var step = 0
+                        override fun read(b: ByteArray, off: Int, len: Int): Int {
+                            if (step == 0) {
+                                step = 1
+                                val chunk = ByteArray(128) { 0x2A }
+                                val toCopy = minOf(len, chunk.size)
+                                System.arraycopy(chunk, 0, b, off, toCopy)
+                                firstChunkWritten.countDown()
+                                return toCopy
+                            }
+                            releaseSecondRead.await(5, TimeUnit.SECONDS)
+                            callDone.countDown()
+                            if (call.isCanceled()) throw IOException("Canceled")
+                            return -1
+                        }
+
+                        override fun read(): Int = -1
+                    }
+                    val body = object : ResponseBody() {
+                        override fun contentType() = "application/vnd.android.package-archive".toMediaType()
+                        override fun contentLength(): Long = 4096L
+                        override fun source(): BufferedSource = stalledStream.source().buffer()
+                    }
+                    Response.Builder()
+                        .request(chain.request())
+                        .protocol(Protocol.HTTP_1_1)
+                        .code(200)
+                        .message("OK")
+                        .body(body)
+                        .build()
+                }
+                .build()
+
+            val downloader = ApkDownloader(cacheDir = cacheDir, client = client)
+            val asset = ReleaseAsset(
+                name = "LyricBar-stalled.apk",
+                downloadUrl = "https://github.com/Ishaanj2007/LyricBar/releases/download/v2.8.0/LyricBar-stalled.apk",
+                sizeBytes = 4096L,
+                contentType = "application/vnd.android.package-archive"
+            )
+
+            downloader.startDownload(asset, scope)
+            assertTrue("First chunk must be written", firstChunkWritten.await(5, TimeUnit.SECONDS))
+
+            downloader.cancelDownload()
+            assertTrue("Underlying OkHttp Call must be cancelled", capturedCall.get()!!.isCanceled())
+            assertEquals(DownloadState.Cancelled, downloader.downloadState.value)
+
+            releaseSecondRead.countDown()
+            assertTrue("Cancelled call should unwind promptly", callDone.await(5, TimeUnit.SECONDS))
+
+            val tempLeftovers = downloader.updatesDir.listFiles { f -> f.name.endsWith(".tmp") }
+            assertTrue("Partial .tmp files must be removed after cancellation", tempLeftovers.isNullOrEmpty())
+        } finally {
+            releaseSecondRead.countDown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `cancelled old download cannot delete overwrite or complete over retry`() {
+        val cacheDir = tempFolder.newFolder("cache_retry_race")
+        val oldAttemptStarted = CountDownLatch(1)
+        val allowOldAttemptToFinish = CountDownLatch(1)
+        val retryCompleted = CountDownLatch(1)
+        val attemptCounter = AtomicInteger(0)
+        val oldPayload = ByteArray(256) { 0x11 }
+        val retryPayload = ByteArray(512) { idx -> (idx % 251).toByte() }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        try {
+            val client = OkHttpClient.Builder()
+                .addInterceptor { chain ->
+                    val attempt = attemptCounter.incrementAndGet()
+                    if (attempt == 1) {
+                        oldAttemptStarted.countDown()
+                        allowOldAttemptToFinish.await(5, TimeUnit.SECONDS)
+                        Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .body(oldPayload.toResponseBody("application/vnd.android.package-archive".toMediaType()))
+                            .build()
+                    } else {
+                        val resp = Response.Builder()
+                            .request(chain.request())
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .body(retryPayload.toResponseBody("application/vnd.android.package-archive".toMediaType()))
+                            .build()
+                        retryCompleted.countDown()
+                        resp
+                    }
+                }
+                .build()
+
+            val downloader = ApkDownloader(cacheDir = cacheDir, client = client)
+            val asset = ReleaseAsset(
+                name = "LyricBar-retry.apk",
+                downloadUrl = "https://github.com/Ishaanj2007/LyricBar/releases/download/v2.8.0/LyricBar-retry.apk",
+                sizeBytes = retryPayload.size.toLong(),
+                contentType = "application/vnd.android.package-archive"
+            )
+
+            // Start first download and cancel once it enters the network layer
+            downloader.startDownload(asset, scope)
+            assertTrue(oldAttemptStarted.await(5, TimeUnit.SECONDS))
+            downloader.cancelDownload()
+            assertEquals(DownloadState.Cancelled, downloader.downloadState.value)
+
+            // Immediately start retry while the old attempt is still suspended
+            downloader.startDownload(asset, scope)
+            assertTrue("Retry download must execute", retryCompleted.await(5, TimeUnit.SECONDS))
+
+            // Wait deterministically for the retry state to reach Completed
+            val stateDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (downloader.downloadState.value !is DownloadState.Completed && System.nanoTime() < stateDeadline) {
+                Thread.yield()
+            }
+            val afterRetry = downloader.downloadState.value
+            assertTrue("Expected retry to complete, got $afterRetry", afterRetry is DownloadState.Completed)
+
+            // Now let the old cancelled download unwind completely
+            allowOldAttemptToFinish.countDown()
+
+            val finalApk = (afterRetry as DownloadState.Completed).apkFile
+            assertTrue("Old job must not delete retry's final APK", finalApk.exists())
+            assertArrayEquals("Old job must not overwrite retry's APK bytes", retryPayload, finalApk.readBytes())
+            assertEquals(sha256Hex(retryPayload), ApkVerifier.calculateSha256(finalApk))
+            assertTrue(
+                "Final state must remain Completed for retry",
+                downloader.downloadState.value is DownloadState.Completed
+            )
+        } finally {
+            allowOldAttemptToFinish.countDown()
+            scope.cancel()
+        }
     }
 
     private fun sha256Hex(bytes: ByteArray): String {
