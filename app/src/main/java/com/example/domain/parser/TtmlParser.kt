@@ -19,6 +19,21 @@ import javax.xml.parsers.DocumentBuilderFactory
  */
 object TtmlParser {
 
+    /**
+     * Maximum accepted TTML input size in UTF-8 bytes (1 MiB), enforced before DOM parsing.
+     */
+    const val MAX_TTML_INPUT_BYTES: Int = 1024 * 1024
+
+    /**
+     * Maximum allowed XML element nesting depth within a TTML document.
+     */
+    const val MAX_XML_NESTING_DEPTH: Int = 64
+
+    /**
+     * Maximum allowed total XML node count within a TTML document.
+     */
+    const val MAX_XML_NODE_COUNT: Int = 20_000
+
     private val WHITESPACE_REGEX = Regex("""\s+""")
     private val COLON_TIME_REGEX = Regex("""^(?:(\d+):)?(\d{1,3}):(\d{2})(?:\.(\d+))?$""")
     private val SECONDS_TIME_REGEX = Regex("""^(\d+(?:\.\d+)?)s$""", RegexOption.IGNORE_CASE)
@@ -36,6 +51,11 @@ object TtmlParser {
         val raw = ttmlXml.removePrefix("\uFEFF").trim()
         if (raw.isEmpty() || !raw.startsWith("<")) {
             return Result.failure(IllegalArgumentException("Empty or non-XML TTML content"))
+        }
+        if (exceedsUtf8ByteLimit(raw, MAX_TTML_INPUT_BYTES)) {
+            return Result.failure(
+                IllegalArgumentException("TTML document exceeds maximum allowed size ($MAX_TTML_INPUT_BYTES bytes)")
+            )
         }
 
         val document = try {
@@ -60,6 +80,12 @@ object TtmlParser {
             ?: return Result.failure(IllegalArgumentException("Missing root element in TTML document"))
         if (!localNodeName(root).equals("tt", ignoreCase = true)) {
             return Result.failure(IllegalArgumentException("Root XML element is not <tt>"))
+        }
+
+        try {
+            validateDomLimits(root)
+        } catch (e: IllegalArgumentException) {
+            return Result.failure(e)
         }
 
         val bodyElements = collectElementsByLocalName(root, "body")
@@ -177,11 +203,60 @@ object TtmlParser {
         return null
     }
 
-    private fun extractVisibleLineText(node: Node): String {
+    private fun exceedsUtf8ByteLimit(text: String, maxBytes: Int): Boolean {
+        if (text.length > maxBytes) return true
+        var byteCount = 0
+        var i = 0
+        while (i < text.length) {
+            val codePoint = Character.codePointAt(text, i)
+            byteCount += when {
+                codePoint <= 0x7F -> 1
+                codePoint <= 0x7FF -> 2
+                codePoint <= 0xFFFF -> 3
+                else -> 4
+            }
+            if (byteCount > maxBytes) return true
+            i += Character.charCount(codePoint)
+        }
+        return false
+    }
+
+    private fun validateDomLimits(root: Element) {
+        val stack = ArrayDeque<Pair<Node, Int>>()
+        stack.addLast(root to 1)
+        var nodeCount = 0
+
+        while (stack.isNotEmpty()) {
+            val (node, depth) = stack.removeLast()
+            nodeCount++
+            if (nodeCount > MAX_XML_NODE_COUNT) {
+                throw IllegalArgumentException(
+                    "TTML document exceeds maximum node count ($MAX_XML_NODE_COUNT)"
+                )
+            }
+            if (node.nodeType == Node.ELEMENT_NODE && depth > MAX_XML_NESTING_DEPTH) {
+                throw IllegalArgumentException(
+                    "TTML document exceeds maximum nesting depth ($MAX_XML_NESTING_DEPTH)"
+                )
+            }
+            val children = node.childNodes ?: continue
+            val nextDepth = if (node.nodeType == Node.ELEMENT_NODE) depth + 1 else depth
+            for (i in children.length - 1 downTo 0) {
+                val child = children.item(i) ?: continue
+                stack.addLast(child to nextDepth)
+            }
+        }
+    }
+
+    private fun extractVisibleLineText(rootNode: Node): String {
         val sb = StringBuilder()
-        val children = node.childNodes
-        for (i in 0 until children.length) {
-            val child = children.item(i)
+        val stack = ArrayDeque<Node>()
+        val rootChildren = rootNode.childNodes
+        for (i in rootChildren.length - 1 downTo 0) {
+            stack.addLast(rootChildren.item(i))
+        }
+        while (stack.isNotEmpty()) {
+            val child = stack.removeLast()
             when (child.nodeType) {
                 Node.TEXT_NODE, Node.CDATA_SECTION_NODE -> {
                     val value = child.nodeValue
@@ -202,7 +277,10 @@ object TtmlParser {
                         if (role == "x-translation" || role == "x-roman" || role == "x-metadata") {
                             continue
                         }
-                        sb.append(extractVisibleLineText(el))
+                        val children = el.childNodes
+                        for (i in children.length - 1 downTo 0) {
+                            stack.addLast(children.item(i))
+                        }
                     }
                 }
             }
@@ -223,15 +301,25 @@ object TtmlParser {
 
     private fun collectElementsByLocalName(root: Element, targetLocalName: String): List<Element> {
         val matches = mutableListOf<Element>()
-        val children = root.childNodes
-        for (i in 0 until children.length) {
-            val child = children.item(i)
+        val stack = ArrayDeque<Element>()
+        val rootChildren = root.childNodes
+        for (i in rootChildren.length - 1 downTo 0) {
+            val child = rootChildren.item(i)
             if (child.nodeType == Node.ELEMENT_NODE) {
-                val el = child as Element
-                if (localNodeName(el).equals(targetLocalName, ignoreCase = true)) {
-                    matches.add(el)
+                stack.addLast(child as Element)
+            }
+        }
+        while (stack.isNotEmpty()) {
+            val el = stack.removeLast()
+            if (localNodeName(el).equals(targetLocalName, ignoreCase = true)) {
+                matches.add(el)
+            }
+            val children = el.childNodes
+            for (i in children.length - 1 downTo 0) {
+                val child = children.item(i)
+                if (child.nodeType == Node.ELEMENT_NODE) {
+                    stack.addLast(child as Element)
                 }
-                matches.addAll(collectElementsByLocalName(el, targetLocalName))
             }
         }
         return matches

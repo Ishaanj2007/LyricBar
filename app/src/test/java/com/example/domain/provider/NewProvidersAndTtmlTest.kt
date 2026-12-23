@@ -562,6 +562,61 @@ class NewProvidersAndTtmlTest {
         assertNull(resolvedPartial.curatorUrl)
     }
 
+    @Test
+    fun `TtmlParser enforces 1 MiB input size limit`() {
+        val prefix = "<tt xmlns=\"http://www.w3.org/ns/ttml\"><body><p begin=\"00:01.00\">Line one</p><p begin=\"00:04.00\">Line two</p><!--"
+        val suffix = "--></body></tt>"
+        val exactPaddingLen = TtmlParser.MAX_TTML_INPUT_BYTES - prefix.length - suffix.length
+        assertTrue(exactPaddingLen > 0)
+
+        val atLimit = prefix + "a".repeat(exactPaddingLen) + suffix
+        assertEquals(TtmlParser.MAX_TTML_INPUT_BYTES, atLimit.toByteArray(Charsets.UTF_8).size)
+        val atLimitResult = TtmlParser.parseToLineSynced(atLimit, "Song", "Artist", "Unison")
+        assertTrue(atLimitResult.isSuccess)
+        assertEquals(2, atLimitResult.getOrThrow().lines.size)
+
+        val overLimit = prefix + "a".repeat(exactPaddingLen + 1) + suffix
+        assertTrue(overLimit.toByteArray(Charsets.UTF_8).size > TtmlParser.MAX_TTML_INPUT_BYTES)
+        val overLimitResult = TtmlParser.parseToLineSynced(overLimit, "Song", "Artist", "Unison")
+        assertTrue(overLimitResult.isFailure)
+        assertTrue(overLimitResult.exceptionOrNull()?.message?.contains("size", ignoreCase = true) == true)
+    }
+
+    @Test
+    fun `TtmlParser rejects excessive nesting depth`() {
+        val extraLevels = TtmlParser.MAX_XML_NESTING_DEPTH
+        val openDivs = "<div>".repeat(extraLevels)
+        val closeDivs = "</div>".repeat(extraLevels)
+        val deepTtml = "<tt xmlns=\"http://www.w3.org/ns/ttml\"><body>$openDivs<p begin=\"00:01.00\">Deep</p>$closeDivs</body></tt>"
+
+        val result = TtmlParser.parseToLineSynced(deepTtml, "Song", "Artist", "Unison")
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("depth", ignoreCase = true) == true)
+    }
+
+    @Test
+    fun `TtmlParser rejects excessive node count`() {
+        val count = TtmlParser.MAX_XML_NODE_COUNT + 50
+        val sb = StringBuilder(count * 12)
+        sb.append("<tt xmlns=\"http://www.w3.org/ns/ttml\"><body>")
+        for (i in 0 until count) {
+            sb.append("<span/>")
+        }
+        sb.append("<p begin=\"00:01.00\">Line</p></body></tt>")
+
+        val result = TtmlParser.parseToLineSynced(sb.toString(), "Song", "Artist", "Unison")
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull()?.message?.contains("node count", ignoreCase = true) == true)
+    }
+
+    @Test
+    fun `TtmlParser rejects empty and malformed XML gracefully`() {
+        assertTrue(TtmlParser.parseToLineSynced("", "Song", "Artist", "Unison").isFailure)
+        assertTrue(TtmlParser.parseToLineSynced("   ", "Song", "Artist", "Unison").isFailure)
+        assertTrue(TtmlParser.parseToLineSynced("not xml", "Song", "Artist", "Unison").isFailure)
+        assertTrue(TtmlParser.parseToLineSynced("<tt><body><p begin=\"00:01.00\">Unclosed", "Song", "Artist", "Unison").isFailure)
+    }
+
     // =========================================================================
     // Helpers
     // =========================================================================
