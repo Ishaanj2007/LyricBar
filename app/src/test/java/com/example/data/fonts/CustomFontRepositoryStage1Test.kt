@@ -20,6 +20,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.IOException
+import org.junit.Assert.fail
 
 class CustomFontRepositoryStage1Test {
 
@@ -206,5 +208,161 @@ class CustomFontRepositoryStage1Test {
         assertTrue(repo.customFontsFlow.value.isEmpty())
         assertNull(prefs.userPreferencesFlow.first().selectedCustomFontId)
         assertFalse(File(fontsDir, f3.storedFileName).exists())
+    }
+
+    @Test
+    fun `atomic registry replacement preserves previous registry on open write flush and commit failures`() = runBlocking {
+        val fontsDir = tempFolder.newFolder("fonts_atomic_reg")
+        val tmpDir = tempFolder.newFolder("tmp_atomic_reg")
+        val prefs = createPrefsRepo("fonts_atomic_reg")
+        val repo = CustomFontRepository(fontsDir, tmpDir, prefs, typefaceVerifier = { true })
+
+        val imported = (repo.importFontFromStream(ByteArrayInputStream(sampleTtfBytes(0x55)), "KeepMe.ttf") as SingleFontImportResult.Success).record
+        val registryFile = File(fontsDir, "registry.json")
+        val originalJson = registryFile.readText(Charsets.UTF_8)
+
+        // 1. Failure while opening staged write
+        try {
+            repo.writeBytesAtomically(
+                target = registryFile,
+                bytes = """{"schemaVersion":1,"fonts":[]}""".toByteArray(Charsets.UTF_8),
+                writeAction = { _, _ -> throw IOException("Simulated open failure") }
+            )
+            fail("Expected IOException on open failure")
+        } catch (_: IOException) {
+        }
+        assertEquals(originalJson, registryFile.readText(Charsets.UTF_8))
+        assertFalse(File(fontsDir, "registry.json.new").exists())
+
+        // 2. Failure mid-write (partial staged file)
+        try {
+            repo.writeBytesAtomically(
+                target = registryFile,
+                bytes = """{"schemaVersion":1,"fonts":[]}""".toByteArray(Charsets.UTF_8),
+                writeAction = { stage, _ ->
+                    stage.writeText("{\"schema", Charsets.UTF_8)
+                    throw IOException("Simulated mid-write failure")
+                }
+            )
+            fail("Expected IOException on write failure")
+        } catch (_: IOException) {
+        }
+        assertEquals(originalJson, registryFile.readText(Charsets.UTF_8))
+        assertFalse(File(fontsDir, "registry.json.new").exists())
+
+        // 3. Failure during flush/sync after writing full stage
+        try {
+            repo.writeBytesAtomically(
+                target = registryFile,
+                bytes = """{"schemaVersion":1,"fonts":[]}""".toByteArray(Charsets.UTF_8),
+                writeAction = { stage, data ->
+                    stage.writeBytes(data)
+                    throw IOException("Simulated flush/sync failure")
+                }
+            )
+            fail("Expected IOException on flush failure")
+        } catch (_: IOException) {
+        }
+        assertEquals(originalJson, registryFile.readText(Charsets.UTF_8))
+        assertFalse(File(fontsDir, "registry.json.new").exists())
+
+        // 4. Failure while backing up existing registry before commit
+        try {
+            repo.writeBytesAtomically(
+                target = registryFile,
+                bytes = """{"schemaVersion":1,"fonts":[]}""".toByteArray(Charsets.UTF_8),
+                renameOp = { _, _ -> false }
+            )
+            fail("Expected IOException on backup rename failure")
+        } catch (_: IOException) {
+        }
+        assertEquals(originalJson, registryFile.readText(Charsets.UTF_8))
+        assertFalse(File(fontsDir, "registry.json.new").exists())
+
+        // 5. Failure while committing staged replacement triggers rollback from .bak
+        try {
+            repo.writeBytesAtomically(
+                target = registryFile,
+                bytes = """{"schemaVersion":1,"fonts":[]}""".toByteArray(Charsets.UTF_8),
+                renameOp = { from, to ->
+                    if (from.name.endsWith(".new")) false else from.renameTo(to)
+                }
+            )
+            fail("Expected IOException on commit rename failure")
+        } catch (_: IOException) {
+        }
+        assertEquals(originalJson, registryFile.readText(Charsets.UTF_8))
+        assertFalse(File(fontsDir, "registry.json.new").exists())
+
+        // 6. Existing custom-font record remains readable after restart
+        val reloaded = CustomFontRepository(fontsDir, tmpDir, prefs, typefaceVerifier = { true })
+        assertEquals(listOf(imported.id), reloaded.customFontsFlow.value.map { it.id })
+
+        // 7. Subsequent recovery write succeeds
+        val updatedBytes = originalJson.replace("KeepMe", "RecoveredKeepMe").toByteArray(Charsets.UTF_8)
+        reloaded.writeBytesAtomically(registryFile, updatedBytes)
+        assertTrue(registryFile.readText(Charsets.UTF_8).contains("RecoveredKeepMe"))
+        assertFalse(File(fontsDir, "registry.json.bak").exists())
+    }
+
+    @Test
+    fun `registry reload recovers from backup file when main registry is missing`() = runBlocking {
+        val fontsDir = tempFolder.newFolder("fonts_atomic_recover")
+        val tmpDir = tempFolder.newFolder("tmp_atomic_recover")
+        val prefs = createPrefsRepo("fonts_atomic_recover")
+        val repo = CustomFontRepository(fontsDir, tmpDir, prefs, typefaceVerifier = { true })
+
+        val imported = (repo.importFontFromStream(ByteArrayInputStream(sampleTtfBytes(0x66)), "BackupRecover.ttf") as SingleFontImportResult.Success).record
+        val registryFile = File(fontsDir, "registry.json")
+        val backupFile = File(fontsDir, "registry.json.bak")
+        assertTrue(registryFile.renameTo(backupFile))
+        assertFalse(registryFile.exists())
+
+        val recovered = CustomFontRepository(fontsDir, tmpDir, prefs, typefaceVerifier = { true })
+        assertEquals(listOf(imported.id), recovered.customFontsFlow.value.map { it.id })
+        assertTrue("Expected registry.json restored from backup", registryFile.isFile)
+    }
+
+    @Test
+    fun `copyFileAtomic installs new file preserves existing on failure and cleans up stage`() = runBlocking {
+        val fontsDir = tempFolder.newFolder("fonts_copy_atomic")
+        val tmpDir = tempFolder.newFolder("tmp_copy_atomic")
+        val prefs = createPrefsRepo("fonts_copy_atomic")
+        val repo = CustomFontRepository(fontsDir, tmpDir, prefs, typefaceVerifier = { true })
+
+        val source = File(tmpDir, "src.ttf").apply { writeBytes(sampleTtfBytes(0x71)) }
+        val target = File(fontsDir, "dest.ttf")
+
+        // New-file installation succeeds
+        repo.copyFileAtomic(source, target)
+        assertTrue(target.isFile)
+        assertTrue(target.readBytes().contentEquals(sampleTtfBytes(0x71)))
+
+        // Replacement failure preserves existing destination and cleans up stage file
+        val replacementSource = File(tmpDir, "replacement.ttf").apply { writeBytes(sampleTtfBytes(0x72)) }
+        try {
+            repo.copyFileAtomic(
+                source = replacementSource,
+                target = target,
+                renameOp = { from, to ->
+                    if (from.name.endsWith(".stage")) false else from.renameTo(to)
+                }
+            )
+            fail("Expected IOException when staged commit fails")
+        } catch (_: IOException) {
+        }
+        assertTrue(target.isFile)
+        assertTrue(target.readBytes().contentEquals(sampleTtfBytes(0x71)))
+        assertTrue(fontsDir.listFiles { f -> f.name.endsWith(".stage") }.isNullOrEmpty())
+
+        // Missing source leaves existing destination untouched and leaves no stage file
+        val missingSource = File(tmpDir, "does_not_exist.ttf")
+        try {
+            repo.copyFileAtomic(missingSource, target)
+            fail("Expected IOException for missing source")
+        } catch (_: IOException) {
+        }
+        assertTrue(target.readBytes().contentEquals(sampleTtfBytes(0x71)))
+        assertTrue(fontsDir.listFiles { f -> f.name.endsWith(".stage") }.isNullOrEmpty())
     }
 }

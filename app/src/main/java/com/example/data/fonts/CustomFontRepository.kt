@@ -591,7 +591,11 @@ class CustomFontRepository(
      * backup/commit/rollback protocol as [writeBytesAtomically], so an existing valid
      * destination is never destroyed before the replacement is completely written and synced.
      */
-    internal fun copyFileAtomic(source: File, target: File) {
+    internal fun copyFileAtomic(
+        source: File,
+        target: File,
+        renameOp: (File, File) -> Boolean = { from, to -> from.renameTo(to) }
+    ) {
         val parent = target.parentFile ?: fontsDir
         val stage = File(parent, "${target.name}.${System.nanoTime()}.stage")
         val backup = File(parent, "${target.name}.bak")
@@ -612,7 +616,7 @@ class CustomFontRepository(
             stage.delete()
             throw e
         }
-        commitStagedFile(stage = stage, target = target, backup = backup)
+        commitStagedFile(stage = stage, target = target, backup = backup, renameOp = renameOp)
     }
 
     private fun readRegistryFromDisk(): List<CustomFontRecord> {
@@ -650,40 +654,52 @@ class CustomFontRepository(
      * 3. Rename `.new` into `target`.
      * 4. On commit failure, roll back `.bak` to `target` and propagate the exception.
      */
-    internal fun writeBytesAtomically(target: File, bytes: ByteArray) {
+    internal fun writeBytesAtomically(
+        target: File,
+        bytes: ByteArray,
+        writeAction: (File, ByteArray) -> Unit = { file, data ->
+            FileOutputStream(file).use { out ->
+                out.write(data)
+                out.flush()
+                out.fd.sync()
+            }
+        },
+        renameOp: (File, File) -> Boolean = { from, to -> from.renameTo(to) }
+    ) {
         val parent = target.parentFile ?: fontsDir
         val newFile = File(parent, "${target.name}.new")
         val backupFile = File(parent, "${target.name}.bak")
 
         try {
-            FileOutputStream(newFile).use { out ->
-                out.write(bytes)
-                out.flush()
-                out.fd.sync()
-            }
+            writeAction(newFile, bytes)
         } catch (e: Exception) {
             newFile.delete()
             throw e
         }
 
-        commitStagedFile(stage = newFile, target = target, backup = backupFile)
+        commitStagedFile(stage = newFile, target = target, backup = backupFile, renameOp = renameOp)
     }
 
-    private fun commitStagedFile(stage: File, target: File, backup: File) {
+    private fun commitStagedFile(
+        stage: File,
+        target: File,
+        backup: File,
+        renameOp: (File, File) -> Boolean = { from, to -> from.renameTo(to) }
+    ) {
         val hadExisting = target.exists()
         if (hadExisting) {
             if (backup.exists()) {
                 backup.delete()
             }
-            if (!target.renameTo(backup)) {
+            if (!renameOp(target, backup)) {
                 stage.delete()
                 throw IOException("Failed to back up existing file ${target.name} before atomic replacement")
             }
         }
 
-        if (!stage.renameTo(target)) {
+        if (!renameOp(stage, target)) {
             if (hadExisting && backup.exists()) {
-                backup.renameTo(target)
+                renameOp(backup, target)
             }
             stage.delete()
             throw IOException("Failed to commit atomic replacement for ${target.name}")
