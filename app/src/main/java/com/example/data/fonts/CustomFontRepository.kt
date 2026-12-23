@@ -586,8 +586,15 @@ class CustomFontRepository(
         }
     }
 
-    private fun copyFileAtomic(source: File, target: File) {
-        val stage = File(fontsDir, "${target.name}.stage")
+    /**
+     * Copies [source] into [target] using a unique staged sibling file and the same
+     * backup/commit/rollback protocol as [writeBytesAtomically], so an existing valid
+     * destination is never destroyed before the replacement is completely written and synced.
+     */
+    internal fun copyFileAtomic(source: File, target: File) {
+        val parent = target.parentFile ?: fontsDir
+        val stage = File(parent, "${target.name}.${System.nanoTime()}.stage")
+        val backup = File(parent, "${target.name}.bak")
         try {
             FileInputStream(source).use { input ->
                 FileOutputStream(stage).use { output ->
@@ -597,18 +604,15 @@ class CustomFontRepository(
                         if (count == -1) break
                         output.write(buffer, 0, count)
                     }
+                    output.flush()
                     output.fd.sync()
                 }
-            }
-            if (target.exists()) target.delete()
-            if (!stage.renameTo(target)) {
-                stage.copyTo(target, overwrite = true)
-                stage.delete()
             }
         } catch (e: Exception) {
             stage.delete()
             throw e
         }
+        commitStagedFile(stage = stage, target = target, backup = backup)
     }
 
     private fun readRegistryFromDisk(): List<CustomFontRecord> {
