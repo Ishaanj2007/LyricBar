@@ -230,4 +230,72 @@ class HudLyricDelaySyncTest {
         assertEquals(0, lyrics.findActiveIndex(2_500L, trackOffsetMs))
         assertEquals(0.5f, LyricsTimingEngine.calculateWordProgress(lineAtZero.words[0], hudAt2500ms), 0.001f)
     }
+
+    @Test
+    fun adjustPositionForLyrics_saturatesOnPositiveAndNegativeOverflow() {
+        assertEquals(
+            Long.MAX_VALUE,
+            LyricsTimingEngine.adjustPositionForLyrics(Long.MAX_VALUE, 1L, 0L)
+        )
+        assertEquals(
+            Long.MAX_VALUE,
+            LyricsTimingEngine.adjustPositionForLyrics(Long.MAX_VALUE, Long.MAX_VALUE, 1L)
+        )
+        assertEquals(
+            Long.MIN_VALUE,
+            LyricsTimingEngine.adjustPositionForLyrics(Long.MIN_VALUE, -1L, 0L)
+        )
+        assertEquals(
+            Long.MIN_VALUE,
+            LyricsTimingEngine.adjustPositionForLyrics(Long.MIN_VALUE, Long.MIN_VALUE, -1L)
+        )
+    }
+
+    @Test
+    fun adjustPositionForLyrics_preservesExactResultWhenMixedSignsCancelIntermediateOverflow() {
+        // Mathematical sum: Long.MAX_VALUE + Long.MAX_VALUE + Long.MIN_VALUE == Long.MAX_VALUE - 1
+        assertEquals(
+            Long.MAX_VALUE - 1L,
+            LyricsTimingEngine.adjustPositionForLyrics(Long.MAX_VALUE, Long.MAX_VALUE, Long.MIN_VALUE)
+        )
+        assertEquals(
+            Long.MAX_VALUE,
+            LyricsTimingEngine.adjustPositionForLyrics(Long.MAX_VALUE, 10L, -10L)
+        )
+        assertEquals(
+            Long.MAX_VALUE - 5L,
+            LyricsTimingEngine.adjustPositionForLyrics(Long.MAX_VALUE, 10L, -15L)
+        )
+        assertEquals(
+            Long.MIN_VALUE,
+            LyricsTimingEngine.adjustPositionForLyrics(Long.MIN_VALUE, -10L, 10L)
+        )
+        assertEquals(
+            Long.MIN_VALUE + 5L,
+            LyricsTimingEngine.adjustPositionForLyrics(Long.MIN_VALUE, -10L, 15L)
+        )
+    }
+
+    @Test
+    fun adjustPositionForLyrics_saturatesWhenFinalSumStillOverflowsAfterReordering() {
+        // Mathematical sum: Long.MIN_VALUE + Long.MIN_VALUE + Long.MAX_VALUE == Long.MIN_VALUE - 1
+        assertEquals(
+            Long.MIN_VALUE,
+            LyricsTimingEngine.adjustPositionForLyrics(Long.MIN_VALUE, Long.MIN_VALUE, Long.MAX_VALUE)
+        )
+        assertEquals(
+            Long.MAX_VALUE,
+            LyricsTimingEngine.adjustPositionForLyrics(Long.MAX_VALUE, 10L, -5L)
+        )
+        assertEquals(
+            Long.MIN_VALUE,
+            LyricsTimingEngine.adjustPositionForLyrics(Long.MIN_VALUE, -10L, 5L)
+        )
+    }
+
+    @Test
+    fun adjustPositionForLyrics_normalValuesAndNegativeAdjustedPositionsPreserved() {
+        assertEquals(12_500L, LyricsTimingEngine.adjustPositionForLyrics(10_000L, 500L, 2_000L))
+        assertEquals(-1_500L, LyricsTimingEngine.adjustPositionForLyrics(500L, -500L, -1_500L))
+    }
 }

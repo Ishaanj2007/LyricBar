@@ -10,12 +10,38 @@ object LyricsTimingEngine {
      * both the provider/LRC header offset (`lyricsOffsetMs`) and the user's track delay
      * offset (`trackOffsetMs`). Shared by line activation and HUD word synchronization so
      * offsets are applied identically and never double-counted.
+     *
+     * Uses allocation-free, exact three-operand saturating arithmetic so extreme inputs
+     * cannot wrap around and mixed-sign cancellation is preserved without false intermediate
+     * saturation.
      */
     fun adjustPositionForLyrics(
         positionMs: Long,
         lyricsOffsetMs: Long = 0L,
         trackOffsetMs: Long = 0L
-    ): Long = positionMs + lyricsOffsetMs + trackOffsetMs
+    ): Long {
+        val abSum = positionMs + lyricsOffsetMs
+        val abOverflowed = ((positionMs xor abSum) and (lyricsOffsetMs xor abSum)) < 0L
+        return if (!abOverflowed) {
+            saturatingAdd(abSum, trackOffsetMs)
+        } else if ((positionMs >= 0L && trackOffsetMs < 0L) ||
+            (positionMs < 0L && trackOffsetMs > 0L)
+        ) {
+            // Reorder so opposite-sign operands combine first, avoiding false intermediate
+            // saturation when trackOffsetMs cancels the overflow of positionMs + lyricsOffsetMs.
+            saturatingAdd(positionMs + trackOffsetMs, lyricsOffsetMs)
+        } else {
+            if (positionMs >= 0L) Long.MAX_VALUE else Long.MIN_VALUE
+        }
+    }
+
+    private fun saturatingAdd(x: Long, y: Long): Long {
+        val sum = x + y
+        if (((x xor sum) and (y xor sum)) < 0L) {
+            return if (x >= 0L) Long.MAX_VALUE else Long.MIN_VALUE
+        }
+        return sum
+    }
 
     /**
      * Calculates progressive completion for an individual word (0.0f to 1.0f).
