@@ -613,9 +613,17 @@ class CustomFontRepository(
 
     private fun readRegistryFromDisk(): List<CustomFontRecord> {
         val file = registryFile
-        if (!file.isFile) return emptyList()
+        val backupFile = File(file.parentFile ?: fontsDir, "${file.name}.bak")
+        if (backupFile.isFile) {
+            if (!file.isFile) {
+                backupFile.renameTo(file)
+            } else {
+                backupFile.delete()
+            }
+        }
+        val sourceFile = if (file.isFile) file else if (backupFile.isFile) backupFile else return emptyList()
         return try {
-            val json = file.readText(StandardCharsets.UTF_8).trim()
+            val json = sourceFile.readText(StandardCharsets.UTF_8).trim()
             if (json.isBlank()) return emptyList()
             val payload = gson.fromJson(json, CustomFontRegistryPayload::class.java)
             payload?.fonts ?: emptyList()
@@ -627,20 +635,58 @@ class CustomFontRepository(
     private fun writeRegistryToDisk(records: List<CustomFontRecord>) {
         val payload = CustomFontRegistryPayload(schemaVersion = 1, fonts = records)
         val jsonBytes = gson.toJson(payload).toByteArray(StandardCharsets.UTF_8)
-        val stage = File(fontsDir, "$REGISTRY_FILENAME.tmp")
+        writeBytesAtomically(registryFile, jsonBytes)
+    }
+
+    /**
+     * Pure-JVM and Android-safe atomic file replacement implementing the same
+     * backup/commit/rollback lifecycle as `android.util.AtomicFile`:
+     * 1. Write and fsync complete bytes to a sibling `.new` file.
+     * 2. Move existing `target` to `.bak` (never deleting it before replacement).
+     * 3. Rename `.new` into `target`.
+     * 4. On commit failure, roll back `.bak` to `target` and propagate the exception.
+     */
+    internal fun writeBytesAtomically(target: File, bytes: ByteArray) {
+        val parent = target.parentFile ?: fontsDir
+        val newFile = File(parent, "${target.name}.new")
+        val backupFile = File(parent, "${target.name}.bak")
+
         try {
-            FileOutputStream(stage).use { out ->
-                out.write(jsonBytes)
+            FileOutputStream(newFile).use { out ->
+                out.write(bytes)
+                out.flush()
                 out.fd.sync()
             }
-            if (registryFile.exists()) registryFile.delete()
-            if (!stage.renameTo(registryFile)) {
-                stage.copyTo(registryFile, overwrite = true)
-                stage.delete()
-            }
         } catch (e: Exception) {
-            stage.delete()
+            newFile.delete()
             throw e
+        }
+
+        commitStagedFile(stage = newFile, target = target, backup = backupFile)
+    }
+
+    private fun commitStagedFile(stage: File, target: File, backup: File) {
+        val hadExisting = target.exists()
+        if (hadExisting) {
+            if (backup.exists()) {
+                backup.delete()
+            }
+            if (!target.renameTo(backup)) {
+                stage.delete()
+                throw IOException("Failed to back up existing file ${target.name} before atomic replacement")
+            }
+        }
+
+        if (!stage.renameTo(target)) {
+            if (hadExisting && backup.exists()) {
+                backup.renameTo(target)
+            }
+            stage.delete()
+            throw IOException("Failed to commit atomic replacement for ${target.name}")
+        }
+
+        if (hadExisting) {
+            backup.delete()
         }
     }
 
