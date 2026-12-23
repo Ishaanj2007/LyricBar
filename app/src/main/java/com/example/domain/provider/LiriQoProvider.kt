@@ -490,7 +490,7 @@ private suspend fun Call.awaitLiriQoResponse(): LiriQoHttpResult = suspendCancel
             var error: Throwable? = null
             response.use { resp ->
                 try {
-                    val body = resp.body?.string().orEmpty()
+                    val body = resp.readBoundedBodyString()
                     result = LiriQoHttpResult(resp.code, body)
                 } catch (e: Throwable) {
                     error = e

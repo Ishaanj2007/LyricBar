@@ -431,7 +431,7 @@ private suspend fun Call.awaitLyricsPlusResponse(): LyricsPlusHttpResult = suspe
             var error: Throwable? = null
             response.use { resp ->
                 try {
-                    val body = resp.body?.string().orEmpty()
+                    val body = resp.readBoundedBodyString()
                     result = LyricsPlusHttpResult(resp.code, body)
                 } catch (e: Throwable) {
                     error = e

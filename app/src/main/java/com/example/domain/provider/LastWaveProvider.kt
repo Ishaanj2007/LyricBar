@@ -272,7 +272,7 @@ private suspend fun Call.awaitLastWaveResponse(): LastWaveHttpResult =
                 var error: Throwable? = null
                 response.use { resp ->
                     try {
-                        val body = resp.body?.string().orEmpty()
+                        val body = resp.readBoundedBodyString()
                         val retryAfterMs = LastWaveProvider.parseRetryAfterMs(resp.header("Retry-After"))
                         result = LastWaveHttpResult(
                             code = resp.code,

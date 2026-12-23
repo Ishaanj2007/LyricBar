@@ -250,7 +250,7 @@ private suspend fun Call.awaitLrcRedResponse(): LrcRedHttpResult = suspendCancel
         override fun onResponse(call: Call, response: Response) {
             response.use { resp ->
                 try {
-                    val body = resp.body?.string().orEmpty()
+                    val body = resp.readBoundedBodyString()
                     if (isResumed.compareAndSet(false, true) && cont.isActive) {
                         cont.resume(LrcRedHttpResult(resp.code, body))
                     }

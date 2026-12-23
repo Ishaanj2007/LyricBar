@@ -331,7 +331,7 @@ private suspend fun Call.awaitHttpResponse(): LyricaHttpResult = suspendCancella
             var error: Throwable? = null
             response.use { resp ->
                 try {
-                    val body = resp.body?.string().orEmpty()
+                    val body = resp.readBoundedBodyString()
                     result = LyricaHttpResult(resp.code, body)
                 } catch (e: Throwable) {
                     error = e

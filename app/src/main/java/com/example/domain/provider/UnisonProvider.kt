@@ -550,7 +550,7 @@ private suspend fun Call.awaitUnisonResponse(): UnisonHttpResult = suspendCancel
             var retryAfter: Long? = null
             response.use { resp ->
                 try {
-                    val body = resp.body?.string().orEmpty()
+                    val body = resp.readBoundedBodyString()
                     etag = resp.header("ETag")
                     retryAfter = resp.header("Retry-After")?.trim()?.toLongOrNull()
                     result = UnisonHttpResult(resp.code, body, etag, retryAfter)

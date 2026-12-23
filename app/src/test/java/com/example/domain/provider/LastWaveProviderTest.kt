@@ -321,6 +321,19 @@ class LastWaveProviderTest {
         assertNull(resolveNowPlayingSourceBadge(lastWaveLyrics, false))
     }
 
+    @Test
+    fun `oversized response fails safely without breaking AUTO fallback`() = runBlocking {
+        val oversized = "x".repeat((BoundedResponseReader.MAX_LYRICS_RESPONSE_BYTES + 1L).toInt())
+        val client = clientWithHandler { req ->
+            jsonResponse(req, 200, oversized)
+        }
+        val provider = LastWaveProvider(client)
+        val result = provider.fetchLyrics("Big Song", "Artist", 180)
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is ResponseTooLargeException)
+    }
+
     private class EmptyLyricsDao : LyricsDao {
         private val map = linkedMapOf<String, LyricsEntity>()
         override suspend fun getLyricsByKey(key: String): LyricsEntity? = map[key]

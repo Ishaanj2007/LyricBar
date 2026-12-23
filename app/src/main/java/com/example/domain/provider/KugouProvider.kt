@@ -466,7 +466,7 @@ private suspend fun Call.awaitKugouResponse(): KugouHttpResult = suspendCancella
             var error: Throwable? = null
             response.use { resp ->
                 try {
-                    val body = resp.body?.string().orEmpty()
+                    val body = resp.readBoundedBodyString()
                     result = KugouHttpResult(resp.code, body)
                 } catch (e: Throwable) {
                     error = e

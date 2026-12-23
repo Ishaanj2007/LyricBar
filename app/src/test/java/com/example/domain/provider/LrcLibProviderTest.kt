@@ -289,4 +289,17 @@ class LrcLibProviderTest {
         job.join()
         assertTrue(caughtCancellation)
     }
+
+    @Test
+    fun `oversized response fails safely with ResponseTooLargeException`() = runBlocking {
+        val oversized = "a".repeat((BoundedResponseReader.MAX_LYRICS_RESPONSE_BYTES + 1L).toInt())
+        val client = clientWithHandler { req ->
+            jsonResponse(req, 200, oversized)
+        }
+        val provider = LrcLibProvider(client)
+        val result = provider.fetchLyrics("Big Song", "Artist", 180)
+
+        assertTrue(result.isFailure)
+        assertTrue(result.exceptionOrNull() is ResponseTooLargeException)
+    }
 }

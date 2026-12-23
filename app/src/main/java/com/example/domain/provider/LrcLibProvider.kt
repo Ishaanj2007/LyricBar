@@ -360,7 +360,7 @@ private suspend fun Call.awaitLrcLibResponse(): LrcLibHttpResult = suspendCancel
             var error: Throwable? = null
             response.use { resp ->
                 try {
-                    val body = resp.body?.string().orEmpty()
+                    val body = resp.readBoundedBodyString()
                     result = LrcLibHttpResult(resp.code, body)
                 } catch (e: Throwable) {
                     error = e
