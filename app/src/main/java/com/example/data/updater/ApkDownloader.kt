@@ -16,6 +16,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 sealed interface DownloadState {
@@ -64,6 +65,9 @@ class ApkDownloader private constructor(
     private val _downloadState = MutableStateFlow<DownloadState>(DownloadState.Idle)
     val downloadState: StateFlow<DownloadState> = _downloadState.asStateFlow()
 
+    private val stateLock = Any()
+    private val finalizeLock = Any()
+    private val activeGeneration = AtomicLong(0L)
     private var activeJob: Job? = null
     private val activeCallRef = AtomicReference<Call?>(null)
 
@@ -85,21 +89,42 @@ class ApkDownloader private constructor(
         }
 
     fun startDownload(asset: ReleaseAsset, scope: CoroutineScope) {
-        if (_downloadState.value is DownloadState.Progress) {
-            // Download already in progress
-            return
+        val token: Long
+        val previousCall: Call?
+        val previousJob: Job?
+        synchronized(stateLock) {
+            if (_downloadState.value is DownloadState.Progress) {
+                // Download already in progress
+                return
+            }
+            token = activeGeneration.incrementAndGet()
+            previousCall = activeCallRef.getAndSet(null)
+            previousJob = activeJob
+            _downloadState.value = DownloadState.Progress(0L, asset.sizeBytes.coerceAtLeast(0L), 0f)
+            activeJob = scope.launch(Dispatchers.IO) {
+                val result = executeDownload(
+                    asset = asset,
+                    targetDir = updatesDir,
+                    maxBytes = maxDownloadBytes,
+                    onProgress = { progress ->
+                        synchronized(stateLock) {
+                            if (activeGeneration.get() == token && isActive) {
+                                _downloadState.value = progress
+                            }
+                        }
+                    },
+                    isCancelled = { !isActive || activeGeneration.get() != token },
+                    operationToken = token
+                )
+                synchronized(stateLock) {
+                    if (activeGeneration.get() == token) {
+                        _downloadState.value = result
+                    }
+                }
+            }
         }
-
-        activeJob?.cancel()
-        activeJob = scope.launch(Dispatchers.IO) {
-            _downloadState.value = executeDownload(
-                asset = asset,
-                targetDir = updatesDir,
-                maxBytes = maxDownloadBytes,
-                onProgress = { progress -> _downloadState.value = progress },
-                isCancelled = { !isActive }
-            )
-        }
+        previousCall?.cancel()
+        previousJob?.cancel()
     }
 
     internal fun executeDownload(
@@ -107,8 +132,11 @@ class ApkDownloader private constructor(
         targetDir: File = updatesDir,
         maxBytes: Long = maxDownloadBytes,
         onProgress: (DownloadState.Progress) -> Unit = { _downloadState.value = it },
-        isCancelled: () -> Boolean = { false }
+        isCancelled: () -> Boolean = { false },
+        operationToken: Long? = null
     ): DownloadState {
+        val ownedToken = operationToken ?: activeGeneration.incrementAndGet()
+        val isCurrent = { activeGeneration.get() == ownedToken }
         var destinationFile: File? = null
         var tempFile: File? = null
         var currentCall: Call? = null
@@ -119,7 +147,11 @@ class ApkDownloader private constructor(
                 throw IOException("Unable to create updates directory")
             }
 
-            val (resolvedDestination, resolvedTemp) = resolveContainedApkTargets(targetDir, asset.name)
+            val (resolvedDestination, resolvedTemp) = resolveContainedApkTargets(
+                baseDir = targetDir,
+                rawFilename = asset.name,
+                uniqueToken = ownedToken
+            )
             destinationFile = resolvedDestination
             tempFile = resolvedTemp
 
@@ -135,23 +167,28 @@ class ApkDownloader private constructor(
                 return DownloadState.Failed("Insufficient storage space to download update.")
             }
 
-            // Clean up any stale files before starting
+            // Ensure this operation's unique temp file starts clean without touching any other job's files
             if (resolvedTemp.exists()) resolvedTemp.delete()
-            if (resolvedDestination.exists()) resolvedDestination.delete()
 
             val request = Request.Builder()
                 .url(validatedUrl)
                 .header("User-Agent", userAgentValue)
                 .build()
 
+            if (isCancelled() || !isCurrent()) {
+                return DownloadState.Cancelled
+            }
+
             onProgress(DownloadState.Progress(0L, asset.sizeBytes.coerceAtLeast(0L), 0f))
 
             val call = client.newCall(request)
-            currentCall = call
-            activeCallRef.set(call)
-            if (isCancelled()) {
-                call.cancel()
-                return DownloadState.Cancelled
+            synchronized(stateLock) {
+                if (isCancelled() || !isCurrent()) {
+                    call.cancel()
+                    return DownloadState.Cancelled
+                }
+                currentCall = call
+                activeCallRef.set(call)
             }
 
             call.execute().use { response ->
@@ -178,7 +215,7 @@ class ApkDownloader private constructor(
                         var lastEmitTime = 0L
 
                         while (input.read(buffer).also { bytesRead = it } != -1) {
-                            if (isCancelled()) {
+                            if (isCancelled() || !isCurrent()) {
                                 resolvedTemp.delete()
                                 return DownloadState.Cancelled
                             }
@@ -210,37 +247,48 @@ class ApkDownloader private constructor(
                     }
                 }
 
-                // Re-verify canonical containment before finalizing destination file
-                if (!isContainedInDirectory(targetDir, resolvedTemp) ||
-                    !isContainedInDirectory(targetDir, resolvedDestination)
-                ) {
-                    throw SecurityException("Download destination escaped the updates directory")
+                // Serialize final-file promotion and verify this operation is still current
+                synchronized(finalizeLock) {
+                    if (isCancelled() || !isCurrent()) {
+                        resolvedTemp.delete()
+                        return DownloadState.Cancelled
+                    }
+                    // Re-verify canonical containment before finalizing destination file
+                    if (!isContainedInDirectory(targetDir, resolvedTemp) ||
+                        !isContainedInDirectory(targetDir, resolvedDestination)
+                    ) {
+                        throw SecurityException("Download destination escaped the updates directory")
+                    }
+                    if (resolvedDestination.exists() && !resolvedDestination.delete()) {
+                        throw IOException("Failed to replace existing APK file")
+                    }
+                    // Rename temp to final only after successful, complete write
+                    if (!resolvedTemp.renameTo(resolvedDestination)) {
+                        throw IOException("Failed to finalize downloaded APK file")
+                    }
+                    DownloadState.Completed(resolvedDestination)
                 }
-
-                // Rename temp to final only after successful, complete write
-                if (!resolvedTemp.renameTo(resolvedDestination)) {
-                    throw IOException("Failed to finalize downloaded APK file")
-                }
-
-                DownloadState.Completed(resolvedDestination)
             }
         } catch (e: CancellationException) {
             tempFile?.delete()
             DownloadState.Cancelled
         } catch (e: IOException) {
-            if (isCancelled() || currentCall?.isCanceled() == true) {
-                tempFile?.delete()
+            tempFile?.delete()
+            if (isCancelled() || !isCurrent() || currentCall?.isCanceled() == true) {
                 DownloadState.Cancelled
             } else {
-                tempFile?.delete()
-                destinationFile?.delete()
+                if (isCurrent()) {
+                    destinationFile?.delete()
+                }
                 DownloadState.Failed(
                     e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Download failed"
                 )
             }
         } catch (e: Exception) {
             tempFile?.delete()
-            destinationFile?.delete()
+            if (isCurrent()) {
+                destinationFile?.delete()
+            }
             DownloadState.Failed(
                 e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Download failed"
             )
@@ -252,18 +300,31 @@ class ApkDownloader private constructor(
     }
 
     fun cancelDownload() {
-        activeCallRef.getAndSet(null)?.cancel()
-        activeJob?.cancel()
-        activeJob = null
-        cleanUp()
-        _downloadState.value = DownloadState.Cancelled
+        val callToCancel: Call?
+        val jobToCancel: Job?
+        synchronized(stateLock) {
+            activeGeneration.incrementAndGet()
+            callToCancel = activeCallRef.getAndSet(null)
+            jobToCancel = activeJob
+            activeJob = null
+            _downloadState.value = DownloadState.Cancelled
+        }
+        callToCancel?.cancel()
+        jobToCancel?.cancel()
     }
 
     fun reset() {
-        activeCallRef.getAndSet(null)?.cancel()
-        activeJob?.cancel()
-        activeJob = null
-        _downloadState.value = DownloadState.Idle
+        val callToCancel: Call?
+        val jobToCancel: Job?
+        synchronized(stateLock) {
+            activeGeneration.incrementAndGet()
+            callToCancel = activeCallRef.getAndSet(null)
+            jobToCancel = activeJob
+            activeJob = null
+            _downloadState.value = DownloadState.Idle
+        }
+        callToCancel?.cancel()
+        jobToCancel?.cancel()
     }
 
     fun cleanUp() {
@@ -318,11 +379,20 @@ class ApkDownloader private constructor(
             return trimmed
         }
 
-        internal fun resolveContainedApkTargets(baseDir: File, rawFilename: String): Pair<File, File> {
+        internal fun resolveContainedApkTargets(
+            baseDir: File,
+            rawFilename: String,
+            uniqueToken: Long? = null
+        ): Pair<File, File> {
             val sanitizedName = sanitizeAndValidateApkFilename(rawFilename)
             val canonicalBase = baseDir.canonicalFile
             val destinationFile = File(canonicalBase, sanitizedName).canonicalFile
-            val tempFile = File(canonicalBase, "$sanitizedName.tmp").canonicalFile
+            val tempName = if (uniqueToken != null) {
+                "$sanitizedName.$uniqueToken.tmp"
+            } else {
+                "$sanitizedName.tmp"
+            }
+            val tempFile = File(canonicalBase, tempName).canonicalFile
             if (!isContainedInDirectory(canonicalBase, destinationFile) ||
                 !isContainedInDirectory(canonicalBase, tempFile)
             ) {
