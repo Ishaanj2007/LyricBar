@@ -6,6 +6,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -15,6 +16,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 sealed interface DownloadState {
     object Idle : DownloadState
@@ -63,6 +65,7 @@ class ApkDownloader private constructor(
     val downloadState: StateFlow<DownloadState> = _downloadState.asStateFlow()
 
     private var activeJob: Job? = null
+    private val activeCallRef = AtomicReference<Call?>(null)
 
     internal var maxDownloadBytes: Long = MAX_APK_DOWNLOAD_BYTES
 
@@ -108,6 +111,7 @@ class ApkDownloader private constructor(
     ): DownloadState {
         var destinationFile: File? = null
         var tempFile: File? = null
+        var currentCall: Call? = null
 
         return try {
             val validatedUrl = validateHttpsDownloadUrl(asset.downloadUrl)
@@ -142,7 +146,15 @@ class ApkDownloader private constructor(
 
             onProgress(DownloadState.Progress(0L, asset.sizeBytes.coerceAtLeast(0L), 0f))
 
-            client.newCall(request).execute().use { response ->
+            val call = client.newCall(request)
+            currentCall = call
+            activeCallRef.set(call)
+            if (isCancelled()) {
+                call.cancel()
+                return DownloadState.Cancelled
+            }
+
+            call.execute().use { response ->
                 if (!response.request.url.isHttps) {
                     throw SecurityException("Refused non-HTTPS redirect during APK download")
                 }
@@ -215,16 +227,32 @@ class ApkDownloader private constructor(
         } catch (e: CancellationException) {
             tempFile?.delete()
             DownloadState.Cancelled
+        } catch (e: IOException) {
+            if (isCancelled() || currentCall?.isCanceled() == true) {
+                tempFile?.delete()
+                DownloadState.Cancelled
+            } else {
+                tempFile?.delete()
+                destinationFile?.delete()
+                DownloadState.Failed(
+                    e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Download failed"
+                )
+            }
         } catch (e: Exception) {
             tempFile?.delete()
             destinationFile?.delete()
             DownloadState.Failed(
                 e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Download failed"
             )
+        } finally {
+            currentCall?.let { call ->
+                activeCallRef.compareAndSet(call, null)
+            }
         }
     }
 
     fun cancelDownload() {
+        activeCallRef.getAndSet(null)?.cancel()
         activeJob?.cancel()
         activeJob = null
         cleanUp()
@@ -232,6 +260,7 @@ class ApkDownloader private constructor(
     }
 
     fun reset() {
+        activeCallRef.getAndSet(null)?.cancel()
         activeJob?.cancel()
         activeJob = null
         _downloadState.value = DownloadState.Idle
