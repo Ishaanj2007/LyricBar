@@ -6,6 +6,13 @@ import com.example.data.model.ParsedLyrics
 
 object LrcParser {
 
+    /**
+     * Maximum absolute LRC `[offset:]` header value accepted by the parser, in milliseconds
+     * (±10 minutes). Values outside this range or malformed numbers are ignored so corrupt
+     * headers cannot distort or overflow the synchronized lyric timeline.
+     */
+    const val MAX_OFFSET_MS: Long = 600_000L
+
     private val TIMESTAMP_REGEX = Regex("\\[(\\d{1,3}):(\\d{2})(?:[.:](\\d{1,3}))?\\]")
     private val OFFSET_REGEX = Regex("\\[offset:\\s*([+-]?\\d+)\\]", RegexOption.IGNORE_CASE)
     private val ATTR_SOURCE_REGEX = Regex("\\[x-attribution-source:(.*?)\\]", RegexOption.IGNORE_CASE)
@@ -61,7 +68,10 @@ object LrcParser {
         for (line in lines) {
             val offsetMatch = OFFSET_REGEX.find(line)
             if (offsetMatch != null) {
-                offsetMs = offsetMatch.groupValues[1].toLongOrNull() ?: 0L
+                val parsedOffset = offsetMatch.groupValues[1].toLongOrNull()
+                if (parsedOffset != null && parsedOffset in -MAX_OFFSET_MS..MAX_OFFSET_MS) {
+                    offsetMs = parsedOffset
+                }
             }
             if (attrSource == null) {
                 ATTR_SOURCE_REGEX.find(line)?.groupValues?.getOrNull(1)?.let {

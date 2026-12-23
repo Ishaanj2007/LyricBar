@@ -55,6 +55,84 @@ class LrcParserTest {
     }
 
     @Test
+    fun testNegativeOffsetTagParsing() {
+        val lrc = """
+            [offset:-500]
+            [00:04.00]Line with negative offset
+        """.trimIndent()
+
+        val parsed = LrcParser.parse(lrc)
+        assertEquals(-500L, parsed.offsetMs)
+    }
+
+    @Test
+    fun testOffsetBoundaryAccepted() {
+        val maxPos = LrcParser.parse("[offset:+${LrcParser.MAX_OFFSET_MS}]\n[00:01.00]Line")
+        assertTrue(maxPos.isSynced)
+        assertEquals(LrcParser.MAX_OFFSET_MS, maxPos.offsetMs)
+
+        val maxNeg = LrcParser.parse("[offset:-${LrcParser.MAX_OFFSET_MS}]\n[00:01.00]Line")
+        assertTrue(maxNeg.isSynced)
+        assertEquals(-LrcParser.MAX_OFFSET_MS, maxNeg.offsetMs)
+    }
+
+    @Test
+    fun testOffsetImmediatelyOutsideBoundaryIgnored() {
+        val tooHigh = LrcParser.parse("[offset:${LrcParser.MAX_OFFSET_MS + 1L}]\n[00:01.00]Usable line")
+        assertTrue(tooHigh.isSynced)
+        assertEquals(1, tooHigh.lines.size)
+        assertEquals(0L, tooHigh.offsetMs)
+
+        val tooLow = LrcParser.parse("[offset:${-(LrcParser.MAX_OFFSET_MS + 1L)}]\n[00:01.00]Usable line")
+        assertTrue(tooLow.isSynced)
+        assertEquals(1, tooLow.lines.size)
+        assertEquals(0L, tooLow.offsetMs)
+    }
+
+    @Test
+    fun testExtremeLongOffsetsIgnoredWithoutRejectingLyrics() {
+        val maxLong = LrcParser.parse("[offset:${Long.MAX_VALUE}]\n[00:05.00]Valid lyric")
+        assertTrue(maxLong.isSynced)
+        assertEquals(1, maxLong.lines.size)
+        assertEquals(5000L, maxLong.lines[0].timeMs)
+        assertEquals(0L, maxLong.offsetMs)
+
+        val minLong = LrcParser.parse("[offset:${Long.MIN_VALUE}]\n[00:05.00]Valid lyric")
+        assertTrue(minLong.isSynced)
+        assertEquals(1, minLong.lines.size)
+        assertEquals(5000L, minLong.lines[0].timeMs)
+        assertEquals(0L, minLong.offsetMs)
+
+        val beyondLong = LrcParser.parse("[offset:999999999999999999999999999]\n[00:05.00]Valid lyric")
+        assertTrue(beyondLong.isSynced)
+        assertEquals(1, beyondLong.lines.size)
+        assertEquals(0L, beyondLong.offsetMs)
+    }
+
+    @Test
+    fun testMalformedOffsetIgnored() {
+        val samples = listOf(
+            "[offset:abc]\n[00:01.00]Line",
+            "[offset:12.5]\n[00:01.00]Line",
+            "[offset:]\n[00:01.00]Line",
+            "[offset:500ms]\n[00:01.00]Line"
+        )
+        for (lrc in samples) {
+            val parsed = LrcParser.parse(lrc)
+            assertTrue(parsed.isSynced)
+            assertEquals(1, parsed.lines.size)
+            assertEquals(0L, parsed.offsetMs)
+        }
+    }
+
+    @Test
+    fun testLrcWithoutOffsetHeaderDefaultsToZero() {
+        val parsed = LrcParser.parse("[00:01.00]No offset header")
+        assertTrue(parsed.isSynced)
+        assertEquals(0L, parsed.offsetMs)
+    }
+
+    @Test
     fun testActiveLineLookup() {
         val lrc = """
             [00:05.00]Intro
