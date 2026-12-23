@@ -4,6 +4,7 @@ import com.example.data.model.LyricLine
 import com.example.data.model.ParsedLyrics
 import com.example.data.model.WordTiming
 import com.example.domain.lyricsengine.LyricsTimingEngine
+import com.example.domain.parser.LrcParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -297,5 +298,91 @@ class HudLyricDelaySyncTest {
     fun adjustPositionForLyrics_normalValuesAndNegativeAdjustedPositionsPreserved() {
         assertEquals(12_500L, LyricsTimingEngine.adjustPositionForLyrics(10_000L, 500L, 2_000L))
         assertEquals(-1_500L, LyricsTimingEngine.adjustPositionForLyrics(500L, -500L, -1_500L))
+    }
+
+    @Test
+    fun extremeAndMalformedLrcOffsets_doNotWrapParsedTimeline() {
+        val baseLrc = "[00:05.00]Intro\n[00:10.00]Verse"
+        val adversarialHeaders = listOf(
+            "[offset:${Long.MAX_VALUE}]",
+            "[offset:${Long.MIN_VALUE}]",
+            "[offset:${LrcParser.MAX_OFFSET_MS + 1L}]",
+            "[offset:${-(LrcParser.MAX_OFFSET_MS + 1L)}]",
+            "[offset:999999999999999999999999999]",
+            "[offset:not-a-number]"
+        )
+
+        for (header in adversarialHeaders) {
+            val parsed = LrcParser.parse("$header\n$baseLrc")
+            assertEquals("Ignored header $header should yield 0 offset", 0L, parsed.offsetMs)
+            assertEquals(-1, parsed.findActiveIndex(4_999L))
+            assertEquals(0, parsed.findActiveIndex(5_000L))
+            assertEquals(1, parsed.findActiveIndex(10_000L))
+            assertEquals(
+                10_000L,
+                LyricsTimingEngine.adjustPositionForLyrics(10_000L, parsed.offsetMs, 0L)
+            )
+        }
+    }
+
+    @Test
+    fun validOffsetFollowedByOutOfRangeOffset_preservesValidOffset() {
+        val lrc = """
+            [offset:-500]
+            [offset:${Long.MAX_VALUE}]
+            [00:10.00]Line
+        """.trimIndent()
+
+        val parsed = LrcParser.parse(lrc)
+        assertEquals(-500L, parsed.offsetMs)
+        assertEquals(-1, parsed.findActiveIndex(10_499L))
+        assertEquals(0, parsed.findActiveIndex(10_500L))
+    }
+
+    @Test
+    fun adjustPositionForLyrics_extremePositionWithMaxAcceptedParserOffset_neverWraps() {
+        val maxPos = LrcParser.parse("[offset:+${LrcParser.MAX_OFFSET_MS}]\n[00:01.00]Line")
+        val maxNeg = LrcParser.parse("[offset:-${LrcParser.MAX_OFFSET_MS}]\n[00:01.00]Line")
+
+        // Positive boundary: position near MAX_VALUE plus +MAX_OFFSET_MS saturates cleanly
+        assertEquals(
+            Long.MAX_VALUE,
+            LyricsTimingEngine.adjustPositionForLyrics(Long.MAX_VALUE - 100L, maxPos.offsetMs, 0L)
+        )
+        // Positive boundary with cancelling trackOffsetMs remains exact
+        assertEquals(
+            Long.MAX_VALUE - 100L,
+            LyricsTimingEngine.adjustPositionForLyrics(
+                Long.MAX_VALUE - 100L,
+                maxPos.offsetMs,
+                -maxPos.offsetMs
+            )
+        )
+        // Negative boundary: position near MIN_VALUE plus -MAX_OFFSET_MS saturates cleanly
+        assertEquals(
+            Long.MIN_VALUE,
+            LyricsTimingEngine.adjustPositionForLyrics(Long.MIN_VALUE + 100L, maxNeg.offsetMs, 0L)
+        )
+        // Negative boundary with cancelling trackOffsetMs remains exact
+        assertEquals(
+            Long.MIN_VALUE + 100L,
+            LyricsTimingEngine.adjustPositionForLyrics(
+                Long.MIN_VALUE + 100L,
+                maxNeg.offsetMs,
+                -maxNeg.offsetMs
+            )
+        )
+    }
+
+    @Test
+    fun adjustPositionForLyrics_oppositeSignFirstTwoOperands_overflowsInThirdOperandDirection() {
+        assertEquals(
+            Long.MAX_VALUE,
+            LyricsTimingEngine.adjustPositionForLyrics(Long.MAX_VALUE, -1L, 2L)
+        )
+        assertEquals(
+            Long.MIN_VALUE,
+            LyricsTimingEngine.adjustPositionForLyrics(Long.MIN_VALUE, 1L, -2L)
+        )
     }
 }
