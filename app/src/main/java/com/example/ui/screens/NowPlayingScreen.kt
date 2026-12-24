@@ -72,6 +72,7 @@ import com.example.data.preferences.UserPreferences
 import com.example.service.MediaPlaybackManager
 import com.example.service.OverlayService
 import com.example.ui.components.ArtworkCanonicalizer
+import com.example.ui.components.ArtworkGlowConfig
 import com.example.ui.components.ArtworkGlowPalette
 import com.example.ui.components.CinematicArtworkBackground
 import com.example.ui.components.FrostedCard
@@ -1397,8 +1398,8 @@ private fun NowPlayingArtworkHero(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    scaleX = 1.38f
-                    scaleY = 1.38f
+                    scaleX = ArtworkGlowConfig.DEFAULT.displayScale
+                    scaleY = ArtworkGlowConfig.DEFAULT.displayScale
                     clip = false
                 },
             contentAlignment = Alignment.Center
@@ -1414,7 +1415,7 @@ private fun NowPlayingArtworkHero(
                         bitmap = bmp.asImageBitmap(),
                         contentDescription = null,
                         contentScale = ContentScale.FillBounds,
-                        alpha = 0.85f,
+                        alpha = ArtworkGlowConfig.DEFAULT.displayAlpha,
                         modifier = Modifier.fillMaxSize()
                     )
                 }

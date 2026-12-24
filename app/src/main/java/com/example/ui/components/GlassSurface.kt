@@ -569,63 +569,168 @@ fun extractDominantColor(bitmap: Bitmap): Color {
  *    - Shaded via a smooth vertical LinearGradient from palette.topColor to palette.bottomColor.
  *    - Harmonizes with the artwork without ever creating a circular disc or dark backing patch.
  */
+/**
+ * Centralized parameters controlling the offscreen ambient artwork glow bitmap and its
+ * rendered spatial spread behind foreground album artwork.
+ *
+ * Keeping all geometry, diffusion, and opacity values here ensures edge-safe padding
+ * (`paddingPx > outerBlurRadius` / `wideBlurRadius`) and prevents scattered hardcoded constants.
+ */
+internal data class ArtworkGlowConfig(
+    /** Square dimension (in px) of the offscreen ARGB_8888 glow bitmap. */
+    val targetSize: Int,
+    /** Transparent margin (in px) around the artwork silhouette so blur decays to alpha 0 before edges. */
+    val paddingPx: Int,
+    /** Corner radius ratio matching the foreground artwork shape (`26dp / 280dp`). */
+    val cornerRadiusRatio: Float,
+    /** Optional broad outer atmospheric wash blur radius (0f disables the pass). */
+    val outerBlurRadius: Float,
+    /** Opacity (0..255) for the outer atmospheric wash pass. */
+    val outerAlpha: Int,
+    /** Gaussian blur radius for the wide ambient diffusion pass. */
+    val wideBlurRadius: Float,
+    /** Opacity (0..255) for the wide ambient diffusion pass. */
+    val wideAlpha: Int,
+    /** Gaussian blur radius for the tighter silhouette-hugging contour pass. */
+    val contourBlurRadius: Float,
+    /** Opacity (0..255) for the contour illumination pass. */
+    val contourAlpha: Int,
+    /** Uniform `graphicsLayer` scale applied when rendering the glow behind foreground artwork. */
+    val displayScale: Float,
+    /** Overall compositing alpha applied when rendering the glow layer. */
+    val displayAlpha: Float
+) {
+    val innerSize: Float get() = (targetSize - paddingPx * 2).coerceAtLeast(0).toFloat()
+    val maxBlurRadius: Float get() = maxOf(outerBlurRadius, wideBlurRadius, contourBlurRadius)
+    val hasEdgeSafePadding: Boolean get() = paddingPx > maxBlurRadius
+    val hasValidRanges: Boolean
+        get() = targetSize > 0 &&
+            paddingPx >= 0 &&
+            innerSize > 0f &&
+            cornerRadiusRatio in 0f..0.5f &&
+            outerBlurRadius >= 0f &&
+            wideBlurRadius > 0f &&
+            contourBlurRadius > 0f &&
+            outerAlpha in 0..255 &&
+            wideAlpha in 0..255 &&
+            contourAlpha in 0..255 &&
+            displayScale > 0f &&
+            displayAlpha in 0f..1f
+
+    companion object {
+        val DEFAULT = ArtworkGlowConfig(
+            targetSize = 320,
+            paddingPx = 50,
+            cornerRadiusRatio = 26f / 280f,
+            outerBlurRadius = 0f,
+            outerAlpha = 0,
+            wideBlurRadius = 38f,
+            wideAlpha = 150,
+            contourBlurRadius = 16f,
+            contourAlpha = 200,
+            displayScale = 1.38f,
+            displayAlpha = 0.85f
+        )
+    }
+}
+
+internal data class ArtworkGlowGeometry(
+    val innerLeft: Float,
+    val innerTop: Float,
+    val innerRight: Float,
+    val innerBottom: Float,
+    val cornerRadius: Float
+)
+
+internal fun computeArtworkGlowGeometry(config: ArtworkGlowConfig): ArtworkGlowGeometry {
+    val left = config.paddingPx.toFloat()
+    val top = config.paddingPx.toFloat()
+    val right = (config.targetSize - config.paddingPx).toFloat()
+    val bottom = (config.targetSize - config.paddingPx).toFloat()
+    val innerSize = (right - left).coerceAtLeast(0f)
+    return ArtworkGlowGeometry(
+        innerLeft = left,
+        innerTop = top,
+        innerRight = right,
+        innerBottom = bottom,
+        cornerRadius = innerSize * config.cornerRadiusRatio
+    )
+}
+
 fun createArtworkGlowBitmap(
     source: Bitmap,
-    targetSize: Int = 320,
-    paddingPx: Int = 50,
-    palette: ArtworkGlowPalette? = null
+    targetSize: Int = ArtworkGlowConfig.DEFAULT.targetSize,
+    paddingPx: Int = ArtworkGlowConfig.DEFAULT.paddingPx,
+    palette: ArtworkGlowPalette? = null,
+    config: ArtworkGlowConfig = ArtworkGlowConfig.DEFAULT.copy(
+        targetSize = targetSize,
+        paddingPx = paddingPx
+    )
 ): Bitmap? {
     return try {
-        if (source.isRecycled || source.width <= 0 || source.height <= 0) return null
+        if (source.isRecycled || source.width <= 0 || source.height <= 0 || !config.hasValidRanges) return null
 
         val glowPalette = palette ?: extractArtworkGlowPalette(source)
 
         // 1. Create a transparent canvas of targetSize x targetSize
-        val glowCanvasBitmap = Bitmap.createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)
+        val glowCanvasBitmap = Bitmap.createBitmap(config.targetSize, config.targetSize, Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(glowCanvasBitmap)
         canvas.drawColor(android.graphics.Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR)
 
         // 2. Compute inner bounds with transparent padding
-        val innerLeft = paddingPx.toFloat()
-        val innerTop = paddingPx.toFloat()
-        val innerRight = (targetSize - paddingPx).toFloat()
-        val innerBottom = (targetSize - paddingPx).toFloat()
-        val innerSize = innerRight - innerLeft
-
-        // Corner radius scaled proportionally to 26dp / 280dp of inner artwork footprint (~20.4px)
-        val cornerRadius = innerSize * (26f / 280f)
-        val rectF = android.graphics.RectF(innerLeft, innerTop, innerRight, innerBottom)
+        val geometry = computeArtworkGlowGeometry(config)
+        val rectF = android.graphics.RectF(
+            geometry.innerLeft,
+            geometry.innerTop,
+            geometry.innerRight,
+            geometry.innerBottom
+        )
 
         val topArgb = glowPalette.topColor.toArgb()
         val bottomArgb = glowPalette.bottomColor.toArgb()
 
-        // 3. Wide atmospheric glow pass (large Gaussian spread for soft ambient halo)
-        val widePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            shader = android.graphics.LinearGradient(
-                innerLeft, innerTop,
-                innerLeft, innerBottom,
-                topArgb,
-                bottomArgb,
-                android.graphics.Shader.TileMode.CLAMP
-            )
-            maskFilter = android.graphics.BlurMaskFilter(38f, android.graphics.BlurMaskFilter.Blur.NORMAL)
-            alpha = 150 // ~0.59 opacity for soft, expansive atmospheric diffusion
-        }
-        canvas.drawRoundRect(rectF, cornerRadius, cornerRadius, widePaint)
+        val gradient = android.graphics.LinearGradient(
+            geometry.innerLeft, geometry.innerTop,
+            geometry.innerLeft, geometry.innerBottom,
+            topArgb,
+            bottomArgb,
+            android.graphics.Shader.TileMode.CLAMP
+        )
 
-        // 4. Contour illumination pass (tighter Gaussian glow hugging the rounded silhouette)
-        val contourPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            shader = android.graphics.LinearGradient(
-                innerLeft, innerTop,
-                innerLeft, innerBottom,
-                topArgb,
-                bottomArgb,
-                android.graphics.Shader.TileMode.CLAMP
-            )
-            maskFilter = android.graphics.BlurMaskFilter(16f, android.graphics.BlurMaskFilter.Blur.NORMAL)
-            alpha = 200 // ~0.78 opacity for vibrant proximity illumination
+        // 3. Optional outer atmospheric diffusion pass for extended spatial wash
+        if (config.outerBlurRadius > 0f && config.outerAlpha > 0) {
+            val outerPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                shader = gradient
+                maskFilter = android.graphics.BlurMaskFilter(
+                    config.outerBlurRadius,
+                    android.graphics.BlurMaskFilter.Blur.NORMAL
+                )
+                alpha = config.outerAlpha
+            }
+            canvas.drawRoundRect(rectF, geometry.cornerRadius, geometry.cornerRadius, outerPaint)
         }
-        canvas.drawRoundRect(rectF, cornerRadius, cornerRadius, contourPaint)
+
+        // 4. Wide atmospheric glow pass (large Gaussian spread for soft ambient halo)
+        val widePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            shader = gradient
+            maskFilter = android.graphics.BlurMaskFilter(
+                config.wideBlurRadius,
+                android.graphics.BlurMaskFilter.Blur.NORMAL
+            )
+            alpha = config.wideAlpha
+        }
+        canvas.drawRoundRect(rectF, geometry.cornerRadius, geometry.cornerRadius, widePaint)
+
+        // 5. Contour illumination pass (tighter Gaussian glow hugging the rounded silhouette)
+        val contourPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            shader = gradient
+            maskFilter = android.graphics.BlurMaskFilter(
+                config.contourBlurRadius,
+                android.graphics.BlurMaskFilter.Blur.NORMAL
+            )
+            alpha = config.contourAlpha
+        }
+        canvas.drawRoundRect(rectF, geometry.cornerRadius, geometry.cornerRadius, contourPaint)
 
         glowCanvasBitmap
     } catch (_: Throwable) {
@@ -880,7 +985,11 @@ fun rememberArtworkGlowBitmap(
         }
 
         val glow = withContext(Dispatchers.Default) {
-            createArtworkGlowBitmap(artworkBitmap, targetSize = 320, paddingPx = 50, palette = glowPalette)
+            createArtworkGlowBitmap(
+                source = artworkBitmap,
+                palette = glowPalette,
+                config = ArtworkGlowConfig.DEFAULT
+            )
         }
 
         if (isActive && glow != null && !glow.isRecycled && glowCacheKey == expectedKey) {
