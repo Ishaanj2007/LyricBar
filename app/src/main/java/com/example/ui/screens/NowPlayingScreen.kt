@@ -56,6 +56,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -66,6 +67,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.data.model.ParsedLyrics
 import com.example.data.model.TrackMetadata
 import com.example.data.preferences.UserPreferences
@@ -1296,23 +1298,12 @@ private fun NowPlayingTopHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)
         ) {
-            Surface(
-                shape = CircleShape,
-                color = Color.White.copy(alpha = 0.10f),
-                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f)),
-                modifier = Modifier.size(if (compact) 30.dp else 36.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.PlayArrow,
-                        contentDescription = null,
-                        tint = primaryColor,
-                        modifier = Modifier
-                            .size(if (compact) 15.dp else 18.dp)
-                            .graphicsLayer { translationX = 1.dp.toPx() }
-                    )
-                }
-            }
+            Icon(
+                painter = painterResource(id = R.drawable.ic_lyricbar_outline),
+                contentDescription = null,
+                tint = primaryColor,
+                modifier = Modifier.size(if (compact) 26.dp else 30.dp)
+            )
             Text(
                 text = "LyricBar",
                 fontSize = if (compact) (headerTitleSp - 1f).coerceAtLeast(15.5f).sp else headerTitleSp.sp,

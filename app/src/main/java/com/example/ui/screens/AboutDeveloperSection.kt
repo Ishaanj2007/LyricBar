@@ -194,13 +194,11 @@ fun AboutDeveloperContent(
                             ),
                         contentAlignment = Alignment.Center
                     ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.lyricbarlogo),
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_lyricbar_outline),
                             contentDescription = stringResource(R.string.app_name),
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(RoundedCornerShape(11.dp))
+                            tint = primaryColor,
+                            modifier = Modifier.size(36.dp)
                         )
                     }
 
@@ -688,13 +686,11 @@ private fun DeveloperIdentityHeader(
                 ),
             contentAlignment = Alignment.Center
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.lyricbarlogo),
+            Icon(
+                painter = painterResource(id = R.drawable.ic_lyricbar_outline),
                 contentDescription = stringResource(R.string.app_name),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .size(58.dp)
-                    .clip(RoundedCornerShape(15.dp))
+                tint = primaryColor,
+                modifier = Modifier.size(48.dp)
             )
         }
 
