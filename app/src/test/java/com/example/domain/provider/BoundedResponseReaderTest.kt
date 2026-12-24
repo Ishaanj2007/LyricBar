@@ -136,14 +136,15 @@ class BoundedResponseReaderTest {
     @Test
     fun readString_preservesCharsetAndBomDecoding() {
         val text = "Café — lyrics"
+        val latin1Text = "Café lyrics"
 
-        // Explicit ISO-8859-1 charset
-        val latin1 = text.toByteArray(Charset.forName("ISO-8859-1"))
+        // Explicit ISO-8859-1 charset (only ISO-8859-1 representable characters; em dash is not)
+        val latin1 = latin1Text.toByteArray(Charset.forName("ISO-8859-1"))
         val (latinBody, latinStream) = trackingBody(
             latin1,
             mediaType = "text/plain; charset=ISO-8859-1".toMediaType()
         )
-        assertEquals(text, BoundedResponseReader.readString(latinBody, maxBytes = 64L))
+        assertEquals(latin1Text, BoundedResponseReader.readString(latinBody, maxBytes = 64L))
         assertTrue(latinStream.closed)
 
         // UTF-8 BOM
