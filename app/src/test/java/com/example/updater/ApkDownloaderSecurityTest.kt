@@ -403,7 +403,7 @@ class ApkDownloaderSecurityTest {
         val cacheDir = tempFolder.newFolder("cache_cancel_body")
         val firstChunkWritten = CountDownLatch(1)
         val releaseSecondRead = CountDownLatch(1)
-        val callDone = CountDownLatch(1)
+        val streamClosed = CountDownLatch(1)
         val capturedCall = AtomicReference<Call?>(null)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -425,12 +425,16 @@ class ApkDownloaderSecurityTest {
                                 return toCopy
                             }
                             releaseSecondRead.await(5, TimeUnit.SECONDS)
-                            callDone.countDown()
                             if (call.isCanceled()) throw IOException("Canceled")
                             return -1
                         }
 
                         override fun read(): Int = -1
+
+                        override fun close() {
+                            streamClosed.countDown()
+                            super.close()
+                        }
                     }
                     val body = object : ResponseBody() {
                         override fun contentType() = "application/vnd.android.package-archive".toMediaType()
@@ -463,7 +467,7 @@ class ApkDownloaderSecurityTest {
             assertEquals(DownloadState.Cancelled, downloader.downloadState.value)
 
             releaseSecondRead.countDown()
-            assertTrue("Cancelled call should unwind promptly", callDone.await(5, TimeUnit.SECONDS))
+            assertTrue("Cancelled download stream must close promptly", streamClosed.await(5, TimeUnit.SECONDS))
 
             val tempLeftovers = downloader.updatesDir.listFiles { f -> f.name.endsWith(".tmp") }
             assertTrue("Partial .tmp files must be removed after cancellation", tempLeftovers.isNullOrEmpty())
