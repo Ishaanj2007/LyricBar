@@ -75,13 +75,17 @@ class UpdateNotifier(private val context: Context) : UpdateNotificationPoster {
         )
 
         val title = appContext.getString(R.string.update_notification_title)
-        val message = formatNotificationMessage(appContext, release.cleanVersionName)
+        val content = buildNotificationContent(
+            release = release,
+            title = title,
+            fallbackMessage = formatNotificationMessage(appContext, release.cleanVersionName)
+        )
 
         val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_lyricbar_notification)
-            .setContentTitle(title)
-            .setContentText(message)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setContentTitle(content.title)
+            .setContentText(content.collapsedText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(content.expandedText))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setAutoCancel(true)
@@ -106,6 +110,72 @@ class UpdateNotifier(private val context: Context) : UpdateNotificationPoster {
         const val ACTION_OPEN_UPDATER = "com.example.action.OPEN_UPDATER"
         const val EXTRA_OPEN_UPDATER = "extra_open_updater"
         const val EXTRA_UPDATE_VERSION_TAG = "extra_update_version_tag"
+
+        const val MAX_NEW_HIGHLIGHTS = 2
+        const val MAX_FIXED_HIGHLIGHTS = 2
+
+        data class UpdateNotificationContent(
+            val title: String,
+            val collapsedText: String,
+            val expandedText: String,
+            val highlightNew: List<String>,
+            val highlightFixed: List<String>
+        )
+
+        fun buildNotificationContent(
+            release: ReleaseInfo,
+            title: String = "LyricBar update available",
+            fallbackMessage: String = formatNotificationMessage(release.cleanVersionName)
+        ): UpdateNotificationContent {
+            val notes = ReleaseNotesParser.parse(release)
+            val highlightNew = notes.newItems.take(MAX_NEW_HIGHLIGHTS)
+            val highlightFixed = notes.fixedItems.take(MAX_FIXED_HIGHLIGHTS)
+
+            if (highlightNew.isEmpty() && highlightFixed.isEmpty()) {
+                return UpdateNotificationContent(
+                    title = title,
+                    collapsedText = fallbackMessage,
+                    expandedText = fallbackMessage,
+                    highlightNew = emptyList(),
+                    highlightFixed = emptyList()
+                )
+            }
+
+            val topHighlight = highlightNew.firstOrNull() ?: highlightFixed.first()
+            val collapsedText = "v${release.cleanVersionName} • $topHighlight"
+
+            val sections = mutableListOf<String>()
+            if (highlightNew.isNotEmpty()) {
+                sections.add(
+                    buildString {
+                        append("New\n")
+                        highlightNew.forEachIndexed { idx, item ->
+                            append("• ").append(item)
+                            if (idx < highlightNew.lastIndex) append('\n')
+                        }
+                    }
+                )
+            }
+            if (highlightFixed.isNotEmpty()) {
+                sections.add(
+                    buildString {
+                        append("Fixed\n")
+                        highlightFixed.forEachIndexed { idx, item ->
+                            append("• ").append(item)
+                            if (idx < highlightFixed.lastIndex) append('\n')
+                        }
+                    }
+                )
+            }
+
+            return UpdateNotificationContent(
+                title = title,
+                collapsedText = collapsedText,
+                expandedText = sections.joinToString("\n\n"),
+                highlightNew = highlightNew,
+                highlightFixed = highlightFixed
+            )
+        }
 
         fun formatNotificationMessage(versionName: String): String {
             val clean = versionName.trim().removePrefix("v").removePrefix("V")
