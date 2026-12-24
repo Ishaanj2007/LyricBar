@@ -364,11 +364,11 @@ internal fun resolveNowPlayingLyricsCardState(
     return when {
         !hasSession && track == null -> {
             NowPlayingLyricsCardState(
-                badgeText = "NO SESSION",
+                badgeText = "READY TO SYNC",
                 isBadgeAccent = false,
                 prevLine = null,
-                primaryLine = "No active music session",
-                secondaryLine = "Play music on Spotify, YouTube Music, or any media player",
+                primaryLine = "Your lyrics will appear here",
+                secondaryLine = "Start playback in any supported music app",
                 showInstrumentalWaveform = false,
                 trackKey = trackKey,
                 activeLineIndex = -1,
