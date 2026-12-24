@@ -78,7 +78,7 @@ class UpdateNotifier(private val context: Context) : UpdateNotificationPoster {
         val message = formatNotificationMessage(appContext, release.cleanVersionName)
 
         val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_update)
+            .setSmallIcon(R.drawable.ic_lyricbar_notification)
             .setContentTitle(title)
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))

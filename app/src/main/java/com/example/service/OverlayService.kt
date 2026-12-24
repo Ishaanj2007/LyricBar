@@ -1073,7 +1073,7 @@ class OverlayService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.notification_title))
             .setContentText(status)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_lyricbar_notification)
             .setContentIntent(openAppPendingIntent)
             .addAction(0, dragTitle, toggleDragPendingIntent)
             .addAction(0, getString(R.string.notification_stop), stopPendingIntent)
