@@ -45,6 +45,9 @@ data class ReleaseInfo(
     val cleanVersionName: String
         get() = tagName.trim().removePrefix("v").removePrefix("V")
 
+    val structuredNotes: StructuredReleaseNotes
+        get() = ReleaseNotesParser.parse(this)
+
     val formattedPublishDate: String
         get() {
             if (publishedAt.isBlank()) return ""
