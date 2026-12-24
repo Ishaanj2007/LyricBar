@@ -440,4 +440,85 @@ class NowPlayingScreenStateAndResponsiveTest {
         )
         assertEquals("Finding synchronized lyrics…", defaultLoadingState.primaryLine)
     }
+
+    @Test
+    fun `empty no-session state shows consolidated message once without fabricating artist metadata`() {
+        val songInfo = resolveNowPlayingSongInfo(track = null)
+        val cardState = resolveNowPlayingLyricsCardState(
+            hasSession = false,
+            isPlaying = false,
+            track = null,
+            isLoadingLyrics = false,
+            lyrics = null,
+            hasValidLyrics = false,
+            isSynced = false,
+            activeLyric = null,
+            prevLyric = null,
+            nextLyric = null
+        )
+
+        assertEquals("Nothing Playing", songInfo.titleText)
+        assertNull("Artist metadata must not be fabricated when track is null", songInfo.artistText)
+
+        assertEquals("READY TO SYNC", cardState.badgeText)
+        assertFalse(cardState.isBadgeAccent)
+        assertEquals("Your lyrics will appear here", cardState.primaryLine)
+        assertEquals("Start playback in any supported music app", cardState.secondaryLine)
+        assertFalse(cardState.isLiveLyricMode)
+
+        // Ensure playback instruction appears exactly once across song info and lyrics card
+        val renderedTexts = listOfNotNull(
+            songInfo.titleText,
+            songInfo.artistText,
+            cardState.primaryLine,
+            cardState.secondaryLine
+        )
+        val instructionCount = renderedTexts.count {
+            it.contains("playback", ignoreCase = true) ||
+                it.contains("music app", ignoreCase = true) ||
+                it.contains("Spotify", ignoreCase = true)
+        }
+        assertEquals(1, instructionCount)
+    }
+
+    @Test
+    fun `disconnected session with track metadata stays distinct and preserves track info`() {
+        val track = TrackMetadata(
+            title = "WHO CARES?",
+            artist = "Rex Orange County",
+            sourceAppName = "Spotify"
+        )
+        val songInfo = resolveNowPlayingSongInfo(track)
+        val cardState = resolveNowPlayingLyricsCardState(
+            hasSession = false,
+            isPlaying = false,
+            track = track,
+            isLoadingLyrics = false,
+            lyrics = null,
+            hasValidLyrics = false,
+            isSynced = false,
+            activeLyric = null,
+            prevLyric = null,
+            nextLyric = null
+        )
+
+        assertEquals("WHO CARES?", songInfo.titleText)
+        assertEquals("Rex Orange County", songInfo.artistText)
+        assertEquals("SESSION DISCONNECTED", cardState.badgeText)
+        assertEquals("Media session disconnected", cardState.primaryLine)
+        assertTrue(cardState.secondaryLine?.contains("Spotify") == true)
+    }
+
+    @Test
+    fun `normal playback preserves exact track title and artist and hides blank artist`() {
+        val fullTrack = TrackMetadata(title = "From The Start", artist = "Laufey")
+        val fullInfo = resolveNowPlayingSongInfo(fullTrack)
+        assertEquals("From The Start", fullInfo.titleText)
+        assertEquals("Laufey", fullInfo.artistText)
+
+        val blankArtistTrack = TrackMetadata(title = "Instrumental Sketch", artist = "   ")
+        val blankInfo = resolveNowPlayingSongInfo(blankArtistTrack)
+        assertEquals("Instrumental Sketch", blankInfo.titleText)
+        assertNull(blankInfo.artistText)
+    }
 }
