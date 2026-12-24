@@ -619,17 +619,17 @@ internal data class ArtworkGlowConfig(
 
     companion object {
         val DEFAULT = ArtworkGlowConfig(
-            targetSize = 320,
-            paddingPx = 50,
+            targetSize = 384,
+            paddingPx = 88,
             cornerRadiusRatio = 26f / 280f,
-            outerBlurRadius = 0f,
-            outerAlpha = 0,
-            wideBlurRadius = 38f,
-            wideAlpha = 150,
-            contourBlurRadius = 16f,
-            contourAlpha = 200,
-            displayScale = 1.38f,
-            displayAlpha = 0.85f
+            outerBlurRadius = 76f,
+            outerAlpha = 92,
+            wideBlurRadius = 48f,
+            wideAlpha = 128,
+            contourBlurRadius = 18f,
+            contourAlpha = 175,
+            displayScale = 1.68f,
+            displayAlpha = 0.82f
         )
     }
 }
