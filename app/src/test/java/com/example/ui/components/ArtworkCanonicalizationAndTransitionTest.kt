@@ -333,4 +333,64 @@ class ArtworkCanonicalizationAndTransitionTest {
         val embeddedSig2 = com.example.service.OverlayService.buildHudArtworkSignature(trackKey, null, id2)
         assertNotEquals("Updated embedded artwork must produce a new HUD signature", embeddedSig1, embeddedSig2)
     }
+
+    @Test
+    fun `ambient glow default config expands spatial spread with edge-safe padding and controlled luminance`() {
+        val config = ArtworkGlowConfig.DEFAULT
+        assertTrue("Default glow config ranges must be valid", config.hasValidRanges)
+        assertTrue(
+            "Transparent padding (${config.paddingPx}) must exceed max blur radius (${config.maxBlurRadius}) to avoid rectangular cutoff",
+            config.hasEdgeSafePadding
+        )
+        assertTrue(
+            "Outer atmospheric wash must be wider than wide and contour passes",
+            config.outerBlurRadius > config.wideBlurRadius &&
+                config.wideBlurRadius > config.contourBlurRadius &&
+                config.contourBlurRadius > 0f
+        )
+        assertTrue("Expanded displayScale must exceed previous 1.38f baseline", config.displayScale > 1.38f)
+        assertTrue("Display alpha must remain controlled so foreground stays crisp", config.displayAlpha <= 0.85f)
+        assertTrue(
+            "Outer wash opacity must remain softer than contour opacity for atmospheric falloff",
+            config.outerAlpha < config.wideAlpha && config.wideAlpha < config.contourAlpha
+        )
+    }
+
+    @Test
+    fun `computeArtworkGlowGeometry centers silhouette inside transparent padding and preserves corner ratio`() {
+        val config = ArtworkGlowConfig.DEFAULT
+        val geometry = computeArtworkGlowGeometry(config)
+
+        assertEquals(config.paddingPx.toFloat(), geometry.innerLeft, 0.001f)
+        assertEquals(config.paddingPx.toFloat(), geometry.innerTop, 0.001f)
+        assertEquals((config.targetSize - config.paddingPx).toFloat(), geometry.innerRight, 0.001f)
+        assertEquals((config.targetSize - config.paddingPx).toFloat(), geometry.innerBottom, 0.001f)
+
+        val expectedInner = (config.targetSize - config.paddingPx * 2).toFloat()
+        assertEquals(expectedInner * config.cornerRadiusRatio, geometry.cornerRadius, 0.001f)
+    }
+
+    @Test
+    fun `ambient glow config rejects invalid dimensions and insufficient edge padding`() {
+        val invalidSize = ArtworkGlowConfig.DEFAULT.copy(targetSize = 100, paddingPx = 50)
+        assertFalse("Zero inner size must be invalid", invalidSize.hasValidRanges)
+
+        val insufficientPadding = ArtworkGlowConfig.DEFAULT.copy(paddingPx = 40, outerBlurRadius = 76f)
+        assertFalse("Padding smaller than outer blur radius must fail edge-safe check", insufficientPadding.hasEdgeSafePadding)
+
+        val invalidAlpha = ArtworkGlowConfig.DEFAULT.copy(displayAlpha = 1.2f)
+        assertFalse("Out-of-range displayAlpha must be invalid", invalidAlpha.hasValidRanges)
+    }
+
+    @Test
+    fun `extractArtworkGlowPalette returns safe fallback palette when bitmap is missing`() {
+        val customFallback = androidx.compose.ui.graphics.Color(0xFF336699)
+        val withCustom = extractArtworkGlowPalette(null, fallbackColor = customFallback)
+        assertEquals(customFallback, withCustom.primary)
+        assertEquals(customFallback, withCustom.topColor)
+        assertEquals(customFallback, withCustom.bottomColor)
+
+        val withDefault = extractArtworkGlowPalette(null)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF6C5CE7), withDefault.primary)
+    }
 }
