@@ -545,6 +545,7 @@ data class UserPreferences(
     val lastNotifiedUpdateVersion: String? = null,
     val lastReleaseEtag: String? = null,
     val cachedLatestReleaseJson: String? = null,
+    val lastSeenChangelogVersionCode: Long = -1L,
     val hasRequestedUpdateNotificationPermission: Boolean = false
 ) {
     val hasLandscapeProfile: Boolean
@@ -679,6 +680,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
         val LAST_NOTIFIED_UPDATE_VERSION = stringPreferencesKey("last_notified_update_version")
         val LAST_RELEASE_ETAG = stringPreferencesKey("last_release_etag")
         val CACHED_LATEST_RELEASE_JSON = stringPreferencesKey("cached_latest_release_json")
+        val LAST_SEEN_CHANGELOG_VERSION_CODE = longPreferencesKey("last_seen_changelog_version_code")
         val HAS_REQUESTED_UPDATE_NOTIFICATION_PERMISSION = booleanPreferencesKey("has_requested_update_notification_permission")
     }
 
@@ -860,6 +862,7 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                 lastNotifiedUpdateVersion = preferences[PreferencesKeys.LAST_NOTIFIED_UPDATE_VERSION]?.takeIf { it.isNotBlank() },
                 lastReleaseEtag = preferences[PreferencesKeys.LAST_RELEASE_ETAG]?.takeIf { it.isNotBlank() },
                 cachedLatestReleaseJson = preferences[PreferencesKeys.CACHED_LATEST_RELEASE_JSON]?.takeIf { it.isNotBlank() },
+                lastSeenChangelogVersionCode = preferences[PreferencesKeys.LAST_SEEN_CHANGELOG_VERSION_CODE] ?: -1L,
                 hasRequestedUpdateNotificationPermission = preferences[PreferencesKeys.HAS_REQUESTED_UPDATE_NOTIFICATION_PERMISSION] ?: false
             )
         }
@@ -1585,6 +1588,10 @@ class UserPreferencesRepository(private val dataStore: DataStore<Preferences>) {
                 prefs[PreferencesKeys.CACHED_LATEST_RELEASE_JSON] = rawJson
             }
         }
+    }
+
+    suspend fun setLastSeenChangelogVersionCode(versionCode: Long) {
+        dataStore.edit { it[PreferencesKeys.LAST_SEEN_CHANGELOG_VERSION_CODE] = versionCode }
     }
 
     suspend fun setHasRequestedUpdateNotificationPermission(requested: Boolean) {
