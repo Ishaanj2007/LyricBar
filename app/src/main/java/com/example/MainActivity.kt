@@ -155,12 +155,84 @@ class MainActivity : ComponentActivity() {
                         }
                     )
                 } else {
+                    var postUpdateCheckDone by rememberSaveable { mutableStateOf(false) }
+                    var activePopupContent by remember { mutableStateOf<com.example.ui.screens.PostUpdatePopupContent?>(null) }
+                    var activePopupVersionCode by remember { mutableStateOf(-1L) }
+
+                    LaunchedEffect(postUpdateCheckDone, prefs.lastSeenChangelogVersionCode, prefs.cachedLatestReleaseJson) {
+                        if (postUpdateCheckDone || openUpdaterSignal > 0) return@LaunchedEffect
+                        val install = com.example.data.updater.PostUpdateChangelogDetector.readAppInstallMetadata(context)
+                            ?: return@LaunchedEffect
+                        val hasExistingData = prefs.lastUpdateCheckTimestampMs > 0L ||
+                            !prefs.lastNotifiedUpdateVersion.isNullOrBlank()
+                        val decision = com.example.data.updater.PostUpdateChangelogDetector.evaluate(
+                            install = install,
+                            lastSeenVersionCode = prefs.lastSeenChangelogVersionCode,
+                            hasExistingUserData = hasExistingData
+                        )
+                        when (decision) {
+                            is com.example.data.updater.PostUpdateDecision.NoPopup -> {
+                                decision.persistVersionCode?.let { code ->
+                                    app.preferencesRepository.setLastSeenChangelogVersionCode(code)
+                                }
+                                postUpdateCheckDone = true
+                            }
+                            is com.example.data.updater.PostUpdateDecision.ShowPopup -> {
+                                val cachedRelease = com.example.data.updater.UpdateRepository()
+                                    .parseCachedReleaseOrNull(prefs.cachedLatestReleaseJson)
+                                val matchesInstalledVersion = cachedRelease != null &&
+                                    cachedRelease.cleanVersionName.equals(
+                                        decision.versionName.trim().removePrefix("v").removePrefix("V"),
+                                        ignoreCase = true
+                                    )
+                                val popup = if (matchesInstalledVersion && cachedRelease != null) {
+                                    com.example.ui.screens.resolvePostUpdatePopupContent(cachedRelease.structuredNotes)
+                                } else {
+                                    null
+                                }
+                                if (popup != null) {
+                                    activePopupVersionCode = decision.versionCode
+                                    activePopupContent = popup
+                                } else {
+                                    app.preferencesRepository.setLastSeenChangelogVersionCode(decision.versionCode)
+                                }
+                                postUpdateCheckDone = true
+                            }
+                        }
+                    }
+
                     MainAppScaffold(
                         playbackManager = playbackManager,
                         userPreferences = prefs,
                         openUpdaterSignal = openUpdaterSignal,
                         onOpenUpdaterConsumed = { openUpdaterSignal = 0 }
                     )
+
+                    val popup = activePopupContent
+                    if (popup != null) {
+                        com.example.ui.screens.PostUpdateChangelogDialog(
+                            content = popup,
+                            onViewChangelog = {
+                                val code = activePopupVersionCode
+                                activePopupContent = null
+                                lifecycleScope.launch {
+                                    if (code > 0L) {
+                                        app.preferencesRepository.setLastSeenChangelogVersionCode(code)
+                                    }
+                                }
+                                openUpdaterSignal++
+                            },
+                            onDismiss = {
+                                val code = activePopupVersionCode
+                                activePopupContent = null
+                                lifecycleScope.launch {
+                                    if (code > 0L) {
+                                        app.preferencesRepository.setLastSeenChangelogVersionCode(code)
+                                    }
+                                }
+                            }
+                        )
+                    }
                 }
             }
         }
