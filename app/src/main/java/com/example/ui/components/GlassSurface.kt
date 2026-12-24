@@ -576,7 +576,7 @@ fun extractDominantColor(bitmap: Bitmap): Color {
  * Keeping all geometry, diffusion, and opacity values here ensures edge-safe padding
  * (`paddingPx > outerBlurRadius` / `wideBlurRadius`) and prevents scattered hardcoded constants.
  */
-internal data class ArtworkGlowConfig(
+data class ArtworkGlowConfig(
     /** Square dimension (in px) of the offscreen ARGB_8888 glow bitmap. */
     val targetSize: Int,
     /** Transparent margin (in px) around the artwork silhouette so blur decays to alpha 0 before edges. */
@@ -634,7 +634,7 @@ internal data class ArtworkGlowConfig(
     }
 }
 
-internal data class ArtworkGlowGeometry(
+data class ArtworkGlowGeometry(
     val innerLeft: Float,
     val innerTop: Float,
     val innerRight: Float,
@@ -642,7 +642,7 @@ internal data class ArtworkGlowGeometry(
     val cornerRadius: Float
 )
 
-internal fun computeArtworkGlowGeometry(config: ArtworkGlowConfig): ArtworkGlowGeometry {
+fun computeArtworkGlowGeometry(config: ArtworkGlowConfig): ArtworkGlowGeometry {
     val left = config.paddingPx.toFloat()
     val top = config.paddingPx.toFloat()
     val right = (config.targetSize - config.paddingPx).toFloat()
