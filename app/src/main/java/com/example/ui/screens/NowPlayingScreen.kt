@@ -342,6 +342,28 @@ internal fun resolveNowPlayingSourceBadge(
     }
 }
 
+internal data class NowPlayingSongInfoPresentation(
+    val titleText: String,
+    val artistText: String?
+)
+
+/**
+ * Resolves the song metadata presentation without fabricating artist placeholders
+ * or repeating playback instructions already shown in the lyrics card.
+ */
+internal fun resolveNowPlayingSongInfo(track: TrackMetadata?): NowPlayingSongInfoPresentation {
+    if (track == null) {
+        return NowPlayingSongInfoPresentation(
+            titleText = "Nothing Playing",
+            artistText = null
+        )
+    }
+    return NowPlayingSongInfoPresentation(
+        titleText = track.title,
+        artistText = track.artist.takeIf { it.isNotBlank() }
+    )
+}
+
 /**
  * Resolves the Live Lyrics card semantic presentation state.
  * Ensures paused or disconnected sessions are clearly indicated and never present stale lyrics as live.
@@ -1447,12 +1469,14 @@ private fun NowPlayingArtworkHero(
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = if (state.hasSession) "No Artwork" else "Ready to Sync",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.70f)
-                        )
+                        if (state.hasSession) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = "No Artwork",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.70f)
+                            )
+                        }
                     }
                 }
             }
@@ -1473,6 +1497,7 @@ private fun NowPlayingSongInfoSection(
     compactBadge: Boolean = false
 ) {
     val context = LocalContext.current
+    val songInfo = remember(track?.title, track?.artist) { resolveNowPlayingSongInfo(track) }
     val textAlign = if (horizontalAlignment == Alignment.Start) TextAlign.Start else TextAlign.Center
     Column(
         modifier = modifier
@@ -1481,7 +1506,7 @@ private fun NowPlayingSongInfoSection(
         horizontalAlignment = horizontalAlignment
     ) {
         Text(
-            text = track?.title ?: "No Music Playing",
+            text = songInfo.titleText,
             fontSize = titleFontSizeSp.sp,
             fontWeight = FontWeight.Bold,
             color = Color.White,
@@ -1493,20 +1518,22 @@ private fun NowPlayingSongInfoSection(
                 .testTag("now_playing_track_title")
         )
 
-        Spacer(modifier = Modifier.height(3.dp))
+        if (!songInfo.artistText.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(3.dp))
 
-        Text(
-            text = track?.artist ?: "Play music on Spotify, YouTube Music, or any media player",
-            fontSize = artistFontSizeSp.sp,
-            fontWeight = FontWeight.Medium,
-            color = Color.White.copy(alpha = 0.76f),
-            textAlign = textAlign,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("now_playing_track_artist")
-        )
+            Text(
+                text = songInfo.artistText,
+                fontSize = artistFontSizeSp.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color.White.copy(alpha = 0.76f),
+                textAlign = textAlign,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("now_playing_track_artist")
+            )
+        }
 
         if (!sourceBadgeText.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(if (compactBadge) 6.dp else 8.dp))
