@@ -5,75 +5,75 @@
     android:viewportWidth="100"
     android:viewportHeight="100">
 
-    <!-- Outer rounded-square frame -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M30,8L70,8A22,22 0,0 1,92 30L92,70A22,22 0,0 1,70 92L30,92A22,22 0,0 1,8 70L8,30A22,22 0,0 1,30 8Z"
-        android:strokeWidth="4.2"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+    <group
+        android:pivotX="51.5"
+        android:pivotY="48.5"
+        android:scaleX="1.45"
+        android:scaleY="1.45"
+        android:translateX="-1.5"
+        android:translateY="1.5">
 
-    <!-- Top horizontal bar (left segment, stops cleanly at slider knob rim) -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M60.88,35L27,35A4,4 0,0 0,27 43L60.88,43"
-        android:strokeWidth="3.0"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        <!-- Top horizontal bar (left segment, stops cleanly at slider knob rim) -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M60.88,35L27,35A4,4 0,0 0,27 43L60.88,43"
+            android:strokeWidth="3.0"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
 
-    <!-- Top horizontal bar (right segment, resumes cleanly after slider knob rim) -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M71.12,35L76,35A4,4 0,0 1,76 43L71.12,43"
-        android:strokeWidth="3.0"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        <!-- Top horizontal bar (right segment, resumes cleanly after slider knob rim) -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M71.12,35L76,35A4,4 0,0 1,76 43L71.12,43"
+            android:strokeWidth="3.0"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
 
-    <!-- Middle horizontal bar -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M27,49L53.5,49A4,4 0,0 1,53.5 57L27,57A4,4 0,0 1,27 49Z"
-        android:strokeWidth="3.0"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        <!-- Middle horizontal bar -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M27,49L53.5,49A4,4 0,0 1,53.5 57L27,57A4,4 0,0 1,27 49Z"
+            android:strokeWidth="3.0"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
 
-    <!-- Bottom horizontal bar -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M27,63L43,63A4,4 0,0 1,43 71L27,71A4,4 0,0 1,27 63Z"
-        android:strokeWidth="3.0"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        <!-- Bottom horizontal bar -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M27,63L43,63A4,4 0,0 1,43 71L27,71A4,4 0,0 1,27 63Z"
+            android:strokeWidth="3.0"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
 
-    <!-- Vertical slider track (upper segment, stops cleanly at slider knob rim) -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M63,33.23L63,25A3,3 0,0 1,69 25L69,33.23"
-        android:strokeWidth="3.0"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        <!-- Vertical slider track (upper segment, stops cleanly at slider knob rim) -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M63,33.23L63,25A3,3 0,0 1,69 25L69,33.23"
+            android:strokeWidth="3.0"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
 
-    <!-- Vertical slider track (lower segment, resumes cleanly below slider knob rim) -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M63,44.77L63,72A3,3 0,0 0,69 72L69,44.77"
-        android:strokeWidth="3.0"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        <!-- Vertical slider track (lower segment, resumes cleanly below slider knob rim) -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M63,44.77L63,72A3,3 0,0 0,69 72L69,44.77"
+            android:strokeWidth="3.0"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
 
-    <!-- Circular slider knob overlapping the top bar and vertical track -->
-    <path
-        android:fillColor="#00000000"
-        android:pathData="M59.5,39A6.5,6.5 0,1 0,72.5 39A6.5,6.5 0,1 0,59.5 39Z"
-        android:strokeWidth="3.0"
-        android:strokeColor="#FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
+        <!-- Circular slider knob overlapping the top bar and vertical track -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M59.5,39A6.5,6.5 0,1 0,72.5 39A6.5,6.5 0,1 0,59.5 39Z"
+            android:strokeWidth="3.0"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+    </group>
 </vector>
