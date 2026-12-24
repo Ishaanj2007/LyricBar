@@ -74,6 +74,14 @@ class UpdateNotifier(private val context: Context) : UpdateNotificationPoster {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val viewChangelogIntent = createViewChangelogIntent(appContext, release.tagName)
+        val viewChangelogPendingIntent = PendingIntent.getActivity(
+            appContext,
+            CHANGELOG_REQUEST_CODE,
+            viewChangelogIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val title = appContext.getString(R.string.update_notification_title)
         val content = buildNotificationContent(
             release = release,
@@ -91,6 +99,11 @@ class UpdateNotifier(private val context: Context) : UpdateNotificationPoster {
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(pendingIntent)
+            .addAction(
+                0,
+                appContext.getString(R.string.update_notification_action_changelog),
+                viewChangelogPendingIntent
+            )
             .build()
 
         return try {
@@ -107,8 +120,11 @@ class UpdateNotifier(private val context: Context) : UpdateNotificationPoster {
         const val CHANNEL_ID = "lyricbar_app_updates"
         const val NOTIFICATION_ID = 4001
         const val NOTIFICATION_REQUEST_CODE = 4001
+        const val CHANGELOG_REQUEST_CODE = 4002
         const val ACTION_OPEN_UPDATER = "com.example.action.OPEN_UPDATER"
+        const val ACTION_VIEW_CHANGELOG = "com.example.action.VIEW_CHANGELOG"
         const val EXTRA_OPEN_UPDATER = "extra_open_updater"
+        const val EXTRA_VIEW_CHANGELOG = "extra_view_changelog"
         const val EXTRA_UPDATE_VERSION_TAG = "extra_update_version_tag"
 
         const val MAX_NEW_HIGHLIGHTS = 2
@@ -198,10 +214,24 @@ class UpdateNotifier(private val context: Context) : UpdateNotificationPoster {
             }
         }
 
+        fun createViewChangelogIntent(context: Context, versionTag: String? = null): Intent {
+            return Intent(context, MainActivity::class.java).apply {
+                action = ACTION_VIEW_CHANGELOG
+                putExtra(EXTRA_OPEN_UPDATER, true)
+                putExtra(EXTRA_VIEW_CHANGELOG, true)
+                if (!versionTag.isNullOrBlank()) {
+                    putExtra(EXTRA_UPDATE_VERSION_TAG, versionTag)
+                }
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+        }
+
         fun isOpenUpdaterIntent(intent: Intent?): Boolean {
             if (intent == null) return false
             return intent.action == ACTION_OPEN_UPDATER ||
-                intent.getBooleanExtra(EXTRA_OPEN_UPDATER, false)
+                intent.action == ACTION_VIEW_CHANGELOG ||
+                intent.getBooleanExtra(EXTRA_OPEN_UPDATER, false) ||
+                intent.getBooleanExtra(EXTRA_VIEW_CHANGELOG, false)
         }
     }
 }
