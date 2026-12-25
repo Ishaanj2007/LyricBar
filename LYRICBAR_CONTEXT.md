@@ -1,10 +1,10 @@
 # LYRICBAR — Master Repository Context & Architecture Reference
 
 > **Document Purpose:** Permanent technical architecture, codebase map, and operational rulebook for AI coding agents and maintainers working on **LyricBar**.
-> **Audit Date:** 2026-12-21
+> **Audit Date:** 2026-12-25
 > **Repository Root:** `c:\AndroidProjects\LyricBar-main` (remote `origin`: `https://github.com/Ishaanj2007/LyricBar.git`)
 > **Inspected Branch:** `main`
-> **Release Version:** `v2.8.0` (`versionCode = 17`, `versionName = "2.8.0"`)
+> **Release Version:** `v2.8.1` (`versionCode = 18`, `versionName = "2.8.1"`)
 > **Primary Source of Truth:** Current source code overrides `README.md`, release notes, and historical commit descriptions wherever they diverge.
 
 ---
@@ -69,12 +69,23 @@
 | **Module Structure** | Single-module Gradle project (`include(":app")`) |
 | **Application ID** | `com.ishaan.lyricbar` (`app/build.gradle.kts`) |
 | **Kotlin / Android Namespace** | `com.example` (`app/build.gradle.kts`) |
-| **Version Name / Code** | `2.8.0` / `17` (`app/build.gradle.kts`) |
+| **Version Name / Code** | `2.8.1` / `18` (`app/build.gradle.kts`) |
 | **SDK Levels** | `minSdk = 26`, `compileSdk = 35`, `targetSdk = 35` |
 | **Git Remote (`origin`)** | `https://github.com/Ishaanj2007/LyricBar.git` |
-| **Primary Release Branch** | `main` (merged `feature/v2.8.0-settings-redesign`, `feature/v2.8.0-lastwave-provider`, and `feature/v2.8.0-horizontal-swipe-navigation`) |
-| **Deferred / Excluded from v2.8.0** | LastWave TTML/word-level timing, album artwork ambient colour animation, new background colour/animation modes, upward karaoke word animation |
+| **Primary Release Branch** | `main` (v2.8.1 hardened reliability & polish atop v2.8.0) |
+| **Deferred / Excluded from v2.8.1** | LastWave TTML/word-level timing, `BiniLyricsApi` response bounding, parent-directory `fsync` on atomic font writes |
 | **Untracked Secret/Local Files Present** | `keystore.properties` (present, contents excluded), `local.properties` (present, contents excluded) |
+
+### Release Highlights (`v2.8.1`)
+- **P2-1 — Bounded LRC Offsets & Overflow-Safe Timing (`LrcParser.kt`, `LyricsTimingEngine.kt`):** Added `LrcParser.MAX_OFFSET_MS = 600_000L` (±10 min) ignoring extreme/malformed `[offset:]` headers without rejecting usable lyrics, and replaced raw `Long` addition in `adjustPositionForLyrics()` with allocation-free, exact three-operand saturating addition that handles mixed-sign cancellation.
+- **P2-2 — Bounded Provider Responses & Hardened TTML (`BoundedResponseReader.kt`, 8 providers, `TtmlParser.kt`):** Replaced unbounded `resp.body?.string()` calls across `LastWaveProvider`, `LrcLibProvider`, `LrcRedProvider`, `LyricsPlusProvider`, `UnisonProvider`, `KugouProvider`, `LyricaProvider`, and `LiriQoProvider` with streaming `2 MiB` reads (`maxBytes + 1` detection, BOM/charset preservation, guaranteed stream closure). Hardened `TtmlParser` with `1 MiB` pre-parse UTF-8 limit, `64`-level nesting cap, `20,000`-node limit, and iterative DOM traversal.
+- **P2-3 — APK Download Cancellation & Retry Isolation (`ApkDownloader.kt`):** Registered active OkHttp `Call` in `AtomicReference` for immediate cancellation during blocked reads, added `activeGeneration` tokens + unique `<name>.<token>.tmp` files + `finalizeLock` so cancelled downloads cannot delete, overwrite, or complete over retries.
+- **P3-1 — Atomic Custom-Font Registry & File Replacement (`CustomFontRepository.kt`):** Replaced delete-before-rename writes in `writeRegistryToDisk()` and `copyFileAtomic()` with pure-JVM/Android-safe backup/commit/rollback (`*.new` / `*.stage` → `*.bak` → target, `flush()` + `fd.sync()`, and backup recovery on reload).
+- **P3-2 — Consolidated Now Playing Empty State (`NowPlayingScreen.kt`):** Single **READY TO SYNC** card (*Your lyrics will appear here* / *Start playback in any supported music app*), `resolveNowPlayingSongInfo()` returns *Nothing Playing* with hidden artist row when `track == null`, and removed duplicate artwork placeholder label.
+- **F1 — Expanded Ambient Artwork Glow Diffusion (`GlassSurface.kt`, `NowPlayingScreen.kt`):** Centralized parameters in `ArtworkGlowConfig` (`targetSize = 384`, `paddingPx = 88`, outer pass `76f / α92`, wide `48f / α128`, contour `18f / α175`, `displayScale = 1.68f`, `displayAlpha = 0.82f`) with `computeArtworkGlowGeometry()`, preserving palette extraction, caching, and dynamic accent independence.
+- **F2 — Outlined Branding & Monochrome Notification Glyph (`ic_lyricbar_outline.xml`, `ic_lyricbar_notification.xml`):** Enlarged frameless outlined mark in `NowPlayingTopHeader` and `AboutDeveloperSection`; monochrome `#FFFFFF` glyph in `OverlayService` and `UpdateNotifier` notifications. Launcher and adaptive icons untouched.
+- **F3 — Compact Update Notification Changelog (`ReleaseNotes.kt`, `UpdateNotifier.kt`):** Added shared `StructuredReleaseNotes` / `ReleaseNotesParser` (single source of truth for notifications, F4 popup, and `ReleaseInfo.structuredNotes`). Update notifications show `v<version> • <topHighlight>` collapsed, capped **New** / **Fixed** sections expanded (omitting empty headings), and an additive **View Changelog** action (`ACTION_VIEW_CHANGELOG`, `FLAG_IMMUTABLE`).
+- **F4 — One-Time Post-Update Changelog Popup (`PostUpdateChangelogDetector.kt`, `PostUpdateChangelogDialog.kt`, `MainActivity.kt`):** Tracks `LAST_SEEN_CHANGELOG_VERSION_CODE` in DataStore; initializes silently on fresh installs, handles pre-2.8.1 upgrades without a saved marker (`lastUpdateTimeMs > firstInstallTimeMs` or existing updater data), skips downgrades/reinstalls, suppresses popup when `openUpdaterSignal > 0`, and skips empty popups when no matching cached release notes exist.
 
 ### Release Highlights (`v2.8.0`)
 - Merged **Settings Redesign & Fixes** (`SettingsCategorySections.kt`, `SettingsExperienceComponents.kt`, collapsed-by-default dropdowns, restored Dynamic Accent confirmation dialog on `HUD_COLORS` sub-screen, History Saving cold-start & persistence-boundary guard, HUD Layout moved above 2D Drag Reposition Mode, HUD Visibility toggle removed from Settings UI while preserving runtime behavior, standardized `52dp` animation preview container, improved sample preview spacing, centered `"HUD Presets"` label, compact unified About card with LastWave attribution).
