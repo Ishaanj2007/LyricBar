@@ -180,12 +180,13 @@ class MainActivity : ComponentActivity() {
                             is com.example.data.updater.PostUpdateDecision.ShowPopup -> {
                                 val cachedRelease = com.example.data.updater.UpdateRepository()
                                     .parseCachedReleaseOrNull(prefs.cachedLatestReleaseJson)
-                                val matchesInstalledVersion = cachedRelease != null &&
+                                val popup = if (
+                                    cachedRelease != null &&
                                     cachedRelease.cleanVersionName.equals(
                                         decision.versionName.trim().removePrefix("v").removePrefix("V"),
                                         ignoreCase = true
                                     )
-                                val popup = if (matchesInstalledVersion && cachedRelease != null) {
+                                ) {
                                     com.example.ui.screens.resolvePostUpdatePopupContent(cachedRelease.structuredNotes)
                                 } else {
                                     null
