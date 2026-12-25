@@ -1,5 +1,29 @@
 # Changelog
 
+## [2.8.1] - 2026-12-25
+
+### Added
+- **Compact Update Notification Changelog**: Update-available notifications now summarize up to 2 **New** and 2 **Fixed** highlights derived from structured release notes (`ReleaseNotesParser` / `StructuredReleaseNotes`), keep empty headings hidden, show a compact collapsed line (`v<version> • <highlight>`), and include an additive **View Changelog** action routing directly to the in-app updater/changelog dialog.
+- **One-Time Post-Update Changelog Popup**: Shows a compact, scrollable changelog dialog once after upgrading to a newer `versionCode` (with **New** and **Fixed** highlights, **View Changelog**, and **Got it**). Initializes silently on fresh installs, handles pre-2.8.1 upgrades without a saved marker using install/update timestamps and existing updater state, ignores downgrades/reinstalls, and skips empty popups when release notes are unavailable for the installed version.
+- **Outlined LyricBar Branding & Notification Glyph**: Added scalable VectorDrawable assets (`ic_lyricbar_outline.xml` without the outer frame for the Now Playing header and About cards, and simplified monochrome `ic_lyricbar_notification.xml` for both foreground-service and update-available notifications). Launcher and adaptive icons remain unchanged.
+- **Centralized Ambient Glow Configuration**: Introduced `ArtworkGlowConfig` and `computeArtworkGlowGeometry()` to manage offscreen glow bitmap sizing, edge-safe padding, blur diffusion passes, display scale, and opacity in one place.
+
+### Improved
+- **Expanded Ambient Artwork Glow Diffusion**: Added an outer atmospheric wash pass (`76f` blur inside `88px` edge-safe transparent padding on a `384×384` cached bitmap) and expanded `displayScale` from `1.38f` to `1.68f` while tempering `displayAlpha` (`0.82f`) so album-art colors diffuse farther into the backdrop without clipping or washing out foreground text and glass surfaces.
+- **Now Playing Empty State**: Consolidated the no-session state into a single clear prompt (**READY TO SYNC** / *Your lyrics will appear here* / *Start playback in any supported music app*), changed the metadata heading to *Nothing Playing*, hid the artist row when track metadata is missing, and removed the duplicate *"Ready to Sync"* artwork placeholder label.
+- **Updated Screenshots**: Refreshed the README screenshot gallery with six current v2.8.x screens.
+
+### Fixed
+- **Extreme LRC Offset & Timeline Overflow**: Bounded LRC `[offset:]` headers to `±600,000 ms` (`LrcParser.MAX_OFFSET_MS`), ignoring out-of-range or malformed headers without rejecting usable lyrics, and made `LyricsTimingEngine.adjustPositionForLyrics()` use allocation-free, exact three-operand saturating `Long` arithmetic that preserves mixed-sign cancellation.
+- **Unbounded Lyrics Provider Responses & TTML Depth**: Added shared streaming `BoundedResponseReader` (`2 MiB` limit with `maxBytes + 1` detection, BOM/charset preservation, and guaranteed stream closure) across all 8 lyrics providers (`LRCLIB`, `lrc.red`, `LastWave`, `LyricsPlus`, `KuGou`, `Lyrica`, `LiriQo`, `Unison`), and hardened `TtmlParser` with a `1 MiB` pre-parse UTF-8 byte limit, `64`-level nesting cap, `20,000`-node limit, and iterative DOM traversal.
+- **APK Download Cancellation & Retry Race**: Wired `ApkDownloader.cancelDownload()` directly to the active OkHttp `Call` (interrupting blocked reads), isolated each download with a generation token and unique `.tmp` file, serialized final-file promotion under `finalizeLock`, and prevented old cancelled downloads from deleting, overwriting, or completing over retries.
+- **Atomic Custom-Font Registry & File Replacement**: Replaced delete-before-rename persistence in `CustomFontRepository` (`writeRegistryToDisk()` and `copyFileAtomic()`) with a backup/commit/rollback lifecycle (`*.new` → `*.bak` → target, with `flush()` + `fd.sync()` and crash-recovery restore on reload).
+- **Redundant Null Check Warning**: Cleaned up a redundant `cachedRelease != null` check in `MainActivity`'s post-update dialog trigger.
+
+### Compatibility
+- Minimum Android version remains **Android 8.0 (API 26)**; target SDK **35**.
+- Package ID remains `com.ishaan.lyricbar` (`versionCode = 18`, `versionName = "2.8.1"`).
+
 ## [2.8.0] - 2026-12-21
 
 ### Added
