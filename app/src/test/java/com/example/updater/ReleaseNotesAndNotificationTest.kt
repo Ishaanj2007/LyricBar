@@ -114,4 +114,19 @@ class ReleaseNotesAndNotificationTest {
         assertTrue(summary.length <= ReleaseNotesParser.MAX_SUMMARY_CHARS)
         assertTrue(summary.endsWith("…"))
     }
+
+    @Test
+    fun `parses Bug Fixes and Improved aliases and strips markdown links`() {
+        val md = """
+            ### Improved
+            - **Smooth Glow**: See [details](https://example.com/glow) for more.
+
+            ### Bug Fixes
+            - Fixed [offset overflow](https://example.com/pr) when headers are extreme.
+        """.trimIndent()
+
+        val notes = ReleaseNotesParser.parse("v2.8.1", md)
+        assertEquals(listOf("Smooth Glow"), notes.newItems)
+        assertEquals(listOf("Fixed offset overflow when headers are extreme"), notes.fixedItems)
+    }
 }

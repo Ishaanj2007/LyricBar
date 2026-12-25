@@ -117,4 +117,18 @@ class PostUpdateChangelogTest {
         val empty = resolvePostUpdatePopupContent(ReleaseNotesParser.parse("v2.9.2", "   "))
         assertNull("Empty release notes must not show a pointless popup", empty)
     }
+
+    @Test
+    fun `invalid or zero versionCode never triggers popup or persists marker`() {
+        val invalidInstall = AppInstallMetadata(
+            currentVersionCode = 0L,
+            currentVersionName = "",
+            firstInstallTimeMs = 1_000_000L,
+            lastUpdateTimeMs = 2_000_000L
+        )
+        assertEquals(
+            PostUpdateDecision.NoPopup(persistVersionCode = null),
+            PostUpdateChangelogDetector.evaluate(invalidInstall, lastSeenVersionCode = -1L)
+        )
+    }
 }
